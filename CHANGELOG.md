@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Financial-assistance award methods** for `/api/assistance/{grants,loans,direct_payments,other}/` (Tango API 5.12.1): `list_assistance_*` with every API filter and cursor pagination, and `get_assistance_*` by key (see `docs/API_REFERENCE.md#financial-assistance-awards`).
 - **Assistance award sub-routes**: `list_assistance_*_transactions()` and `list_assistance_*_listings()` page through an award's transactions and its money by assistance listing.
 - **`AssistanceAward` shape schema and `ShapeConfig.ASSISTANCE_AWARDS_MINIMAL`**, the API's own default shape, so every assistance field and expansion validates client-side.
+- **Award announcements** (Tango API 5.14.0). Two methods over the new `/api/news/award_announcements/` resource: `list_award_announcements()` and `get_award_announcement()` (by `uuid`), plus `AwardAnnouncement` and `AwardAnnouncementAwardee` schemas and the `AWARD_ANNOUNCEMENTS_MINIMAL` and `AWARD_ANNOUNCEMENTS_COMPREHENSIVE` shapes, including the `awardees` and `organization` expands. Each row names its `source`: `official_release` rows are the Department of War's daily contracts release as published, and `makegov_generated` rows are written by MakeGov from FPDS data with a language model and are not government text. Filter by text, source, agency, dates, amount, contract number, awardee and flags, and order by `published_date`, `amount` or `rank`. Withdrawn announcements are hidden from lists unless `include_withdrawn=True`.
+- **`alerts.award_announcement.match` is an alertable event type** (Tango API 5.14.0). `create_webhook_alert(query_type="award_announcement", ...)` works.
 
 ### Deprecated
 
