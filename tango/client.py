@@ -30,6 +30,7 @@ from tango.models import (
     DibbsRfp,
     DibbsRfq,
     EbuyAccess,
+    EbuyOpportunity,
     EbuyRequest,
     Entity,
     Exclusion,
@@ -110,6 +111,14 @@ def _warn_ignored_transaction_params(method: str, **deprecated: str | None) -> N
                 DeprecationWarning,
                 stacklevel=3,
             )
+
+
+def _upstream_warnings(data: dict[str, Any]) -> list[str] | None:
+    """A list response's top-level `upstream_warnings`, or `None` when it sends none."""
+    warnings = data.get("upstream_warnings")
+    if not isinstance(warnings, list) or not warnings:
+        return None
+    return [str(warning) for warning in warnings]
 
 
 # Funding-organization keys the metrics endpoints accept in `group_by`.
@@ -2504,6 +2513,9 @@ class TangoClient:
             solicitation_number: Solicitation number filter
             exact: If True, ask the API for an exact count. A filtered list past 10,000 matches otherwise reports an estimate (``count_type == "approximate"``) that is only a lower bound. Requires Tango API 5.11.1
             domain: Which listing to search; the API defaults to ``"sam"`` and returns 400 for a value it doesn't accept
+
+        Returns:
+            A `PaginatedResponse` whose `results` hold one entry per row: a shaped opportunity for a row from the default SAM.gov listing, an `EbuyOpportunity` for a row from the eBuy listing (`domain` includes `"ebuy"`), and, when a combined listing returns SAM.gov rows, the plain dict the API sent, because the API doesn't apply `shape` to those. `upstream_warnings` lists the parts of a combined listing the API couldn't include in this page, such as `"ebuy: unavailable"`.
         """
         params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
 
@@ -2544,11 +2556,17 @@ class TangoClient:
             params["exact"] = "true"
         data = self._get("/api/opportunities/", params)
 
-        # Always use dynamic parsing
-        results = [
-            self._parse_response_with_shape(opp, shape, Opportunity, flat, flat_lists)
-            for opp in data["results"]
-        ]
+        results: list[Any] = []
+        for opp in data["results"]:
+            if "domain" not in opp:
+                results.append(
+                    self._parse_response_with_shape(opp, shape, Opportunity, flat, flat_lists)
+                )
+            elif opp["domain"] == "ebuy":
+                results.append(EbuyOpportunity.from_api(opp))
+            else:
+                # The API doesn't apply `shape` to rows that carry a `domain`, so parsing one against the shape would drop the fields it did send.
+                results.append(opp)
 
         return PaginatedResponse(
             count=data["count"],
@@ -2557,6 +2575,7 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             meta=data.get("meta"),
+            upstream_warnings=_upstream_warnings(data),
         )
 
     def get_opportunity(
