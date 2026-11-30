@@ -895,6 +895,7 @@ opportunities = client.list_opportunities(
     agency=None,
     awarded=None,
     awardee_uei=None,
+    domain=None,
     first_notice_date_after=None,
     first_notice_date_before=None,
     last_notice_date_after=None,
@@ -924,6 +925,7 @@ opportunities = client.list_opportunities(
 - `agency` - Filter by agency code
 - `awarded` - Whether the opportunity has an award, either posted on it or linked to it (bool). Requires Tango API 5.5.0
 - `awardee_uei` - Awardee UEI, case-insensitive; OR several with `|`. Requires Tango API 5.5.0
+- `domain` - Which listing to search (keyword-only); the API defaults to `"sam"` and returns 400 for a value it doesn't accept
 - `first_notice_date_after` / `first_notice_date_before` - First notice date range
 - `last_notice_date_after` / `last_notice_date_before` - Last notice date range
 - `naics` - NAICS code
