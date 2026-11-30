@@ -30,6 +30,13 @@
       "federal_account_symbol__in",
       "fiscal_year__in",
       "subfunction_code__in"
+    ],
+    "exclusions": [
+      "is_fascsa_order"
+    ],
+    "subawards": [
+      "include_retired",
+      "key"
     ]
   }
 }

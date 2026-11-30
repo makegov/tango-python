@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`domain` on `list_opportunities()`.** Picks which listing to search; the API defaults to `"sam"` and returns 400 for a value it doesn't accept. Keyword-only and unset by default, so existing calls send the same request.
+
 ## [1.21.0] - 2026-10-29
 
 ### Added

@@ -2437,6 +2437,7 @@ class TangoClient:
         awarded: bool | None = None,
         awardee_uei: str | None = None,
         exact: bool = False,
+        domain: str | None = None,
     ) -> PaginatedResponse:
         """
         List contract opportunities/solicitations
@@ -2466,6 +2467,7 @@ class TangoClient:
             set_aside: Set-aside type filter
             solicitation_number: Solicitation number filter
             exact: If True, ask the API for an exact count. A filtered list past 10,000 matches otherwise reports an estimate (``count_type == "approximate"``) that is only a lower bound. Requires Tango API 5.11.1
+            domain: Which listing to search; the API defaults to ``"sam"`` and returns 400 for a value it doesn't accept
         """
         params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
 
@@ -2483,6 +2485,7 @@ class TangoClient:
             ("agency", agency),
             ("awarded", awarded),
             ("awardee_uei", awardee_uei),
+            ("domain", domain),
             ("first_notice_date_after", first_notice_date_after),
             ("first_notice_date_before", first_notice_date_before),
             ("last_notice_date_after", last_notice_date_after),
