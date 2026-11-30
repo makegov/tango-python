@@ -1,6 +1,6 @@
 {
   "meta": {
-    "api_version": "5.13.0",
+    "api_version": "5.20.0",
     "description": "Canonical API filter/shape contract. Downstream consumers (SDK, MCP) should validate their conformance against this manifest.",
     "schema_version": 2
   },
@@ -3604,6 +3604,466 @@
       },
       "swagger_params": []
     },
+    "assistance/subgrants": {
+      "basename": "assistance-subgrant",
+      "prefix": "assistance/subgrants",
+      "resource_key": "assistance/subgrants",
+      "runtime": {
+        "filter_params": [
+          "assistance_listing",
+          "award_key",
+          "fain",
+          "fiscal_year",
+          "fiscal_year_gte",
+          "fiscal_year_lte",
+          "include_retired",
+          "key",
+          "prime_assistance_group",
+          "prime_uei",
+          "recipient",
+          "sub_uei"
+        ],
+        "filter_params_detail": {
+          "assistance_listing": {
+            "lookup": "icontains",
+            "type": "string"
+          },
+          "award_key": {
+            "type": "string"
+          },
+          "fain": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "fiscal_year": {
+            "type": "number"
+          },
+          "fiscal_year_gte": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "fiscal_year_lte": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "include_retired": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "prime_assistance_group": {
+            "type": "string"
+          },
+          "prime_uei": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "sub_uei": {
+            "type": "string"
+          }
+        },
+        "ordering_aliases": [
+          "last_modified_date"
+        ],
+        "ordering_fields": [],
+        "pagination": {
+          "max_page_size": 100
+        },
+        "shape": {
+          "expands": {
+            "awarding_office": {
+              "expands": {},
+              "fields": [
+                "agency_code",
+                "agency_name",
+                "department_code",
+                "department_name",
+                "office_code",
+                "office_name"
+              ]
+            },
+            "fsrs_details": {
+              "expands": {},
+              "fields": [
+                "id",
+                "last_modified_date",
+                "month",
+                "year"
+              ]
+            },
+            "funding_office": {
+              "expands": {},
+              "fields": [
+                "agency_code",
+                "agency_name",
+                "department_code",
+                "department_name",
+                "office_code",
+                "office_name"
+              ]
+            },
+            "highly_compensated_officers": {
+              "expands": {},
+              "fields": [
+                "amount",
+                "name"
+              ]
+            },
+            "place_of_performance": {
+              "expands": {},
+              "fields": [
+                "city",
+                "country_code",
+                "state",
+                "zip"
+              ]
+            },
+            "prime_recipient": {
+              "expands": {},
+              "fields": [
+                "display_name",
+                "uei"
+              ]
+            },
+            "subgrant_details": {
+              "expands": {},
+              "fields": [
+                "action_date",
+                "amount",
+                "description",
+                "fiscal_year",
+                "number",
+                "type"
+              ]
+            },
+            "subgrant_recipient": {
+              "expands": {},
+              "fields": [
+                "display_name",
+                "duns",
+                "uei"
+              ]
+            }
+          },
+          "fields": [
+            "amount_suspect",
+            "assistance_listings",
+            "award_key",
+            "fain",
+            "key",
+            "place_of_performance_id",
+            "pop_cd_current",
+            "pop_cd_original",
+            "prime_assistance_group",
+            "prime_awardee_uei",
+            "prime_recipient_id",
+            "recipient_id",
+            "recipient_parent_id",
+            "recipient_parent_uei",
+            "recipient_uei",
+            "retired_at",
+            "usaspending_permalink"
+          ]
+        },
+        "shape_flat_paths": [
+          "amount_suspect",
+          "assistance_listings",
+          "award_key",
+          "awarding_office",
+          "awarding_office.agency_code",
+          "awarding_office.agency_name",
+          "awarding_office.department_code",
+          "awarding_office.department_name",
+          "awarding_office.office_code",
+          "awarding_office.office_name",
+          "fain",
+          "fsrs_details",
+          "fsrs_details.id",
+          "fsrs_details.last_modified_date",
+          "fsrs_details.month",
+          "fsrs_details.year",
+          "funding_office",
+          "funding_office.agency_code",
+          "funding_office.agency_name",
+          "funding_office.department_code",
+          "funding_office.department_name",
+          "funding_office.office_code",
+          "funding_office.office_name",
+          "highly_compensated_officers",
+          "highly_compensated_officers.amount",
+          "highly_compensated_officers.name",
+          "key",
+          "place_of_performance",
+          "place_of_performance.city",
+          "place_of_performance.country_code",
+          "place_of_performance.state",
+          "place_of_performance.zip",
+          "place_of_performance_id",
+          "pop_cd_current",
+          "pop_cd_original",
+          "prime_assistance_group",
+          "prime_awardee_uei",
+          "prime_recipient",
+          "prime_recipient.display_name",
+          "prime_recipient.uei",
+          "prime_recipient_id",
+          "recipient_id",
+          "recipient_parent_id",
+          "recipient_parent_uei",
+          "recipient_uei",
+          "retired_at",
+          "subgrant_details",
+          "subgrant_details.action_date",
+          "subgrant_details.amount",
+          "subgrant_details.description",
+          "subgrant_details.fiscal_year",
+          "subgrant_details.number",
+          "subgrant_details.type",
+          "subgrant_recipient",
+          "subgrant_recipient.display_name",
+          "subgrant_recipient.duns",
+          "subgrant_recipient.uei",
+          "usaspending_permalink"
+        ],
+        "shape_gated_by_level": {},
+        "shape_supported": true,
+        "shape_tier_required": null
+      },
+      "swagger_params": []
+    },
+    "assistance_direct_payments_subgrants": {
+      "basename": "assistance_direct_payments_subgrants",
+      "prefix": "assistance/direct_payments/<str:key>/subgrants/",
+      "resource_key": "assistance_direct_payments_subgrants",
+      "runtime": {
+        "filter_params": [
+          "assistance_listing",
+          "award_key",
+          "fain",
+          "fiscal_year",
+          "fiscal_year_gte",
+          "fiscal_year_lte",
+          "include_retired",
+          "key",
+          "prime_assistance_group",
+          "prime_uei",
+          "recipient",
+          "sub_uei"
+        ],
+        "filter_params_detail": {
+          "assistance_listing": {
+            "lookup": "icontains",
+            "type": "string"
+          },
+          "award_key": {
+            "type": "string"
+          },
+          "fain": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "fiscal_year": {
+            "type": "number"
+          },
+          "fiscal_year_gte": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "fiscal_year_lte": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "include_retired": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "prime_assistance_group": {
+            "type": "string"
+          },
+          "prime_uei": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "sub_uei": {
+            "type": "string"
+          }
+        },
+        "ordering_aliases": [
+          "last_modified_date"
+        ],
+        "ordering_fields": [],
+        "pagination": {
+          "max_page_size": 100
+        },
+        "shape": {
+          "expands": {
+            "awarding_office": {
+              "expands": {},
+              "fields": [
+                "agency_code",
+                "agency_name",
+                "department_code",
+                "department_name",
+                "office_code",
+                "office_name"
+              ]
+            },
+            "fsrs_details": {
+              "expands": {},
+              "fields": [
+                "id",
+                "last_modified_date",
+                "month",
+                "year"
+              ]
+            },
+            "funding_office": {
+              "expands": {},
+              "fields": [
+                "agency_code",
+                "agency_name",
+                "department_code",
+                "department_name",
+                "office_code",
+                "office_name"
+              ]
+            },
+            "highly_compensated_officers": {
+              "expands": {},
+              "fields": [
+                "amount",
+                "name"
+              ]
+            },
+            "place_of_performance": {
+              "expands": {},
+              "fields": [
+                "city",
+                "country_code",
+                "state",
+                "zip"
+              ]
+            },
+            "prime_recipient": {
+              "expands": {},
+              "fields": [
+                "display_name",
+                "uei"
+              ]
+            },
+            "subgrant_details": {
+              "expands": {},
+              "fields": [
+                "action_date",
+                "amount",
+                "description",
+                "fiscal_year",
+                "number",
+                "type"
+              ]
+            },
+            "subgrant_recipient": {
+              "expands": {},
+              "fields": [
+                "display_name",
+                "duns",
+                "uei"
+              ]
+            }
+          },
+          "fields": [
+            "amount_suspect",
+            "assistance_listings",
+            "award_key",
+            "fain",
+            "key",
+            "place_of_performance_id",
+            "pop_cd_current",
+            "pop_cd_original",
+            "prime_assistance_group",
+            "prime_awardee_uei",
+            "prime_recipient_id",
+            "recipient_id",
+            "recipient_parent_id",
+            "recipient_parent_uei",
+            "recipient_uei",
+            "retired_at",
+            "usaspending_permalink"
+          ]
+        },
+        "shape_flat_paths": [
+          "amount_suspect",
+          "assistance_listings",
+          "award_key",
+          "awarding_office",
+          "awarding_office.agency_code",
+          "awarding_office.agency_name",
+          "awarding_office.department_code",
+          "awarding_office.department_name",
+          "awarding_office.office_code",
+          "awarding_office.office_name",
+          "fain",
+          "fsrs_details",
+          "fsrs_details.id",
+          "fsrs_details.last_modified_date",
+          "fsrs_details.month",
+          "fsrs_details.year",
+          "funding_office",
+          "funding_office.agency_code",
+          "funding_office.agency_name",
+          "funding_office.department_code",
+          "funding_office.department_name",
+          "funding_office.office_code",
+          "funding_office.office_name",
+          "highly_compensated_officers",
+          "highly_compensated_officers.amount",
+          "highly_compensated_officers.name",
+          "key",
+          "place_of_performance",
+          "place_of_performance.city",
+          "place_of_performance.country_code",
+          "place_of_performance.state",
+          "place_of_performance.zip",
+          "place_of_performance_id",
+          "pop_cd_current",
+          "pop_cd_original",
+          "prime_assistance_group",
+          "prime_awardee_uei",
+          "prime_recipient",
+          "prime_recipient.display_name",
+          "prime_recipient.uei",
+          "prime_recipient_id",
+          "recipient_id",
+          "recipient_parent_id",
+          "recipient_parent_uei",
+          "recipient_uei",
+          "retired_at",
+          "subgrant_details",
+          "subgrant_details.action_date",
+          "subgrant_details.amount",
+          "subgrant_details.description",
+          "subgrant_details.fiscal_year",
+          "subgrant_details.number",
+          "subgrant_details.type",
+          "subgrant_recipient",
+          "subgrant_recipient.display_name",
+          "subgrant_recipient.duns",
+          "subgrant_recipient.uei",
+          "usaspending_permalink"
+        ],
+        "shape_gated_by_level": {},
+        "shape_supported": true,
+        "shape_tier_required": null
+      },
+      "swagger_params": []
+    },
     "assistance_listings": {
       "basename": "assistancelisting",
       "prefix": "assistance_listings",
@@ -5361,6 +5821,8 @@
           "fiscal_year_gte",
           "fiscal_year_lte",
           "funding_agency",
+          "include_retired",
+          "key",
           "prime_uei",
           "recipient",
           "sub_uei"
@@ -5384,6 +5846,12 @@
             "type": "number"
           },
           "funding_agency": {
+            "type": "string"
+          },
+          "include_retired": {
+            "type": "boolean"
+          },
+          "key": {
             "type": "string"
           },
           "prime_uei": {
@@ -5480,23 +5948,26 @@
             }
           },
           "fields": [
+            "amount_suspect",
             "award_key",
+            "fsrs_report_id",
             "key",
             "piid",
-            "prime_awardee_name",
+            "place_of_performance_id",
+            "pop_cd_current",
+            "pop_cd_original",
             "prime_awardee_uei",
-            "recipient_business_types",
-            "recipient_dba_name",
-            "recipient_duns",
-            "recipient_name",
-            "recipient_parent_duns",
-            "recipient_parent_name",
+            "prime_recipient_id",
+            "recipient_id",
+            "recipient_parent_id",
             "recipient_parent_uei",
             "recipient_uei",
+            "retired_at",
             "usaspending_permalink"
           ]
         },
         "shape_flat_paths": [
+          "amount_suspect",
           "award_key",
           "awarding_office",
           "awarding_office.agency_code",
@@ -5510,6 +5981,7 @@
           "fsrs_details.last_modified_date",
           "fsrs_details.month",
           "fsrs_details.year",
+          "fsrs_report_id",
           "funding_office",
           "funding_office.agency_code",
           "funding_office.agency_name",
@@ -5527,19 +5999,19 @@
           "place_of_performance.country_code",
           "place_of_performance.state",
           "place_of_performance.zip",
-          "prime_awardee_name",
+          "place_of_performance_id",
+          "pop_cd_current",
+          "pop_cd_original",
           "prime_awardee_uei",
           "prime_recipient",
           "prime_recipient.display_name",
           "prime_recipient.uei",
-          "recipient_business_types",
-          "recipient_dba_name",
-          "recipient_duns",
-          "recipient_name",
-          "recipient_parent_duns",
-          "recipient_parent_name",
+          "prime_recipient_id",
+          "recipient_id",
+          "recipient_parent_id",
           "recipient_parent_uei",
           "recipient_uei",
+          "retired_at",
           "subaward_details",
           "subaward_details.action_date",
           "subaward_details.amount",
@@ -8829,6 +9301,216 @@
       },
       "swagger_params": []
     },
+    "entities_products": {
+      "basename": "entities_products",
+      "prefix": "entities/<str:uei>/products/",
+      "resource_key": "entities_products",
+      "runtime": {
+        "filter_params": [
+          "contract_number",
+          "country_of_origin",
+          "delivery_within_days",
+          "gsin",
+          "offer_number",
+          "on_sale",
+          "price_max",
+          "price_min",
+          "product",
+          "unit_of_issue",
+          "vendor_name"
+        ],
+        "filter_params_detail": {
+          "contract_number": {
+            "type": "string"
+          },
+          "country_of_origin": {
+            "type": "string"
+          },
+          "delivery_within_days": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "gsin": {
+            "type": "string"
+          },
+          "offer_number": {
+            "type": "string"
+          },
+          "on_sale": {
+            "type": "boolean"
+          },
+          "price_max": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "price_min": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "product": {
+            "type": "string"
+          },
+          "unit_of_issue": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "vendor_name": {
+            "type": "string"
+          }
+        },
+        "ordering_aliases": [],
+        "ordering_fields": [
+          "contract_number",
+          "price",
+          "vendor_name"
+        ],
+        "pagination": {
+          "max_page_size": 100
+        },
+        "shape": {
+          "expands": {
+            "vendor": {
+              "expands": {},
+              "fields": [
+                "address_line1",
+                "address_line2",
+                "bus_ind_symbols",
+                "cage_code",
+                "city",
+                "contract_end_date",
+                "contract_number",
+                "contract_start_date",
+                "country",
+                "delivery_terms",
+                "delivery_terms_text",
+                "email",
+                "fax",
+                "is_current",
+                "latitude",
+                "longitude",
+                "max_order",
+                "min_order",
+                "min_order_amount",
+                "phone",
+                "poc",
+                "postal_code",
+                "ref_text_url",
+                "state",
+                "uei",
+                "vendor_name",
+                "website"
+              ]
+            }
+          },
+          "fields": [
+            "bpa_number",
+            "business_symbols",
+            "contract_number",
+            "country_of_origin",
+            "delivery_days_max",
+            "delivery_days_min",
+            "delivery_text",
+            "fob_text",
+            "gsin",
+            "item_number",
+            "max_order",
+            "mfr_name",
+            "mfr_part_number",
+            "min_order",
+            "missing_since",
+            "offer_number",
+            "on_sale",
+            "original_price",
+            "price",
+            "qty_per_pack",
+            "sins",
+            "unit_of_issue",
+            "unit_of_measure",
+            "uuid",
+            "vendor_name"
+          ]
+        },
+        "shape_flat_paths": [
+          "bpa_number",
+          "business_symbols",
+          "contract_number",
+          "country_of_origin",
+          "delivery_days_max",
+          "delivery_days_min",
+          "delivery_text",
+          "fob_text",
+          "gsin",
+          "item_number",
+          "max_order",
+          "mfr_name",
+          "mfr_part_number",
+          "min_order",
+          "missing_since",
+          "offer_number",
+          "on_sale",
+          "original_price",
+          "price",
+          "qty_per_pack",
+          "sins",
+          "unit_of_issue",
+          "unit_of_measure",
+          "uuid",
+          "vendor",
+          "vendor.address_line1",
+          "vendor.address_line2",
+          "vendor.bus_ind_symbols",
+          "vendor.cage_code",
+          "vendor.city",
+          "vendor.contract_end_date",
+          "vendor.contract_number",
+          "vendor.contract_start_date",
+          "vendor.country",
+          "vendor.delivery_terms",
+          "vendor.delivery_terms_text",
+          "vendor.email",
+          "vendor.fax",
+          "vendor.is_current",
+          "vendor.latitude",
+          "vendor.longitude",
+          "vendor.max_order",
+          "vendor.min_order",
+          "vendor.min_order_amount",
+          "vendor.phone",
+          "vendor.poc",
+          "vendor.postal_code",
+          "vendor.ref_text_url",
+          "vendor.state",
+          "vendor.uei",
+          "vendor.vendor_name",
+          "vendor.website",
+          "vendor_name"
+        ],
+        "shape_gated_by_level": {},
+        "shape_supported": true,
+        "shape_tier_required": null
+      },
+      "swagger_params": [
+        "contract_number",
+        "country_of_origin",
+        "delivery_within_days",
+        "flat",
+        "flat_lists",
+        "gsin",
+        "joiner",
+        "limit",
+        "offer_number",
+        "on_sale",
+        "ordering",
+        "page",
+        "price_max",
+        "price_min",
+        "product",
+        "shape",
+        "show_shapes",
+        "unit_of_issue",
+        "vendor_name"
+      ]
+    },
     "entities_subawards": {
       "basename": "entities_subawards",
       "prefix": "entities/<str:uei>/subawards/",
@@ -8841,6 +9523,8 @@
           "fiscal_year_gte",
           "fiscal_year_lte",
           "funding_agency",
+          "include_retired",
+          "key",
           "prime_uei",
           "recipient",
           "sub_uei"
@@ -8864,6 +9548,12 @@
             "type": "number"
           },
           "funding_agency": {
+            "type": "string"
+          },
+          "include_retired": {
+            "type": "boolean"
+          },
+          "key": {
             "type": "string"
           },
           "prime_uei": {
@@ -8960,23 +9650,26 @@
             }
           },
           "fields": [
+            "amount_suspect",
             "award_key",
+            "fsrs_report_id",
             "key",
             "piid",
-            "prime_awardee_name",
+            "place_of_performance_id",
+            "pop_cd_current",
+            "pop_cd_original",
             "prime_awardee_uei",
-            "recipient_business_types",
-            "recipient_dba_name",
-            "recipient_duns",
-            "recipient_name",
-            "recipient_parent_duns",
-            "recipient_parent_name",
+            "prime_recipient_id",
+            "recipient_id",
+            "recipient_parent_id",
             "recipient_parent_uei",
             "recipient_uei",
+            "retired_at",
             "usaspending_permalink"
           ]
         },
         "shape_flat_paths": [
+          "amount_suspect",
           "award_key",
           "awarding_office",
           "awarding_office.agency_code",
@@ -8990,6 +9683,7 @@
           "fsrs_details.last_modified_date",
           "fsrs_details.month",
           "fsrs_details.year",
+          "fsrs_report_id",
           "funding_office",
           "funding_office.agency_code",
           "funding_office.agency_name",
@@ -9007,19 +9701,19 @@
           "place_of_performance.country_code",
           "place_of_performance.state",
           "place_of_performance.zip",
-          "prime_awardee_name",
+          "place_of_performance_id",
+          "pop_cd_current",
+          "pop_cd_original",
           "prime_awardee_uei",
           "prime_recipient",
           "prime_recipient.display_name",
           "prime_recipient.uei",
-          "recipient_business_types",
-          "recipient_dba_name",
-          "recipient_duns",
-          "recipient_name",
-          "recipient_parent_duns",
-          "recipient_parent_name",
+          "prime_recipient_id",
+          "recipient_id",
+          "recipient_parent_id",
           "recipient_parent_uei",
           "recipient_uei",
+          "retired_at",
           "subaward_details",
           "subaward_details.action_date",
           "subaward_details.amount",
@@ -9039,60 +9733,232 @@
       },
       "swagger_params": []
     },
-    "events": {
-      "basename": "g2x-events",
-      "prefix": "events",
-      "resource_key": "events",
+    "entities_subgrants": {
+      "basename": "entities_subgrants",
+      "prefix": "entities/<str:uei>/subgrants/",
+      "resource_key": "entities_subgrants",
       "runtime": {
         "filter_params": [
-          "is_free",
-          "is_virtual",
-          "organizer",
-          "search",
-          "source",
-          "start_date_after",
-          "start_date_before",
-          "state"
+          "assistance_listing",
+          "award_key",
+          "fain",
+          "fiscal_year",
+          "fiscal_year_gte",
+          "fiscal_year_lte",
+          "include_retired",
+          "key",
+          "prime_assistance_group",
+          "prime_uei",
+          "recipient",
+          "sub_uei"
         ],
         "filter_params_detail": {
-          "is_free": {
-            "type": "boolean"
-          },
-          "is_virtual": {
-            "type": "boolean"
-          },
-          "organizer": {
+          "assistance_listing": {
             "lookup": "icontains",
             "type": "string"
           },
-          "search": {
+          "award_key": {
             "type": "string"
           },
-          "source": {
-            "type": "string"
-          },
-          "start_date_after": {
-            "lookup": "gte",
-            "type": "date"
-          },
-          "start_date_before": {
-            "lookup": "lte",
-            "type": "date"
-          },
-          "state": {
+          "fain": {
             "lookup": "iexact",
+            "type": "string"
+          },
+          "fiscal_year": {
+            "type": "number"
+          },
+          "fiscal_year_gte": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "fiscal_year_lte": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "include_retired": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "prime_assistance_group": {
+            "type": "string"
+          },
+          "prime_uei": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "sub_uei": {
             "type": "string"
           }
         },
-        "ordering_aliases": [],
+        "ordering_aliases": [
+          "last_modified_date"
+        ],
         "ordering_fields": [],
         "pagination": {
           "max_page_size": 100
         },
-        "shape": null,
-        "shape_flat_paths": [],
+        "shape": {
+          "expands": {
+            "awarding_office": {
+              "expands": {},
+              "fields": [
+                "agency_code",
+                "agency_name",
+                "department_code",
+                "department_name",
+                "office_code",
+                "office_name"
+              ]
+            },
+            "fsrs_details": {
+              "expands": {},
+              "fields": [
+                "id",
+                "last_modified_date",
+                "month",
+                "year"
+              ]
+            },
+            "funding_office": {
+              "expands": {},
+              "fields": [
+                "agency_code",
+                "agency_name",
+                "department_code",
+                "department_name",
+                "office_code",
+                "office_name"
+              ]
+            },
+            "highly_compensated_officers": {
+              "expands": {},
+              "fields": [
+                "amount",
+                "name"
+              ]
+            },
+            "place_of_performance": {
+              "expands": {},
+              "fields": [
+                "city",
+                "country_code",
+                "state",
+                "zip"
+              ]
+            },
+            "prime_recipient": {
+              "expands": {},
+              "fields": [
+                "display_name",
+                "uei"
+              ]
+            },
+            "subgrant_details": {
+              "expands": {},
+              "fields": [
+                "action_date",
+                "amount",
+                "description",
+                "fiscal_year",
+                "number",
+                "type"
+              ]
+            },
+            "subgrant_recipient": {
+              "expands": {},
+              "fields": [
+                "display_name",
+                "duns",
+                "uei"
+              ]
+            }
+          },
+          "fields": [
+            "amount_suspect",
+            "assistance_listings",
+            "award_key",
+            "fain",
+            "key",
+            "place_of_performance_id",
+            "pop_cd_current",
+            "pop_cd_original",
+            "prime_assistance_group",
+            "prime_awardee_uei",
+            "prime_recipient_id",
+            "recipient_id",
+            "recipient_parent_id",
+            "recipient_parent_uei",
+            "recipient_uei",
+            "retired_at",
+            "usaspending_permalink"
+          ]
+        },
+        "shape_flat_paths": [
+          "amount_suspect",
+          "assistance_listings",
+          "award_key",
+          "awarding_office",
+          "awarding_office.agency_code",
+          "awarding_office.agency_name",
+          "awarding_office.department_code",
+          "awarding_office.department_name",
+          "awarding_office.office_code",
+          "awarding_office.office_name",
+          "fain",
+          "fsrs_details",
+          "fsrs_details.id",
+          "fsrs_details.last_modified_date",
+          "fsrs_details.month",
+          "fsrs_details.year",
+          "funding_office",
+          "funding_office.agency_code",
+          "funding_office.agency_name",
+          "funding_office.department_code",
+          "funding_office.department_name",
+          "funding_office.office_code",
+          "funding_office.office_name",
+          "highly_compensated_officers",
+          "highly_compensated_officers.amount",
+          "highly_compensated_officers.name",
+          "key",
+          "place_of_performance",
+          "place_of_performance.city",
+          "place_of_performance.country_code",
+          "place_of_performance.state",
+          "place_of_performance.zip",
+          "place_of_performance_id",
+          "pop_cd_current",
+          "pop_cd_original",
+          "prime_assistance_group",
+          "prime_awardee_uei",
+          "prime_recipient",
+          "prime_recipient.display_name",
+          "prime_recipient.uei",
+          "prime_recipient_id",
+          "recipient_id",
+          "recipient_parent_id",
+          "recipient_parent_uei",
+          "recipient_uei",
+          "retired_at",
+          "subgrant_details",
+          "subgrant_details.action_date",
+          "subgrant_details.amount",
+          "subgrant_details.description",
+          "subgrant_details.fiscal_year",
+          "subgrant_details.number",
+          "subgrant_details.type",
+          "subgrant_recipient",
+          "subgrant_recipient.display_name",
+          "subgrant_recipient.duns",
+          "subgrant_recipient.uei",
+          "usaspending_permalink"
+        ],
         "shape_gated_by_level": {},
-        "shape_supported": false,
+        "shape_supported": true,
         "shape_tier_required": null
       },
       "swagger_params": []
@@ -9115,6 +9981,7 @@
           "excluding_agency_name",
           "exclusion_program",
           "exclusion_type",
+          "is_fascsa_order",
           "npi",
           "search",
           "termination_date_after",
@@ -9162,6 +10029,9 @@
           },
           "exclusion_type": {
             "type": "string"
+          },
+          "is_fascsa_order": {
+            "type": "boolean"
           },
           "npi": {
             "type": "string"
@@ -12296,6 +13166,216 @@
       },
       "swagger_params": []
     },
+    "idvs_products": {
+      "basename": "idvs_products",
+      "prefix": "idvs/<str:key>/products/",
+      "resource_key": "idvs_products",
+      "runtime": {
+        "filter_params": [
+          "contract_number",
+          "country_of_origin",
+          "delivery_within_days",
+          "gsin",
+          "offer_number",
+          "on_sale",
+          "price_max",
+          "price_min",
+          "product",
+          "unit_of_issue",
+          "vendor_name"
+        ],
+        "filter_params_detail": {
+          "contract_number": {
+            "type": "string"
+          },
+          "country_of_origin": {
+            "type": "string"
+          },
+          "delivery_within_days": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "gsin": {
+            "type": "string"
+          },
+          "offer_number": {
+            "type": "string"
+          },
+          "on_sale": {
+            "type": "boolean"
+          },
+          "price_max": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "price_min": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "product": {
+            "type": "string"
+          },
+          "unit_of_issue": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "vendor_name": {
+            "type": "string"
+          }
+        },
+        "ordering_aliases": [],
+        "ordering_fields": [
+          "contract_number",
+          "price",
+          "vendor_name"
+        ],
+        "pagination": {
+          "max_page_size": 100
+        },
+        "shape": {
+          "expands": {
+            "vendor": {
+              "expands": {},
+              "fields": [
+                "address_line1",
+                "address_line2",
+                "bus_ind_symbols",
+                "cage_code",
+                "city",
+                "contract_end_date",
+                "contract_number",
+                "contract_start_date",
+                "country",
+                "delivery_terms",
+                "delivery_terms_text",
+                "email",
+                "fax",
+                "is_current",
+                "latitude",
+                "longitude",
+                "max_order",
+                "min_order",
+                "min_order_amount",
+                "phone",
+                "poc",
+                "postal_code",
+                "ref_text_url",
+                "state",
+                "uei",
+                "vendor_name",
+                "website"
+              ]
+            }
+          },
+          "fields": [
+            "bpa_number",
+            "business_symbols",
+            "contract_number",
+            "country_of_origin",
+            "delivery_days_max",
+            "delivery_days_min",
+            "delivery_text",
+            "fob_text",
+            "gsin",
+            "item_number",
+            "max_order",
+            "mfr_name",
+            "mfr_part_number",
+            "min_order",
+            "missing_since",
+            "offer_number",
+            "on_sale",
+            "original_price",
+            "price",
+            "qty_per_pack",
+            "sins",
+            "unit_of_issue",
+            "unit_of_measure",
+            "uuid",
+            "vendor_name"
+          ]
+        },
+        "shape_flat_paths": [
+          "bpa_number",
+          "business_symbols",
+          "contract_number",
+          "country_of_origin",
+          "delivery_days_max",
+          "delivery_days_min",
+          "delivery_text",
+          "fob_text",
+          "gsin",
+          "item_number",
+          "max_order",
+          "mfr_name",
+          "mfr_part_number",
+          "min_order",
+          "missing_since",
+          "offer_number",
+          "on_sale",
+          "original_price",
+          "price",
+          "qty_per_pack",
+          "sins",
+          "unit_of_issue",
+          "unit_of_measure",
+          "uuid",
+          "vendor",
+          "vendor.address_line1",
+          "vendor.address_line2",
+          "vendor.bus_ind_symbols",
+          "vendor.cage_code",
+          "vendor.city",
+          "vendor.contract_end_date",
+          "vendor.contract_number",
+          "vendor.contract_start_date",
+          "vendor.country",
+          "vendor.delivery_terms",
+          "vendor.delivery_terms_text",
+          "vendor.email",
+          "vendor.fax",
+          "vendor.is_current",
+          "vendor.latitude",
+          "vendor.longitude",
+          "vendor.max_order",
+          "vendor.min_order",
+          "vendor.min_order_amount",
+          "vendor.phone",
+          "vendor.poc",
+          "vendor.postal_code",
+          "vendor.ref_text_url",
+          "vendor.state",
+          "vendor.uei",
+          "vendor.vendor_name",
+          "vendor.website",
+          "vendor_name"
+        ],
+        "shape_gated_by_level": {},
+        "shape_supported": true,
+        "shape_tier_required": null
+      },
+      "swagger_params": [
+        "contract_number",
+        "country_of_origin",
+        "delivery_within_days",
+        "flat",
+        "flat_lists",
+        "gsin",
+        "joiner",
+        "limit",
+        "offer_number",
+        "on_sale",
+        "ordering",
+        "page",
+        "price_max",
+        "price_min",
+        "product",
+        "shape",
+        "show_shapes",
+        "unit_of_issue",
+        "vendor_name"
+      ]
+    },
     "itdashboard": {
       "basename": "itdashboardinvestment",
       "prefix": "itdashboard",
@@ -12717,51 +13797,209 @@
         "show_shapes"
       ]
     },
-    "news": {
-      "basename": "g2x-news",
-      "prefix": "news",
-      "resource_key": "news",
+    "news/award_announcements": {
+      "basename": "awardannouncement",
+      "prefix": "news/award_announcements",
+      "resource_key": "news/award_announcements",
       "runtime": {
         "filter_params": [
-          "published_after",
-          "published_before",
+          "action_type",
+          "agency",
+          "amount_max",
+          "amount_min",
+          "announcement_type",
+          "award_date_after",
+          "award_date_before",
+          "awardee",
+          "civilian",
+          "component",
+          "include_withdrawn",
+          "is_modification",
+          "is_multiple_award",
+          "piid",
+          "published_date_after",
+          "published_date_before",
           "search",
+          "small_business",
           "source",
-          "tag",
-          "vertical"
+          "uei"
         ],
         "filter_params_detail": {
-          "published_after": {
-            "lookup": "gte",
-            "type": "datetime"
+          "action_type": {
+            "type": "string"
           },
-          "published_before": {
+          "agency": {
+            "type": "string"
+          },
+          "amount_max": {
             "lookup": "lte",
-            "type": "datetime"
+            "type": "number"
+          },
+          "amount_min": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "announcement_type": {
+            "type": "string"
+          },
+          "award_date_after": {
+            "lookup": "gte",
+            "type": "date"
+          },
+          "award_date_before": {
+            "lookup": "lte",
+            "type": "date"
+          },
+          "awardee": {
+            "type": "string"
+          },
+          "civilian": {
+            "type": "boolean"
+          },
+          "component": {
+            "type": "string"
+          },
+          "include_withdrawn": {
+            "type": "boolean"
+          },
+          "is_modification": {
+            "type": "boolean"
+          },
+          "is_multiple_award": {
+            "type": "boolean"
+          },
+          "piid": {
+            "type": "string"
+          },
+          "published_date_after": {
+            "lookup": "gte",
+            "type": "date"
+          },
+          "published_date_before": {
+            "lookup": "lte",
+            "type": "date"
           },
           "search": {
             "type": "string"
           },
+          "small_business": {
+            "type": "boolean"
+          },
           "source": {
-            "type": "string"
+            "choices": [
+              "makegov_generated",
+              "official_release"
+            ],
+            "choices_count": 2,
+            "type": "choice"
           },
-          "tag": {
-            "type": "string"
-          },
-          "vertical": {
-            "lookup": "iexact",
+          "uei": {
             "type": "string"
           }
         },
         "ordering_aliases": [],
-        "ordering_fields": [],
+        "ordering_fields": [
+          "amount",
+          "published_date",
+          "rank"
+        ],
         "pagination": {
           "max_page_size": 100
         },
-        "shape": null,
-        "shape_flat_paths": [],
+        "shape": {
+          "expands": {
+            "awardees": {
+              "expands": {},
+              "fields": [
+                "location",
+                "name",
+                "small_business",
+                "uei"
+              ]
+            },
+            "organization": {
+              "expands": {},
+              "fields": [
+                "agency_code",
+                "agency_name",
+                "department_code",
+                "department_name",
+                "office_code",
+                "office_name",
+                "organization_id"
+              ]
+            }
+          },
+          "fields": [
+            "action_type",
+            "amount",
+            "announcement_type",
+            "award_date",
+            "award_kind",
+            "award_uuids",
+            "awardee_count",
+            "civilian",
+            "component",
+            "contracting_activity",
+            "corrections",
+            "is_modification",
+            "is_multiple_award",
+            "is_withdrawn",
+            "obligated_at_award",
+            "piids",
+            "published_date",
+            "source",
+            "source_name",
+            "source_record_id",
+            "source_url",
+            "text",
+            "title",
+            "uuid",
+            "value_kind"
+          ]
+        },
+        "shape_flat_paths": [
+          "action_type",
+          "amount",
+          "announcement_type",
+          "award_date",
+          "award_kind",
+          "award_uuids",
+          "awardee_count",
+          "awardees",
+          "awardees.location",
+          "awardees.name",
+          "awardees.small_business",
+          "awardees.uei",
+          "civilian",
+          "component",
+          "contracting_activity",
+          "corrections",
+          "is_modification",
+          "is_multiple_award",
+          "is_withdrawn",
+          "obligated_at_award",
+          "organization",
+          "organization.agency_code",
+          "organization.agency_name",
+          "organization.department_code",
+          "organization.department_name",
+          "organization.office_code",
+          "organization.office_name",
+          "organization.organization_id",
+          "piids",
+          "published_date",
+          "source",
+          "source_name",
+          "source_record_id",
+          "source_url",
+          "text",
+          "title",
+          "uuid",
+          "value_kind"
+        ],
         "shape_gated_by_level": {},
-        "shape_supported": false,
+        "shape_supported": true,
         "shape_tier_required": null
       },
       "swagger_params": []
@@ -13184,6 +14422,7 @@
           "agency",
           "awarded",
           "awardee_uei",
+          "domain",
           "first_notice_date_after",
           "first_notice_date_before",
           "last_notice_date_after",
@@ -13210,6 +14449,9 @@
             "type": "boolean"
           },
           "awardee_uei": {
+            "type": "string"
+          },
+          "domain": {
             "type": "string"
           },
           "first_notice_date_after": {
@@ -14837,6 +16079,362 @@
       },
       "swagger_params": []
     },
+    "pricing/products": {
+      "basename": "pricing-product",
+      "prefix": "pricing/products",
+      "resource_key": "pricing/products",
+      "runtime": {
+        "filter_params": [
+          "gsin",
+          "mfr_part_number",
+          "min_offer_price_max",
+          "min_offer_price_min",
+          "offer_count_max",
+          "offer_count_min",
+          "search",
+          "unspsc",
+          "upc",
+          "uuid"
+        ],
+        "filter_params_detail": {
+          "gsin": {
+            "type": "string"
+          },
+          "mfr_part_number": {
+            "type": "string"
+          },
+          "min_offer_price_max": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "min_offer_price_min": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "offer_count_max": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "offer_count_min": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "search": {
+            "type": "string"
+          },
+          "unspsc": {
+            "type": "string"
+          },
+          "upc": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "ordering_aliases": [],
+        "ordering_fields": [
+          "mfr_name",
+          "min_offer_price",
+          "name",
+          "offer_count"
+        ],
+        "pagination": {
+          "max_page_size": 100
+        },
+        "shape": {
+          "expands": {
+            "offers": {
+              "expands": {},
+              "fields": [
+                "bpa_number",
+                "business_symbols",
+                "contract_number",
+                "country_of_origin",
+                "delivery_days_max",
+                "delivery_days_min",
+                "delivery_text",
+                "fob_text",
+                "item_number",
+                "max_order",
+                "min_order",
+                "missing_since",
+                "offer_number",
+                "on_sale",
+                "original_price",
+                "price",
+                "qty_per_pack",
+                "sins",
+                "unit_of_issue",
+                "unit_of_measure",
+                "vendor_name"
+              ]
+            }
+          },
+          "fields": [
+            "categories",
+            "description",
+            "env_messages",
+            "gsin",
+            "indicators",
+            "mfr_name",
+            "mfr_part_number",
+            "min_offer_price",
+            "name",
+            "offer_count",
+            "photo_url",
+            "unspsc",
+            "upc",
+            "uuid"
+          ]
+        },
+        "shape_flat_paths": [
+          "categories",
+          "description",
+          "env_messages",
+          "gsin",
+          "indicators",
+          "mfr_name",
+          "mfr_part_number",
+          "min_offer_price",
+          "name",
+          "offer_count",
+          "offers",
+          "offers.bpa_number",
+          "offers.business_symbols",
+          "offers.contract_number",
+          "offers.country_of_origin",
+          "offers.delivery_days_max",
+          "offers.delivery_days_min",
+          "offers.delivery_text",
+          "offers.fob_text",
+          "offers.item_number",
+          "offers.max_order",
+          "offers.min_order",
+          "offers.missing_since",
+          "offers.offer_number",
+          "offers.on_sale",
+          "offers.original_price",
+          "offers.price",
+          "offers.qty_per_pack",
+          "offers.sins",
+          "offers.unit_of_issue",
+          "offers.unit_of_measure",
+          "offers.vendor_name",
+          "photo_url",
+          "unspsc",
+          "upc",
+          "uuid"
+        ],
+        "shape_gated_by_level": {
+          "free": [
+            "offers",
+            "unspsc",
+            "upc"
+          ]
+        },
+        "shape_supported": true,
+        "shape_tier_required": "pro"
+      },
+      "swagger_params": [
+        "flat",
+        "flat_lists",
+        "gsin",
+        "joiner",
+        "limit",
+        "mfr_part_number",
+        "min_offer_price_max",
+        "min_offer_price_min",
+        "offer_count_max",
+        "offer_count_min",
+        "ordering",
+        "page",
+        "search",
+        "shape",
+        "show_shapes",
+        "unspsc",
+        "upc",
+        "uuid"
+      ]
+    },
+    "pricing_lcats": {
+      "basename": "pricing_lcats",
+      "prefix": "pricing/lcats/",
+      "resource_key": "pricing_lcats",
+      "runtime": {
+        "filter_params": [
+          "business_size",
+          "category",
+          "education_level",
+          "idv_piid",
+          "key",
+          "labor_category",
+          "min_years_experience_gte",
+          "min_years_experience_lte",
+          "piid",
+          "price_gte",
+          "price_lte",
+          "search",
+          "security_clearance",
+          "sin",
+          "vendor_name",
+          "worksite"
+        ],
+        "filter_params_detail": {
+          "business_size": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "category": {
+            "lookup": "icontains",
+            "type": "string"
+          },
+          "education_level": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "idv_piid": {
+            "type": "string"
+          },
+          "key": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "labor_category": {
+            "lookup": "icontains",
+            "type": "string"
+          },
+          "min_years_experience_gte": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "min_years_experience_lte": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "piid": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "price_gte": {
+            "lookup": "gte",
+            "type": "number"
+          },
+          "price_lte": {
+            "lookup": "lte",
+            "type": "number"
+          },
+          "search": {
+            "type": "string"
+          },
+          "security_clearance": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "sin": {
+            "lookup": "iexact",
+            "type": "string"
+          },
+          "vendor_name": {
+            "lookup": "icontains",
+            "type": "string"
+          },
+          "worksite": {
+            "lookup": "iexact",
+            "type": "string"
+          }
+        },
+        "ordering_aliases": [],
+        "ordering_fields": [
+          "current_price",
+          "education_level",
+          "labor_category",
+          "min_years_experience",
+          "modified",
+          "vendor_name"
+        ],
+        "pagination": {
+          "max_page_size": 100
+        },
+        "shape": {
+          "expands": {
+            "business_size": {
+              "expands": {},
+              "fields": [
+                "code",
+                "description"
+              ]
+            },
+            "idv": {
+              "expands": {},
+              "fields": [
+                "award_date",
+                "key",
+                "piid"
+              ]
+            },
+            "recipient": {
+              "expands": {},
+              "fields": [
+                "display_name",
+                "uei"
+              ]
+            }
+          },
+          "fields": [
+            "category",
+            "contract_end",
+            "contract_start",
+            "current_price",
+            "education_level",
+            "experience_range",
+            "labor_category",
+            "min_years_experience",
+            "schedule",
+            "security_clearance",
+            "sin",
+            "subcategory",
+            "uuid",
+            "worksite"
+          ]
+        },
+        "shape_flat_paths": [
+          "business_size",
+          "business_size.code",
+          "business_size.description",
+          "category",
+          "contract_end",
+          "contract_start",
+          "current_price",
+          "education_level",
+          "experience_range",
+          "idv",
+          "idv.award_date",
+          "idv.key",
+          "idv.piid",
+          "labor_category",
+          "min_years_experience",
+          "recipient",
+          "recipient.display_name",
+          "recipient.uei",
+          "schedule",
+          "security_clearance",
+          "sin",
+          "subcategory",
+          "uuid",
+          "worksite"
+        ],
+        "shape_gated_by_level": {
+          "free": [
+            "idv",
+            "recipient"
+          ]
+        },
+        "shape_supported": true,
+        "shape_tier_required": "pro"
+      },
+      "swagger_params": []
+    },
     "protests": {
       "basename": "bidprotest",
       "prefix": "protests",
@@ -15211,6 +16809,105 @@
         "flat_lists",
         "joiner",
         "limit",
+        "page",
+        "shape",
+        "show_shapes"
+      ]
+    },
+    "reports": {
+      "basename": "report",
+      "prefix": "reports",
+      "resource_key": "reports",
+      "runtime": {
+        "filter_params": [
+          "published_date_after",
+          "published_date_before",
+          "report_number",
+          "report_type",
+          "search",
+          "source"
+        ],
+        "filter_params_detail": {
+          "published_date_after": {
+            "lookup": "gte",
+            "type": "date"
+          },
+          "published_date_before": {
+            "lookup": "lte",
+            "type": "date"
+          },
+          "report_number": {
+            "type": "string"
+          },
+          "report_type": {
+            "type": "string"
+          },
+          "search": {
+            "type": "string"
+          },
+          "source": {
+            "choices": [
+              "gao",
+              "ig"
+            ],
+            "choices_count": 2,
+            "type": "choice"
+          }
+        },
+        "ordering_aliases": [],
+        "ordering_fields": [
+          "published_date",
+          "rank",
+          "report_number"
+        ],
+        "pagination": {
+          "max_page_size": 100
+        },
+        "shape": {
+          "expands": {},
+          "fields": [
+            "agency",
+            "description",
+            "document_count",
+            "highlights",
+            "location",
+            "number_of_recommendations",
+            "published_date",
+            "report_number",
+            "report_type",
+            "report_uuid",
+            "source",
+            "title",
+            "topics",
+            "url"
+          ]
+        },
+        "shape_flat_paths": [
+          "agency",
+          "description",
+          "document_count",
+          "highlights",
+          "location",
+          "number_of_recommendations",
+          "published_date",
+          "report_number",
+          "report_type",
+          "report_uuid",
+          "source",
+          "title",
+          "topics",
+          "url"
+        ],
+        "shape_gated_by_level": {},
+        "shape_supported": true,
+        "shape_tier_required": null
+      },
+      "swagger_params": [
+        "flat",
+        "flat_lists",
+        "joiner",
+        "limit",
+        "ordering",
         "page",
         "shape",
         "show_shapes"
@@ -16126,6 +17823,8 @@
           "fiscal_year_gte",
           "fiscal_year_lte",
           "funding_agency",
+          "include_retired",
+          "key",
           "prime_uei",
           "recipient",
           "sub_uei"
@@ -16149,6 +17848,12 @@
             "type": "number"
           },
           "funding_agency": {
+            "type": "string"
+          },
+          "include_retired": {
+            "type": "boolean"
+          },
+          "key": {
             "type": "string"
           },
           "prime_uei": {
@@ -16245,23 +17950,26 @@
             }
           },
           "fields": [
+            "amount_suspect",
             "award_key",
+            "fsrs_report_id",
             "key",
             "piid",
-            "prime_awardee_name",
+            "place_of_performance_id",
+            "pop_cd_current",
+            "pop_cd_original",
             "prime_awardee_uei",
-            "recipient_business_types",
-            "recipient_dba_name",
-            "recipient_duns",
-            "recipient_name",
-            "recipient_parent_duns",
-            "recipient_parent_name",
+            "prime_recipient_id",
+            "recipient_id",
+            "recipient_parent_id",
             "recipient_parent_uei",
             "recipient_uei",
+            "retired_at",
             "usaspending_permalink"
           ]
         },
         "shape_flat_paths": [
+          "amount_suspect",
           "award_key",
           "awarding_office",
           "awarding_office.agency_code",
@@ -16275,6 +17983,7 @@
           "fsrs_details.last_modified_date",
           "fsrs_details.month",
           "fsrs_details.year",
+          "fsrs_report_id",
           "funding_office",
           "funding_office.agency_code",
           "funding_office.agency_name",
@@ -16292,19 +18001,19 @@
           "place_of_performance.country_code",
           "place_of_performance.state",
           "place_of_performance.zip",
-          "prime_awardee_name",
+          "place_of_performance_id",
+          "pop_cd_current",
+          "pop_cd_original",
           "prime_awardee_uei",
           "prime_recipient",
           "prime_recipient.display_name",
           "prime_recipient.uei",
-          "recipient_business_types",
-          "recipient_dba_name",
-          "recipient_duns",
-          "recipient_name",
-          "recipient_parent_duns",
-          "recipient_parent_name",
+          "prime_recipient_id",
+          "recipient_id",
+          "recipient_parent_id",
           "recipient_parent_uei",
           "recipient_uei",
+          "retired_at",
           "subaward_details",
           "subaward_details.action_date",
           "subaward_details.amount",
@@ -16325,6 +18034,7 @@
       "swagger_params": [
         "flat",
         "flat_lists",
+        "include_retired",
         "joiner",
         "limit",
         "ordering",
