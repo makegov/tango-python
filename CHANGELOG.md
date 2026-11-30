@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`EbuyOpportunity`, the row type for the eBuy listing in `list_opportunities()`.** A dataclass with `domain`, `request_id`, `request_type`, `title`, `description`, `set_aside_type`, `contract_type`, `award_method`, `reference_number`, `buyer_name`, `buyer_department`, `buyer_agency`, `posted_at`, and `closes_at` (the last two parsed to `datetime`), plus an `extra` dict for any key it doesn't name. `EbuyOpportunity.from_api(row)` builds one from a row dict. Exported from `tango`.
+- **`PaginatedResponse.upstream_warnings`.** `list_opportunities()` fills it from the response's `upstream_warnings`, which lists the parts of a combined listing (`domain="sam,ebuy"`) the API couldn't include in that page, such as `"ebuy: unavailable"`. `None` when the API sends none; every other list method leaves it `None`.
+
+### Fixed
+
+- **`list_opportunities()` no longer strips rows the API didn't shape.** Every row was parsed against `shape`, so a row from the eBuy listing came back with little more than `title`, and a SAM.gov row from a combined listing lost `domain`, `notice_id`, and every field outside the shape. A row with `domain: "ebuy"` now comes back as an `EbuyOpportunity`, a row with any other `domain` comes back as the plain dict the API sent, and a row with no `domain` (the default SAM.gov listing) is shape-parsed exactly as before.
+
 ## [1.21.0] - 2026-10-29
 
 ### Added

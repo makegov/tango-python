@@ -110,3 +110,4 @@ All list methods return a `PaginatedResponse` object:
 | `results` | `list[T]` | List of results for this page |
 | `cursor` | `str \| None` | Cursor token (cursor-based endpoints only) |
 | `page_metadata` | `dict \| None` | Optional additional page metadata |
+| `upstream_warnings` | `list[str] \| None` | `list_opportunities()` only: the parts of a combined listing the API couldn't include in this page, such as `"ebuy: unavailable"`; `None` otherwise |
