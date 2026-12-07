@@ -100,6 +100,18 @@ def _error_reason(error_data: dict[str, Any]) -> str | None:
     return None
 
 
+def _warn_ignored_transaction_params(method: str, **deprecated: str | None) -> None:
+    """Warn about the transaction-list args the SDK accepts but no longer sends: the endpoint pages by number and has no ordering, so the API answers either with a 400."""
+    for name, value in deprecated.items():
+        if value:
+            replacement = " Pass `page=` instead." if name == "cursor" else ""
+            warnings.warn(
+                f"`{name}` on {method}() is deprecated and ignored: the transactions endpoint does not accept it.{replacement}",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+
+
 # Funding-organization keys the metrics endpoints accept in `group_by`.
 MetricsGroupBy = Literal["agency", "department"]
 
@@ -928,13 +940,24 @@ class TangoClient:
         limit: int = 100,
         cursor: str | None = None,
         ordering: str | None = None,
+        *,
+        page: int | None = None,
     ) -> PaginatedResponse:
-        """List transactions under a contract (`/api/contracts/{key}/transactions/`)."""
+        """List transactions under a contract (`/api/contracts/{key}/transactions/`).
+
+        Args:
+            key: Contract key
+            limit: Results per page (max 500)
+            cursor: Deprecated and ignored: transactions page by number, so pass `page` instead
+            ordering: Deprecated and ignored: transactions come in the API's own order
+            page: Page number, starting at 1; omitted, the API returns page 1
+        """
+        _warn_ignored_transaction_params(
+            "get_contract_transactions", cursor=cursor, ordering=ordering
+        )
         params: dict[str, Any] = {"limit": min(limit, 500)}
-        if cursor:
-            params["cursor"] = cursor
-        if ordering:
-            params["ordering"] = ordering
+        if page is not None:
+            params["page"] = page
         data = self._get(f"/api/contracts/{key}/transactions/", params)
         return PaginatedResponse(
             count=int(data.get("count") or len(data.get("results") or [])),
@@ -1214,12 +1237,20 @@ class TangoClient:
         )
 
     def list_idv_transactions(
-        self, key: str, limit: int = 100, cursor: str | None = None
+        self, key: str, limit: int = 100, cursor: str | None = None, *, page: int | None = None
     ) -> PaginatedResponse:
-        """List transactions for an IDV (`/api/idvs/{key}/transactions/`)."""
+        """List transactions for an IDV (`/api/idvs/{key}/transactions/`).
+
+        Args:
+            key: IDV key
+            limit: Results per page (max 500)
+            cursor: Deprecated and ignored: transactions page by number, so pass `page` instead
+            page: Page number, starting at 1; omitted, the API returns page 1
+        """
+        _warn_ignored_transaction_params("list_idv_transactions", cursor=cursor)
         params: dict[str, Any] = {"limit": min(limit, 500)}
-        if cursor:
-            params["cursor"] = cursor
+        if page is not None:
+            params["page"] = page
         data = self._get(f"/api/idvs/{key}/transactions/", params)
         return PaginatedResponse(
             count=int(data.get("count") or len(data.get("results") or [])),

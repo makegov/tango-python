@@ -9,7 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`page=` on `get_contract_transactions()` and `list_idv_transactions()`.** The transactions endpoints page by number, and these methods had no way to ask for anything past page 1. Keyword-only and optional, so existing calls send the same request.
 - **`detail`, `code`, and `issues` on every `TangoAPIError`.** They read the API's error body: `detail` names the offending parameter or field, `code` is a stable value such as `unknown_query_param`, `invalid_value`, or `page_out_of_range` to branch on instead of the message text, and `issues` lists each rejected parameter or shape path with its `location`, `reason`, and any `suggestion`. `TangoAuthError` and `TangoNotFoundError` now carry the parsed body on `response_data` too; their messages are unchanged.
+
+### Deprecated
+
+- **`cursor` on `get_contract_transactions()` and `list_idv_transactions()`, and `ordering` on `get_contract_transactions()`.** The transactions endpoints read neither: the API ignored them, so these methods only ever returned page 1, and it will answer them with a 400 once list endpoints reject parameters they do not read. Both are still accepted but no longer sent, and passing one emits a `DeprecationWarning`; use `page=` instead.
 
 ### Fixed
 

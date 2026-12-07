@@ -1,5 +1,6 @@
 """Tests for TangoClient"""
 
+import warnings
 from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import Mock, patch
@@ -300,6 +301,62 @@ class TestTangoClient:
         page = getattr(client, method)(*args, limit=1)
 
         assert page.cursor == "next-page-token"
+
+    @pytest.mark.parametrize(
+        ("method", "args", "deprecated", "path"),
+        [
+            (
+                "get_contract_transactions",
+                ("C-1",),
+                {"cursor": "abc", "ordering": "-action_date"},
+                "/api/contracts/C-1/transactions/",
+            ),
+            (
+                "list_idv_transactions",
+                ("IDV-1",),
+                {"cursor": "abc"},
+                "/api/idvs/IDV-1/transactions/",
+            ),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_transactions_page_by_number_and_drop_deprecated_args(
+        self, mock_request, method, args, deprecated, path
+    ):
+        _stub_empty_page(mock_request)
+
+        with pytest.warns(DeprecationWarning) as record:
+            getattr(TangoClient(api_key="test-key"), method)(*args, page=3, **deprecated)
+
+        assert mock_request.call_args[1]["url"].endswith(path)
+        assert mock_request.call_args[1]["params"] == {"limit": 100, "page": 3}
+        warned = [str(w.message).split("`")[1] for w in record]
+        assert sorted(warned) == sorted(deprecated)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_transactions_positional_cursor_still_accepted(self, mock_request):
+        _stub_empty_page(mock_request)
+
+        with pytest.warns(DeprecationWarning, match="Pass `page=` instead"):
+            TangoClient(api_key="test-key").get_contract_transactions("C-1", 50, "abc")
+
+        assert mock_request.call_args[1]["params"] == {"limit": 50}
+
+    @pytest.mark.parametrize(
+        ("method", "args"),
+        [("get_contract_transactions", ("C-1",)), ("list_idv_transactions", ("IDV-1",))],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_transactions_default_call_sends_no_page_and_no_warning(
+        self, mock_request, method, args
+    ):
+        _stub_empty_page(mock_request)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            getattr(TangoClient(api_key="test-key"), method)(*args)
+
+        assert mock_request.call_args[1]["params"] == {"limit": 100}
 
     @pytest.mark.parametrize(
         ("headers", "expected"),

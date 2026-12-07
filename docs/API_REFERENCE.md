@@ -693,7 +693,10 @@ children = client.list_idv_child_idvs("SOME_IDV_KEY", limit=25)
 
 ```python
 tx = client.list_idv_transactions("SOME_IDV_KEY", limit=100)
+tx_page_2 = client.list_idv_transactions("SOME_IDV_KEY", limit=100, page=2)
 ```
+
+Transactions page by number. `cursor` is deprecated and ignored, so pass `page`; `get_contract_transactions()` works the same way, and its `ordering` is deprecated and ignored too.
 
 ---
 
