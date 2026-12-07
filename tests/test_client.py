@@ -1872,6 +1872,42 @@ class TestAdditionalEndpoints:
 
         assert params["ordering"] == "-award_date", "descending should have '-' prefix"
 
+    @pytest.mark.parametrize(
+        ("filters", "expected_ordering"),
+        [
+            (SearchFilters(sort="award_date", order="desc"), "-award_date"),
+            (SearchFilters(sort="award_date", order="asc"), "award_date"),
+            (SearchFilters(sort="obligated"), "obligated"),
+            ({"sort": "award_date", "order": "desc"}, "-award_date"),
+            (SearchFilters(order="desc"), None),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_filters_sort_and_order_send_only_ordering(
+        self, mock_request, filters, expected_ordering
+    ):
+        _stub_empty_page(mock_request)
+
+        TangoClient(api_key="test-key").list_contracts(filters=filters)
+
+        params = mock_request.call_args[1]["params"]
+        assert "sort" not in params
+        assert "order" not in params
+        assert params.get("ordering") == expected_ordering
+
+    @patch("tango.client.httpx.Client.request")
+    def test_explicit_ordering_wins_over_filters_sort(self, mock_request):
+        _stub_empty_page(mock_request)
+
+        TangoClient(api_key="test-key").list_contracts(
+            filters=SearchFilters(sort="award_date", order="desc"), ordering="obligated"
+        )
+
+        params = mock_request.call_args[1]["params"]
+        assert params["ordering"] == "obligated"
+        assert "sort" not in params
+        assert "order" not in params
+
     @patch("tango.client.httpx.Client.request")
     def test_new_api_parameters_are_supported(self, mock_request):
         """Test that new API parameters are passed through correctly"""

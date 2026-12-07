@@ -816,8 +816,8 @@ class TangoClient:
             if val is not None:
                 filter_params[key] = val
 
-        # Merge: explicit params take precedence over legacy filter_dict
-        excluded = {"shape", "flat", "flat_lists", "cursor", "page", "limit"}
+        # Merge: explicit params take precedence over legacy filter_dict. `sort` and `order` are not API params: they become `ordering` below.
+        excluded = {"shape", "flat", "flat_lists", "cursor", "page", "limit", "sort", "order"}
         for k, v in filter_dict.items():
             if k not in excluded and k not in filter_params and v is not None:
                 filter_params[k] = v
