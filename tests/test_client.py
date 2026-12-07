@@ -13,6 +13,7 @@ from tango import (
     TangoAPIError,
     TangoAuthError,
     TangoClient,
+    TangoNotFoundError,
     TangoRateLimitError,
     TangoValidationError,
 )
@@ -1644,6 +1645,88 @@ class TestErrorHandling:
 
         assert str(exc_info.value) == "API request failed with status 502"
         assert exc_info.value.response_data == {}
+
+    @pytest.mark.parametrize(
+        ("status", "error_class", "message"),
+        [
+            (400, TangoValidationError, "Invalid request parameters"),
+            (429, TangoRateLimitError, "Rate limit exceeded"),
+            (401, TangoAuthError, "Invalid API key or authentication required"),
+            (404, TangoNotFoundError, "Resource not found"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_non_json_error_body_raises_the_sdk_error(
+        self, mock_request, status, error_class, message
+    ):
+        mock_request.return_value = httpx.Response(
+            status, content=b"<html>Bad Request</html>", headers={"Content-Type": "text/html"}
+        )
+
+        with pytest.raises(error_class) as exc_info:
+            TangoClient(api_key="test-key").list_agencies()
+
+        assert str(exc_info.value) == message
+        assert exc_info.value.status_code == status
+        assert exc_info.value.response_data == {}
+        assert exc_info.value.detail is None
+        assert exc_info.value.code is None
+        assert exc_info.value.issues == []
+
+    @patch("tango.client.httpx.Client.request")
+    def test_400_error_body_surfaces_detail_code_and_issues(self, mock_request):
+        body = {
+            "detail": "Unknown query parameter 'awarding_agnecy'. Did you mean 'awarding_agency'?",
+            "error": "Unknown query parameter 'awarding_agnecy'. Did you mean 'awarding_agency'?",
+            "code": "unknown_query_param",
+            "issues": [
+                {
+                    "path": "awarding_agnecy",
+                    "location": "query",
+                    "reason": "unknown_query_param",
+                    "suggestion": "awarding_agency",
+                }
+            ],
+        }
+        mock_request.return_value = httpx.Response(400, json=body)
+
+        with pytest.raises(TangoValidationError) as exc_info:
+            TangoClient(api_key="test-key").list_contracts(limit=1)
+
+        err = exc_info.value
+        assert str(err) == (
+            "Invalid request parameters: Unknown query parameter 'awarding_agnecy'. "
+            "Did you mean 'awarding_agency'?: awarding_agnecy (unknown_query_param)"
+        )
+        assert err.detail == body["detail"]
+        assert err.code == "unknown_query_param"
+        assert err.issues == body["issues"]
+        assert err.response_data == body
+
+    @pytest.mark.parametrize(
+        ("status", "error_class", "code"),
+        [
+            (401, TangoAuthError, "not_authenticated"),
+            (403, TangoAPIError, "tier_required"),
+            (404, TangoNotFoundError, "page_out_of_range"),
+            (429, TangoRateLimitError, "throttled"),
+            (503, TangoAPIError, "maintenance"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_error_body_detail_and_code_on_every_status(
+        self, mock_request, status, error_class, code
+    ):
+        body = {"detail": f"{code} happened.", "error": f"{code} happened.", "code": code}
+        mock_request.return_value = httpx.Response(status, json=body)
+
+        with pytest.raises(error_class) as exc_info:
+            TangoClient(api_key="test-key").list_agencies()
+
+        assert exc_info.value.status_code == status
+        assert exc_info.value.detail == f"{code} happened."
+        assert exc_info.value.code == code
+        assert exc_info.value.response_data == body
 
     @patch("tango.client.httpx.Client.request")
     def test_network_error(self, mock_request):

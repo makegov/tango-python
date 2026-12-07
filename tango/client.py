@@ -224,42 +224,47 @@ class TangoClient:
     def _raise_for_status(self, response: httpx.Response) -> None:
         """Raise the SDK exception matching a non-success response; return quietly on success."""
         if response.status_code == 401:
-            raise TangoAuthError("Invalid API key or authentication required", response.status_code)
+            raise TangoAuthError(
+                "Invalid API key or authentication required",
+                response.status_code,
+                _error_body(response),
+            )
         elif response.status_code == 404:
-            raise TangoNotFoundError("Resource not found", response.status_code)
+            raise TangoNotFoundError(
+                "Resource not found", response.status_code, _error_body(response)
+            )
         elif response.status_code == 400:
-            error_data = response.json() if response.content else {}
+            error_data = _error_body(response)
             error_msg = "Invalid request parameters"
-            if error_data:
-                # Try to extract a more specific error message
-                if isinstance(error_data, dict):
-                    detail = (
-                        error_data.get("detail")
-                        or error_data.get("message")
-                        or error_data.get("error")
-                    )
-                    if detail:
-                        error_msg = f"Invalid request parameters: {detail}"
-                    issues = error_data.get("issues")
-                    if isinstance(issues, list):
-                        rejected = [
-                            f"{issue['path']} ({issue['reason']})"
-                            if issue.get("reason")
-                            else str(issue["path"])
-                            for issue in issues
-                            if isinstance(issue, dict) and issue.get("path")
-                        ]
-                        if rejected:
-                            error_msg = f"{error_msg}: {', '.join(rejected)}"
+            detail = (
+                error_data.get("detail") or error_data.get("message") or error_data.get("error")
+            )
+            if detail:
+                error_msg = f"Invalid request parameters: {detail}"
+            issues = error_data.get("issues")
+            if isinstance(issues, list):
+                rejected = [
+                    f"{issue['path']} ({issue['reason']})"
+                    if issue.get("reason")
+                    else str(issue["path"])
+                    for issue in issues
+                    if isinstance(issue, dict) and issue.get("path")
+                ]
+                if rejected:
+                    error_msg = f"{error_msg}: {', '.join(rejected)}"
             raise TangoValidationError(
                 error_msg,
                 response.status_code,
                 error_data,
             )
         elif response.status_code == 429:
-            error_data = response.json() if response.content else {}
-            detail = error_data.get("detail", "Rate limit exceeded")
-            raise TangoRateLimitError(detail, response.status_code, error_data)
+            error_data = _error_body(response)
+            detail = error_data.get("detail")
+            raise TangoRateLimitError(
+                detail if isinstance(detail, str) and detail else "Rate limit exceeded",
+                response.status_code,
+                error_data,
+            )
         elif not response.is_success:
             error_data = _error_body(response)
             reason = _error_reason(error_data)
