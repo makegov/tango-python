@@ -3908,6 +3908,7 @@ class TangoClient:
         return PaginatedResponse(
             count=data["count"],
             next=data.get("next"),
+            count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
             results=results,
             meta=data.get("meta"),
