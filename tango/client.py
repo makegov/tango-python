@@ -287,7 +287,7 @@ class TangoClient:
                 error_data.get("detail") or error_data.get("message") or error_data.get("error")
             )
             if detail:
-                error_msg = f"Invalid request parameters: {detail}"
+                error_msg = f"Invalid request parameters: {self._sanitize_error_detail(detail)}"
             issues = error_data.get("issues")
             if isinstance(issues, list):
                 rejected = [
@@ -308,7 +308,9 @@ class TangoClient:
             error_data = _error_body(response)
             detail = error_data.get("detail")
             raise TangoRateLimitError(
-                detail if isinstance(detail, str) and detail else "Rate limit exceeded",
+                self._sanitize_error_detail(detail)
+                if isinstance(detail, str) and detail
+                else "Rate limit exceeded",
                 response.status_code,
                 error_data,
             )
@@ -317,7 +319,7 @@ class TangoClient:
             reason = _error_reason(error_data)
             message = f"API request failed with status {response.status_code}"
             raise TangoAPIError(
-                f"{message}: {reason}" if reason else message,
+                f"{message}: {self._sanitize_error_detail(reason)}" if reason else message,
                 response.status_code,
                 error_data,
             )
@@ -3975,7 +3977,7 @@ class TangoClient:
         try:
             response = self.client.request(method="GET", url=url, follow_redirects=False)
         except httpx.HTTPError as e:
-            raise TangoAPIError(f"Request failed: {str(e)}") from e
+            raise TangoAPIError(f"Request failed: {self._sanitize_error_detail(e)}") from e
         self._last_response_headers = response.headers
         self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
 
