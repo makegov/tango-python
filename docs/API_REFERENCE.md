@@ -940,7 +940,13 @@ opportunities = client.list_opportunities(
 - `set_aside` - Set-aside type
 - `solicitation_number` - Solicitation number (exact match)
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with opportunity dictionaries
+**Returns:** [PaginatedResponse](#paginatedresponse) with one entry per row:
+
+- A row from the default SAM.gov listing is an opportunity dictionary shaped by `shape`.
+- A row from the eBuy listing (`domain` includes `"ebuy"`) is an `EbuyOpportunity`; see [Rows from the eBuy listing](#rows-from-the-ebuy-listing).
+- When a combined listing (`domain="sam,ebuy"`) returns SAM.gov rows, the API doesn't apply `shape` to them, so each comes back as the plain dict the API sent, with `domain: "sam"` and every field the API included. A notice with no parent opportunity carries `notice_id` instead of `opportunity_id`. The SAM.gov rows come first and the eBuy rows follow.
+
+The page's `upstream_warnings` lists the parts of a combined listing the API couldn't include in this page, such as `"ebuy: unavailable"`, and is `None` otherwise.
 
 **Example:**
 ```python
@@ -1029,6 +1035,44 @@ if files is None:
 - **`None` means unknown, not zero.** Both new fields are null until the record has been counted.
 - None of the three is in the SDK's default shape, so name the ones you want.
 - The opportunity embedded in a vehicle accepts them too: `opportunity(meta(files_count,links_count))`.
+
+#### Rows from the eBuy listing
+
+`domain="ebuy"` needs eBuy access (a linked GSA Schedule contract): without it the API returns 403, and where eBuy isn't enabled it returns 400.
+
+The API ignores `shape` for eBuy rows and sends the same fields on every one, so the SDK returns each as a `tango.EbuyOpportunity` dataclass. Every field but `domain` can be `None`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `domain` | `str` | Always `"ebuy"` |
+| `request_id` | `str \| None` | |
+| `request_type` | `str \| None` | |
+| `title` | `str \| None` | |
+| `description` | `str \| None` | |
+| `set_aside_type` | `str \| None` | |
+| `contract_type` | `str \| None` | |
+| `award_method` | `str \| None` | |
+| `reference_number` | `str \| None` | |
+| `buyer_name` | `str \| None` | |
+| `buyer_department` | `str \| None` | |
+| `buyer_agency` | `str \| None` | |
+| `posted_at` | `datetime \| None` | Parsed from the API's ISO 8601 timestamp |
+| `closes_at` | `datetime \| None` | Parsed from the API's ISO 8601 timestamp |
+| `extra` | `dict[str, Any]` | Any key the class doesn't name, so a field the API adds later is still readable |
+
+Tell the row kinds apart with `isinstance`:
+
+```python
+from tango import EbuyOpportunity
+
+for row in page.results:
+    if isinstance(row, EbuyOpportunity):
+        print(row.request_id, row.title, row.closes_at)
+    else:
+        print(row["title"])
+```
+
+`EbuyOpportunity.from_api(row)` builds one from a row dict you already hold.
 
 ---
 
@@ -2585,7 +2629,10 @@ response.next       # URL to next page (or None)
 response.previous   # URL to previous page (or None)
 response.results    # List of result dictionaries
 response.count_type # "exact" or "approximate" (the API's X-Results-CountType header)
+response.upstream_warnings  # parts of a combined opportunities listing missing from this page, or None
 ```
+
+`upstream_warnings` is set only by `list_opportunities()`: a combined listing (`domain="sam,ebuy"`) lists there the parts the API couldn't include in this page, such as `"ebuy: unavailable"`.
 
 #### Exact counts
 

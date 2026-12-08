@@ -10,7 +10,7 @@ Note: The minimal class definitions below (Contract, Entity, etc.) are kept ONLY
 registry purposes and are NOT used for creating instances. All instances are created dynamically.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, Literal, TypedDict, TypeVar
@@ -1468,6 +1468,64 @@ class EbuyAccess:
     contracts: list[str]
 
 
+def _parse_api_datetime(value: Any) -> datetime | None:
+    """An ISO 8601 timestamp from the API as a `datetime`, or `None` when missing or unparseable, the same way shaped responses read datetimes."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+@dataclass
+class EbuyOpportunity:
+    """One row of the eBuy listing in `list_opportunities()`, returned when `domain` includes `"ebuy"`.
+
+    The API ignores `shape` for these rows and sends every field below on each one; any field but `domain` can be `None`.
+    `posted_at` and `closes_at` are parsed to `datetime`.
+    Keys this class doesn't name land in `extra`, so a field the API adds later is still readable.
+    """
+
+    domain: str
+    request_id: str | None = None
+    request_type: str | None = None
+    title: str | None = None
+    description: str | None = None
+    set_aside_type: str | None = None
+    contract_type: str | None = None
+    award_method: str | None = None
+    reference_number: str | None = None
+    buyer_name: str | None = None
+    buyer_department: str | None = None
+    buyer_agency: str | None = None
+    posted_at: datetime | None = None
+    closes_at: datetime | None = None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> "EbuyOpportunity":
+        """Build one from a row as the API sent it."""
+        named = {f.name for f in fields(cls)} - {"extra"}
+        return cls(
+            domain=data["domain"],
+            request_id=data.get("request_id"),
+            request_type=data.get("request_type"),
+            title=data.get("title"),
+            description=data.get("description"),
+            set_aside_type=data.get("set_aside_type"),
+            contract_type=data.get("contract_type"),
+            award_method=data.get("award_method"),
+            reference_number=data.get("reference_number"),
+            buyer_name=data.get("buyer_name"),
+            buyer_department=data.get("buyer_department"),
+            buyer_agency=data.get("buyer_agency"),
+            posted_at=_parse_api_datetime(data.get("posted_at")),
+            closes_at=_parse_api_datetime(data.get("closes_at")),
+            extra={key: value for key, value in data.items() if key not in named},
+        )
+
+
 @dataclass
 class PaginatedResponse[T]:
     """Paginated API response
@@ -1492,6 +1550,7 @@ class PaginatedResponse[T]:
             working; use ``meta`` instead.
         count_type: ``"exact"`` or ``"approximate"``, from the API's ``X-Results-CountType`` header; ``None`` when the endpoint doesn't send it.
             The contract, IDV, opportunity and notice lists can switch to a query-planner estimate past 1,000 matches, which can be well off.
+        upstream_warnings: The parts of a combined opportunities listing (`domain="sam,ebuy"`) the API couldn't include in this page, such as `"ebuy: unavailable"`; `None` when the page is complete or the endpoint doesn't send them.
 
     Examples:
         >>> from tango import TangoClient, ShapeConfig
@@ -1513,6 +1572,7 @@ class PaginatedResponse[T]:
     meta: dict[str, Any] | None = None
     page_metadata: dict[str, Any] | None = None
     count_type: str | None = None
+    upstream_warnings: list[str] | None = None
 
     @property
     def agency_warnings(self) -> list[str]:
