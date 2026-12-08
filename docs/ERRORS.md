@@ -96,7 +96,7 @@ Raised when you exceed rate limits. Includes retry information.
 |---|---|---|
 | `wait_in_seconds` | `int \| None` | Seconds to wait before retrying |
 | `detail` | `str \| None` | Human-readable rate limit message |
-| `limit_type` | `str \| None` | `"burst"` or `"daily"` |
+| `limit_type` | `str \| None` | `"burst"`, `"daily"`, or `"premium_daily"` (a per-feature daily cap) |
 
 ```python
 import time
