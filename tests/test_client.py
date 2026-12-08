@@ -2526,6 +2526,20 @@ class TestEntityFilters:
         assert "socioeconomic" not in mock_request.call_args[1]["params"]
 
 
+class TestOpportunityDomainFilter:
+    @patch("tango.client.httpx.Client.request")
+    def test_list_opportunities_forwards_domain(self, mock_request):
+        _stub_empty_page(mock_request)
+        TangoClient(api_key="test-key").list_opportunities(domain="sam")
+        assert mock_request.call_args[1]["params"]["domain"] == "sam"
+
+    @patch("tango.client.httpx.Client.request")
+    def test_list_opportunities_omits_unset_domain(self, mock_request):
+        _stub_empty_page(mock_request)
+        TangoClient(api_key="test-key").list_opportunities()
+        assert "domain" not in mock_request.call_args[1]["params"]
+
+
 class TestCommercialItemAcquisitionProceduresFilter:
     @pytest.mark.parametrize("method", ["list_contracts", "list_idvs"])
     @patch("tango.client.httpx.Client.request")
