@@ -2525,7 +2525,7 @@ class TangoClient:
             return
         # Match top-level field tokens, ignoring nesting inside parentheses.
         depth = 0
-        token = ""
+        token = ""  # nosec B105
         tokens: list[str] = []
         for ch in shape:
             if ch == "(":
@@ -2534,7 +2534,7 @@ class TangoClient:
                 depth = max(0, depth - 1)
             elif ch == "," and depth == 0:
                 tokens.append(token.strip())
-                token = ""
+                token = ""  # nosec B105
                 continue
             token += ch
         tokens.append(token.strip())
