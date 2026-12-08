@@ -1859,9 +1859,7 @@ class TestErrorHandling:
         mock_response.is_success = False
         mock_response.status_code = 429
         mock_response.content = b'{"detail": "Rate limited. token=sk-abc123secret"}'
-        mock_response.json.return_value = {
-            "detail": "Rate limited. token=sk-abc123secret"
-        }
+        mock_response.json.return_value = {"detail": "Rate limited. token=sk-abc123secret"}
         mock_response.headers = {}
         mock_request.return_value = mock_response
 

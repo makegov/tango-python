@@ -271,9 +271,7 @@ class TangoClient:
             return data
 
         except httpx.HTTPError as e:
-            raise TangoAPIError(
-                f"Request failed: {self._sanitize_error_detail(e)}"
-            ) from e
+            raise TangoAPIError(f"Request failed: {self._sanitize_error_detail(e)}") from e
 
     def _raise_for_status(self, response: httpx.Response) -> None:
         """Raise the SDK exception matching a non-success response; return quietly on success."""
