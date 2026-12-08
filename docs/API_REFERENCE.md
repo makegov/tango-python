@@ -1038,6 +1038,8 @@ if files is None:
 
 #### Rows from the eBuy listing
 
+`domain="ebuy"` needs eBuy access (a linked GSA Schedule contract): without it the API returns 403, and where eBuy isn't enabled it returns 400.
+
 The API ignores `shape` for eBuy rows and sends the same fields on every one, so the SDK returns each as a `tango.EbuyOpportunity` dataclass. Every field but `domain` can be `None`.
 
 | Field | Type | Notes |
