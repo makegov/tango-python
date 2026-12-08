@@ -1,5 +1,6 @@
 """Tests for TangoClient"""
 
+import warnings
 from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import Mock, patch
@@ -13,6 +14,7 @@ from tango import (
     TangoAPIError,
     TangoAuthError,
     TangoClient,
+    TangoNotFoundError,
     TangoRateLimitError,
     TangoValidationError,
 )
@@ -299,6 +301,62 @@ class TestTangoClient:
         page = getattr(client, method)(*args, limit=1)
 
         assert page.cursor == "next-page-token"
+
+    @pytest.mark.parametrize(
+        ("method", "args", "deprecated", "path"),
+        [
+            (
+                "get_contract_transactions",
+                ("C-1",),
+                {"cursor": "abc", "ordering": "-action_date"},
+                "/api/contracts/C-1/transactions/",
+            ),
+            (
+                "list_idv_transactions",
+                ("IDV-1",),
+                {"cursor": "abc"},
+                "/api/idvs/IDV-1/transactions/",
+            ),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_transactions_page_by_number_and_drop_deprecated_args(
+        self, mock_request, method, args, deprecated, path
+    ):
+        _stub_empty_page(mock_request)
+
+        with pytest.warns(DeprecationWarning) as record:
+            getattr(TangoClient(api_key="test-key"), method)(*args, page=3, **deprecated)
+
+        assert mock_request.call_args[1]["url"].endswith(path)
+        assert mock_request.call_args[1]["params"] == {"limit": 100, "page": 3}
+        warned = [str(w.message).split("`")[1] for w in record]
+        assert sorted(warned) == sorted(deprecated)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_transactions_positional_cursor_still_accepted(self, mock_request):
+        _stub_empty_page(mock_request)
+
+        with pytest.warns(DeprecationWarning, match="Pass `page=` instead"):
+            TangoClient(api_key="test-key").get_contract_transactions("C-1", 50, "abc")
+
+        assert mock_request.call_args[1]["params"] == {"limit": 50}
+
+    @pytest.mark.parametrize(
+        ("method", "args"),
+        [("get_contract_transactions", ("C-1",)), ("list_idv_transactions", ("IDV-1",))],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_transactions_default_call_sends_no_page_and_no_warning(
+        self, mock_request, method, args
+    ):
+        _stub_empty_page(mock_request)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            getattr(TangoClient(api_key="test-key"), method)(*args)
+
+        assert mock_request.call_args[1]["params"] == {"limit": 100}
 
     @pytest.mark.parametrize(
         ("headers", "expected"),
@@ -1645,6 +1703,88 @@ class TestErrorHandling:
         assert str(exc_info.value) == "API request failed with status 502"
         assert exc_info.value.response_data == {}
 
+    @pytest.mark.parametrize(
+        ("status", "error_class", "message"),
+        [
+            (400, TangoValidationError, "Invalid request parameters"),
+            (429, TangoRateLimitError, "Rate limit exceeded"),
+            (401, TangoAuthError, "Invalid API key or authentication required"),
+            (404, TangoNotFoundError, "Resource not found"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_non_json_error_body_raises_the_sdk_error(
+        self, mock_request, status, error_class, message
+    ):
+        mock_request.return_value = httpx.Response(
+            status, content=b"<html>Bad Request</html>", headers={"Content-Type": "text/html"}
+        )
+
+        with pytest.raises(error_class) as exc_info:
+            TangoClient(api_key="test-key").list_agencies()
+
+        assert str(exc_info.value) == message
+        assert exc_info.value.status_code == status
+        assert exc_info.value.response_data == {}
+        assert exc_info.value.detail is None
+        assert exc_info.value.code is None
+        assert exc_info.value.issues == []
+
+    @patch("tango.client.httpx.Client.request")
+    def test_400_error_body_surfaces_detail_code_and_issues(self, mock_request):
+        body = {
+            "detail": "Unknown query parameter 'awarding_agnecy'. Did you mean 'awarding_agency'?",
+            "error": "Unknown query parameter 'awarding_agnecy'. Did you mean 'awarding_agency'?",
+            "code": "unknown_query_param",
+            "issues": [
+                {
+                    "path": "awarding_agnecy",
+                    "location": "query",
+                    "reason": "unknown_query_param",
+                    "suggestion": "awarding_agency",
+                }
+            ],
+        }
+        mock_request.return_value = httpx.Response(400, json=body)
+
+        with pytest.raises(TangoValidationError) as exc_info:
+            TangoClient(api_key="test-key").list_contracts(limit=1)
+
+        err = exc_info.value
+        assert str(err) == (
+            "Invalid request parameters: Unknown query parameter 'awarding_agnecy'. "
+            "Did you mean 'awarding_agency'?: awarding_agnecy (unknown_query_param)"
+        )
+        assert err.detail == body["detail"]
+        assert err.code == "unknown_query_param"
+        assert err.issues == body["issues"]
+        assert err.response_data == body
+
+    @pytest.mark.parametrize(
+        ("status", "error_class", "code"),
+        [
+            (401, TangoAuthError, "not_authenticated"),
+            (403, TangoAPIError, "tier_required"),
+            (404, TangoNotFoundError, "page_out_of_range"),
+            (429, TangoRateLimitError, "throttled"),
+            (503, TangoAPIError, "maintenance"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_error_body_detail_and_code_on_every_status(
+        self, mock_request, status, error_class, code
+    ):
+        body = {"detail": f"{code} happened.", "error": f"{code} happened.", "code": code}
+        mock_request.return_value = httpx.Response(status, json=body)
+
+        with pytest.raises(error_class) as exc_info:
+            TangoClient(api_key="test-key").list_agencies()
+
+        assert exc_info.value.status_code == status
+        assert exc_info.value.detail == f"{code} happened."
+        assert exc_info.value.code == code
+        assert exc_info.value.response_data == body
+
     @patch("tango.client.httpx.Client.request")
     def test_network_error(self, mock_request):
         """Test network errors raise TangoAPIError"""
@@ -1871,6 +2011,42 @@ class TestAdditionalEndpoints:
         params = call_args[1]["params"]
 
         assert params["ordering"] == "-award_date", "descending should have '-' prefix"
+
+    @pytest.mark.parametrize(
+        ("filters", "expected_ordering"),
+        [
+            (SearchFilters(sort="award_date", order="desc"), "-award_date"),
+            (SearchFilters(sort="award_date", order="asc"), "award_date"),
+            (SearchFilters(sort="obligated"), "obligated"),
+            ({"sort": "award_date", "order": "desc"}, "-award_date"),
+            (SearchFilters(order="desc"), None),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_filters_sort_and_order_send_only_ordering(
+        self, mock_request, filters, expected_ordering
+    ):
+        _stub_empty_page(mock_request)
+
+        TangoClient(api_key="test-key").list_contracts(filters=filters)
+
+        params = mock_request.call_args[1]["params"]
+        assert "sort" not in params
+        assert "order" not in params
+        assert params.get("ordering") == expected_ordering
+
+    @patch("tango.client.httpx.Client.request")
+    def test_explicit_ordering_wins_over_filters_sort(self, mock_request):
+        _stub_empty_page(mock_request)
+
+        TangoClient(api_key="test-key").list_contracts(
+            filters=SearchFilters(sort="award_date", order="desc"), ordering="obligated"
+        )
+
+        params = mock_request.call_args[1]["params"]
+        assert params["ordering"] == "obligated"
+        assert "sort" not in params
+        assert "order" not in params
 
     @patch("tango.client.httpx.Client.request")
     def test_new_api_parameters_are_supported(self, mock_request):

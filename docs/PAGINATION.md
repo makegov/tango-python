@@ -96,7 +96,7 @@ while True:
 print(f"Fetched {len(all_results)} of {resp.count} contracts")
 ```
 
-**Endpoints using cursor-based pagination:** contracts, IDVs, IDV awards, IDV child IDVs, IDV transactions, OTAs, OTIDVs.
+**Endpoints using cursor-based pagination:** contracts, IDVs, IDV awards, IDV child IDVs, OTAs, OTIDVs. Contract and IDV transactions page with `page=` instead.
 
 ## PaginatedResponse
 

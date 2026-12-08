@@ -28,8 +28,11 @@ All API errors inherit from this class.
 | Attribute | Type | Description |
 |---|---|---|
 | `status_code` | `int \| None` | HTTP status code |
-| `response_data` | `dict` | Parsed response body (credentials redacted) |
+| `response_data` | `dict` | Parsed response body (credentials redacted); `{}` when the body is empty or not JSON, such as a proxy's HTML error page |
 | `message` | `str` | Human-readable error message |
+| `detail` | `str \| None` | The API's explanation, naming the offending parameter or field |
+| `code` | `str \| None` | The API's stable error code, e.g. `unknown_query_param`, `invalid_value`, `tier_required`, `page_out_of_range` |
+| `issues` | `list[dict]` | One entry per rejected parameter or shape path: `path`, `location` (`query`, `shape`, or `body`), `reason`, and `suggestion` when the API has one; `[]` when the body has none |
 
 ```python
 from tango import TangoClient
@@ -72,7 +75,18 @@ except TangoNotFoundError:
 
 ### TangoValidationError (400)
 
-Raised for invalid request parameters (bad date format, unknown filter, etc.).
+Raised for invalid request parameters (bad date format, unknown filter, etc.). Branch on `code` rather than the message text, and read `issues` for every rejected parameter.
+
+```python
+from tango.exceptions import TangoValidationError
+
+try:
+    resp = client.list_contracts(limit=10)
+except TangoValidationError as e:
+    if e.code == "unknown_query_param":
+        for issue in e.issues:
+            print(f"{issue['path']} is not accepted; try {issue.get('suggestion')}")
+```
 
 ### TangoRateLimitError (429)
 

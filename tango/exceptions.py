@@ -21,6 +21,30 @@ class TangoAPIError(Exception):
         self.response_data = response_data or {}
         super().__init__(self.message)
 
+    @property
+    def detail(self) -> str | None:
+        """The API's human-readable explanation, naming the offending parameter or field."""
+        val = self.response_data.get("detail")
+        return val if isinstance(val, str) else None
+
+    @property
+    def code(self) -> str | None:
+        """The API's stable machine-readable error code, e.g. `unknown_query_param`, `invalid_value`, or `tier_required`."""
+        val = self.response_data.get("code")
+        return val if isinstance(val, str) else None
+
+    @property
+    def issues(self) -> list[dict[str, Any]]:
+        """Structured issues from the API response, one per rejected parameter or shape path.
+
+        Each entry carries `path`, `location` (`query`, `shape`, or `body`) and `reason`, plus `suggestion` when the API has one, e.g. `{"path": "awarding_agnecy", "location": "query", "reason": "unknown_query_param", "suggestion": "awarding_agency"}`.
+        Empty list when the response carried no structured issues.
+        """
+        val = self.response_data.get("issues")
+        if not isinstance(val, list):
+            return []
+        return [item for item in val if isinstance(item, dict)]
+
 
 class TangoAuthError(TangoAPIError):
     """Authentication error"""
@@ -36,19 +60,6 @@ class TangoNotFoundError(TangoAPIError):
 
 class TangoValidationError(TangoAPIError):
     """Request validation error"""
-
-    @property
-    def issues(self) -> list[dict[str, Any]]:
-        """Structured validation issues from the API response.
-
-        For shape errors the API returns entries like
-        ``{"path": "tradeoff_process", "reason": "unknown_field"}``.
-        Empty list when the response carried no structured issues.
-        """
-        val = self.response_data.get("issues")
-        if not isinstance(val, list):
-            return []
-        return [item for item in val if isinstance(item, dict)]
 
     @property
     def available_fields(self) -> dict[str, Any] | None:
@@ -80,11 +91,6 @@ class TangoRateLimitError(TangoAPIError):
             except (ValueError, TypeError):
                 return None
         return None
-
-    @property
-    def detail(self) -> str | None:
-        """Human-readable detail from API response."""
-        return self.response_data.get("detail")
 
     @property
     def limit_type(self) -> str | None:

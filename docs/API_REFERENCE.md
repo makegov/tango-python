@@ -693,7 +693,10 @@ children = client.list_idv_child_idvs("SOME_IDV_KEY", limit=25)
 
 ```python
 tx = client.list_idv_transactions("SOME_IDV_KEY", limit=100)
+tx_page_2 = client.list_idv_transactions("SOME_IDV_KEY", limit=100, page=2)
 ```
+
+Transactions page by number. `cursor` is deprecated and ignored, so pass `page`; `get_contract_transactions()` works the same way, and its `ordering` is deprecated and ignored too.
 
 ---
 
@@ -2714,6 +2717,10 @@ Base exception for all Tango API errors.
 **Attributes:**
 - `message` (str): Error message
 - `status_code` (int, optional): HTTP status code
+- `response_data` (dict): Parsed response body; `{}` when the body is empty or not JSON
+- `detail` (str, optional): The API's explanation, naming the offending parameter or field
+- `code` (str, optional): The API's stable error code, e.g. `unknown_query_param`, `invalid_value`, `tier_required`, `page_out_of_range`
+- `issues` (list of dict): One entry per rejected parameter or shape path (`path`, `location`, `reason`, and `suggestion` when the API has one); `[]` when the body has none
 
 ### TangoAuthError
 
@@ -2737,10 +2744,8 @@ Raised when a resource is not found (404).
 
 Raised when request parameters are invalid (400).
 
-**Attributes:**
-- `message` (str): Error message
-- `status_code` (int): HTTP status code (400)
-- `details` (dict): Validation error details from API
+**Attributes:** everything on `TangoAPIError`, plus:
+- `available_fields` (dict, optional): The endpoint's valid shape fields, when a shape error includes them
 
 ### TangoRateLimitError
 
