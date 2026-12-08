@@ -218,10 +218,17 @@ class TangoClient:
             burst_reset=_int_or_none(headers.get("X-RateLimit-Burst-Reset")),
         )
 
+    # A "key: value" pair is redacted only when the value looks like a credential (a digit, or 20+ characters), so "token: expected an integer" survives.
     _SENSITIVE_PATTERNS = re.compile(
         r"""
-        (?:api[_-]?key|token|secret|password|authorization|bearer|credential)
-        \s*[=:]\s*\S+
+        (?P<prefix>
+            \b(?:proxy-)?authorization["']?\s*[:=]\s*["']?(?:(?:bearer|basic|token)\s+)?
+          | \bbearer\s+
+          | \b(?:[a-z0-9]+[_-]){0,3}(?:api[_-]?key|apikey|token|secret|password|passwd|credentials?)["']?\s*=\s*["']?
+          | \b(?:[a-z0-9]+[_-]){0,3}(?:api[_-]?key|apikey|token|secret|password|passwd|credentials?)["']?\s*:\s*["']?
+            (?=[^\s"'&,;]*\d|[^\s"'&,;]{20})
+        )
+        [^\s"'&,;]+
         """,
         re.IGNORECASE | re.VERBOSE,
     )
@@ -235,7 +242,7 @@ class TangoClient:
         and error tracking systems.
         """
         text = str(detail)
-        text = TangoClient._SENSITIVE_PATTERNS.sub("[REDACTED]", text)
+        text = TangoClient._SENSITIVE_PATTERNS.sub(r"\g<prefix>[REDACTED]", text)
         if len(text) > max_length:
             text = text[:max_length] + "..."
         return text

@@ -1880,18 +1880,40 @@ class TestErrorHandling:
         assert len(result) == 203  # 200 + "..."
         assert result.endswith("...")
 
-    def test_sanitize_error_detail_redacts_credentials(self):
-        """Test that various credential patterns are redacted"""
-        cases = [
-            ("Invalid api_key=abc123", "[REDACTED]"),
-            ("Bad token: secretvalue", "[REDACTED]"),
-            ("Error: password=hunter2", "[REDACTED]"),
-            ("Failed authorization: Bearer xyz", "[REDACTED]"),
-            ("secret=mysecretvalue in request", "[REDACTED]"),
-        ]
-        for input_text, expected_replacement in cases:
-            result = TangoClient._sanitize_error_detail(input_text)
-            assert expected_replacement in result, f"Failed to redact: {input_text}"
+    @pytest.mark.parametrize(
+        ("input_text", "secret", "expected"),
+        [
+            ("Invalid api_key=abc123", "abc123", "Invalid api_key=[REDACTED]"),
+            ("Bad token: abc123def456", "abc123def456", "Bad token: [REDACTED]"),
+            ("Error: password=hunter2", "hunter2", "Error: password=[REDACTED]"),
+            (
+                "Failed authorization: Bearer xyz-secret-token",
+                "xyz-secret-token",
+                "Failed authorization: Bearer [REDACTED]",
+            ),
+            (
+                "secret=mysecretvalue in request",
+                "mysecretvalue",
+                "secret=[REDACTED] in request",
+            ),
+        ],
+    )
+    def test_sanitize_error_detail_redacts_credentials(self, input_text, secret, expected):
+        result = TangoClient._sanitize_error_detail(input_text)
+
+        assert secret not in result
+        assert result == expected
+
+    @pytest.mark.parametrize(
+        "input_text",
+        [
+            "Invalid value for token: expected an integer",
+            "Authentication credentials were not provided.",
+            "Rate limit exceeded for daily. Please try again in 16 hours, 58 minutes.",
+        ],
+    )
+    def test_sanitize_error_detail_leaves_ordinary_messages_alone(self, input_text):
+        assert TangoClient._sanitize_error_detail(input_text) == input_text
 
     @patch("tango.client.httpx.Client.request")
     def test_empty_response_content(self, mock_request):
