@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A 400 or 429 whose body is not JSON raises `TangoValidationError` or `TangoRateLimitError`.** It escaped the client as a raw `JSONDecodeError`, so a proxy's HTML error page bypassed `except TangoAPIError`.
 - **`list_contracts(filters=SearchFilters(sort=..., order=...))` now sends only `ordering`.** It also sent `sort` and `order` raw alongside the `ordering` it built from them. The API treats `sort` as a deprecated alias of `ordering` and has no `order` parameter, which it will answer with a 400 once list endpoints reject parameters they do not read. `sort` and `order` on `SearchFilters`, a filters dict, and the `list_contracts()` keywords keep working, and an explicit `ordering=` still wins.
+- **`TangoRateLimitError.limit_type` returns `premium_daily` for a per-feature cap instead of `daily`.** A detail that names no rate is now classified only by the words "daily" or "burst", never by "minutes" or "day" in its wait time.
 
 ## [1.21.0] - 2026-10-29
 
