@@ -28,6 +28,8 @@ from tango.models import (
     OTIDV,
     Agency,
     AssistanceAward,
+    AssistanceAwardListing,
+    AssistanceTransaction,
     AwardAnnouncement,
     BudgetAccount,
     BusinessType,
@@ -92,6 +94,24 @@ _COUNT_TYPE_KEY = "_tango_count_type"
 class _RepeatedParam(list[str]):
     """A query value httpx sends as one `key=value` pair per item, for filters the API reads as repeated keys rather than `a|b`."""
 
+
+# Every field `AssistanceTransactionSerializer` and `AssistanceAwardListingSerializer` send, keyed by sub-route. The sub-routes aren't shaped, so these decode rows client-side and are never sent.
+_ASSISTANCE_ROW_MODELS: dict[str, tuple[str, type]] = {
+    "transactions": (
+        "key,modification_number,transaction_date,action_type,assistance_type_code,"
+        "correction_delete_indicator,cfda_number,obligated,pragmatic_obligations,"
+        "non_federal_funding_amount,indirect_cost_federal_share_amount,face_value_of_loan,"
+        "loan_subsidy_cost,award_amount_basis,award_recipient_basis,action_date_fiscal_year,"
+        "last_modified_date,initial_report_date",
+        AssistanceTransaction,
+    ),
+    "listings": (
+        "cfda_number,is_primary,obligated,pragmatic_obligations,non_federal_funding_amount,"
+        "indirect_cost_federal_share_amount,face_value_of_loan,loan_subsidy_cost,"
+        "transactions_count,first_action_date,last_action_date",
+        AssistanceAwardListing,
+    ),
+}
 
 # Every field `SledRevisionSerializer` sends. The revisions route is not shaped, so this decodes rows client-side and is never sent.
 _SLED_REVISION_FIELDS = "observed_at,sequence,kind,changed_fields,changes,source_declared"
@@ -2732,14 +2752,18 @@ class TangoClient:
     def _list_assistance_award_rows(
         self, segment: str, key: str, sub_route: str, *, page: int, limit: int
     ) -> PaginatedResponse[dict[str, Any]]:
-        """An award's `/transactions/` or `/listings/` page. These sub-routes take no shape, so rows come back as plain dicts."""
+        """An award's `/transactions/` or `/listings/` page, each row typed as an `AssistanceTransaction` or `AssistanceAwardListing`. The sub-routes take no shape; the field list decodes client-side and is never sent."""
         if not key:
             raise TangoValidationError("Award key is required")
         data = self._get(
             f"/api/assistance/{segment}/{quote(key, safe='')}/{sub_route}/",
             {"page": page, "limit": limit},
         )
-        results = data.get("results") or []
+        fields, model = _ASSISTANCE_ROW_MODELS[sub_route]
+        results = [
+            self._parse_response_with_shape(row, fields, model)
+            for row in (data.get("results") or [])
+        ]
         return PaginatedResponse(
             count=int(data.get("count") or len(results)),
             next=data.get("next"),
@@ -2905,6 +2929,7 @@ class TangoClient:
         """List an award's transactions, latest first (`/api/assistance/grants/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceTransaction`, a dict with attribute access: amounts are `Decimal`, `transaction_date` a `date`, and `last_modified_date` and `initial_report_date` `datetime`s.
         """
         return self._list_assistance_award_rows(
             "grants", key, "transactions", page=page, limit=limit
@@ -2918,6 +2943,7 @@ class TangoClient:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/grants/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceAwardListing`, a dict with attribute access: amounts are `Decimal` and `first_action_date` and `last_action_date` `date`s.
         """
         return self._list_assistance_award_rows("grants", key, "listings", page=page, limit=limit)
 
@@ -3037,6 +3063,7 @@ class TangoClient:
         """List an award's transactions, latest first (`/api/assistance/loans/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceTransaction`, a dict with attribute access: amounts are `Decimal`, `transaction_date` a `date`, and `last_modified_date` and `initial_report_date` `datetime`s.
         """
         return self._list_assistance_award_rows(
             "loans", key, "transactions", page=page, limit=limit
@@ -3050,6 +3077,7 @@ class TangoClient:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/loans/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceAwardListing`, a dict with attribute access: amounts are `Decimal` and `first_action_date` and `last_action_date` `date`s.
         """
         return self._list_assistance_award_rows("loans", key, "listings", page=page, limit=limit)
 
@@ -3169,6 +3197,7 @@ class TangoClient:
         """List an award's transactions, latest first (`/api/assistance/direct_payments/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceTransaction`, a dict with attribute access: amounts are `Decimal`, `transaction_date` a `date`, and `last_modified_date` and `initial_report_date` `datetime`s.
         """
         return self._list_assistance_award_rows(
             "direct_payments", key, "transactions", page=page, limit=limit
@@ -3184,6 +3213,7 @@ class TangoClient:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/direct_payments/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceAwardListing`, a dict with attribute access: amounts are `Decimal` and `first_action_date` and `last_action_date` `date`s.
         """
         return self._list_assistance_award_rows(
             "direct_payments", key, "listings", page=page, limit=limit
@@ -3307,6 +3337,7 @@ class TangoClient:
         """List an award's transactions, latest first (`/api/assistance/other/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceTransaction`, a dict with attribute access: amounts are `Decimal`, `transaction_date` a `date`, and `last_modified_date` and `initial_report_date` `datetime`s.
         """
         return self._list_assistance_award_rows(
             "other", key, "transactions", page=page, limit=limit
@@ -3320,6 +3351,7 @@ class TangoClient:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/other/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceAwardListing`, a dict with attribute access: amounts are `Decimal` and `first_action_date` and `last_action_date` `date`s.
         """
         return self._list_assistance_award_rows("other", key, "listings", page=page, limit=limit)
 

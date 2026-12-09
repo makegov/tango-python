@@ -1416,7 +1416,9 @@ transactions = client.list_assistance_grant_transactions("ASST_NON_693JF72640002
 listings = client.list_assistance_grant_listings("ASST_NON_693JF72640002_069")
 ```
 
-These sub-routes take no shape and page by number (`page`, `limit`): transactions default to 100 per page (max 500), listings to 10 (max 100). Rows come back as plain dictionaries. A key that names no award returns an empty page rather than a 404.
+These sub-routes take no shape and page by number (`page`, `limit`): transactions default to 100 per page (max 500), listings to 10 (max 100). A key that names no award returns an empty page rather than a 404.
+
+Each transaction row is an `AssistanceTransaction` and each listing row an `AssistanceAwardListing`: dicts with attribute access that carry every field the API sends, typed like the award's own fields. Amounts are `Decimal`, `transaction_date`, `first_action_date`, and `last_action_date` are `date`s, and `last_modified_date` and `initial_report_date` are `datetime`s.
 
 **Shape notes:**
 - `recipient` is Tango's shared recipient record, shaped like an entity; it exists for recipients without a UEI too, and is `None` on aggregate and PII-redacted records (`record_type` `"1"` and `"3"`). `business_types` is a list of `{code, description}` in USAspending's recipient-type codes.

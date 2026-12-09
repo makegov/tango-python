@@ -372,13 +372,14 @@ class TestAssistanceAwardSubRoutes:
         assert _call_params(mock_request) == {"page": 3, "limit": 10_000}
 
     @patch("tango.client.httpx.Client.request")
-    def test_rows_come_back_as_dicts(self, mock_request):
+    def test_transaction_rows_are_typed(self, mock_request):
         transaction = {
             "key": "6938_693JF72640002_-NONE-_20.823_-NONE-",
             "transaction_date": "2026-10-19",
             "action_type": "A1",
             "obligated": 2000000.0,
             "action_date_fiscal_year": 2027,
+            "last_modified_date": "2026-10-20T13:59:38Z",
         }
         _mock(
             mock_request,
@@ -391,9 +392,37 @@ class TestAssistanceAwardSubRoutes:
         )
         page = TangoClient(api_key="k").list_assistance_loan_transactions("K", limit=1)
 
+        row = page.results[0]
         assert page.count == 2
         assert page.next is not None
-        assert page.results == [transaction]
+        assert _call_params(mock_request) == {"page": 1, "limit": 1}
+        assert row.key == transaction["key"]
+        assert row["transaction_date"] == date(2026, 10, 19)
+        assert row["obligated"] == Decimal("2000000.0")
+        assert row["action_date_fiscal_year"] == 2027
+        assert row["last_modified_date"] == datetime(2026, 10, 20, 13, 59, 38, tzinfo=UTC)
+        assert row["modification_number"] is None
+
+    @patch("tango.client.httpx.Client.request")
+    def test_listing_rows_are_typed(self, mock_request):
+        listing = {
+            "cfda_number": "20.823",
+            "is_primary": True,
+            "obligated": 2000000.0,
+            "transactions_count": 3,
+            "first_action_date": "2026-10-19",
+            "last_action_date": "2027-01-04",
+        }
+        _mock(mock_request, {"count": 1, "next": None, "previous": None, "results": [listing]})
+
+        row = TangoClient(api_key="k").list_assistance_grant_listings("K").results[0]
+
+        assert row.cfda_number == "20.823"
+        assert row["is_primary"] is True
+        assert row["obligated"] == Decimal("2000000.0")
+        assert row["transactions_count"] == 3
+        assert row["last_action_date"] == date(2027, 1, 4)
+        assert row["face_value_of_loan"] is None
 
     def test_empty_key_is_refused_before_any_request(self):
         with patch("tango.client.httpx.Client.request") as mock_request:
