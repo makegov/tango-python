@@ -14,6 +14,7 @@ client = TangoClient(
     base_url="https://tango.makegov.com",  # default
     user_agent="my-app/1.0",          # optional custom User-Agent
     extra_headers={"X-Custom": "val"},  # optional additional headers
+    timeout=30.0,                     # seconds per request (keyword-only)
 )
 ```
 
@@ -23,8 +24,9 @@ client = TangoClient(
 | `base_url` | `str` | `"https://tango.makegov.com"` | Base URL for the Tango API. |
 | `user_agent` | `str \| None` | `None` | Custom User-Agent string appended to the default. |
 | `extra_headers` | `dict[str, str] \| None` | `None` | Additional HTTP headers sent with every request. |
+| `timeout` | `float \| httpx.Timeout` | `30.0` | Keyword-only. Seconds to wait on each request, or an `httpx.Timeout` for separate connect, read, write, and pool limits. |
 
-The client uses [httpx](https://www.python-httpx.org/) under the hood with a 30-second timeout. The API key is sent as an `X-API-KEY` header on every request.
+The client uses [httpx](https://www.python-httpx.org/) under the hood. The API key is sent as an `X-API-KEY` header on every request.
 
 ## Properties
 

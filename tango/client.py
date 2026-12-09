@@ -144,6 +144,8 @@ class TangoClient:
         base_url: str = "https://tango.makegov.com",
         user_agent: str | None = None,
         extra_headers: dict[str, str] | None = None,
+        *,
+        timeout: float | httpx.Timeout = 30.0,
     ):
         """
         Initialize the Tango API client
@@ -154,6 +156,7 @@ class TangoClient:
             base_url: Base URL for the API
             user_agent: Custom User-Agent header value.
             extra_headers: Additional headers to include in every request.
+            timeout: Seconds to wait on each request before giving up, or an `httpx.Timeout` for per-phase limits. Defaults to 30.
         """
         # Load API key from environment if not provided
         self.api_key = api_key or os.getenv("TANGO_API_KEY")
@@ -168,7 +171,7 @@ class TangoClient:
         if extra_headers:
             headers.update(extra_headers)
 
-        self.client = httpx.Client(headers=headers, timeout=30.0)
+        self.client = httpx.Client(headers=headers, timeout=timeout)
         self._last_rate_limit_info: RateLimitInfo | None = None
         self._last_response_headers: httpx.Headers | None = None
 
