@@ -2356,6 +2356,272 @@ AWARD_TRANSACTION_SCHEMA: dict[str, FieldSchema] = {
 }
 
 
+# A row of a budget account's `/quarters/` sub-route: one TAS in one quarter.
+BUDGET_ACCOUNT_QUARTER_SCHEMA: dict[str, FieldSchema] = {
+    "tas": FieldSchema(name="tas", type=str, is_optional=True, is_list=False),
+    "quarter": FieldSchema(name="quarter", type=int, is_optional=True, is_list=False),
+    "period": FieldSchema(name="period", type=str, is_optional=True, is_list=False),
+    "obligated_quarterly": FieldSchema(
+        name="obligated_quarterly", type=Decimal, is_optional=True, is_list=False
+    ),
+    "outlayed_quarterly": FieldSchema(
+        name="outlayed_quarterly", type=Decimal, is_optional=True, is_list=False
+    ),
+    "obligated_cumulative": FieldSchema(
+        name="obligated_cumulative", type=Decimal, is_optional=True, is_list=False
+    ),
+    "outlayed_cumulative": FieldSchema(
+        name="outlayed_cumulative", type=Decimal, is_optional=True, is_list=False
+    ),
+    "quarterly_source": FieldSchema(
+        name="quarterly_source", type=str, is_optional=True, is_list=False
+    ),
+}
+
+
+# A contract's period of performance, as the budget flow routes send it.
+CONTRACT_PERIOD_OF_PERFORMANCE_SCHEMA: dict[str, FieldSchema] = {
+    "start_date": FieldSchema(name="start_date", type=date, is_optional=True, is_list=False),
+    "current_end_date": FieldSchema(
+        name="current_end_date", type=date, is_optional=True, is_list=False
+    ),
+    "ultimate_completion_date": FieldSchema(
+        name="ultimate_completion_date", type=date, is_optional=True, is_list=False
+    ),
+}
+
+
+# One contract behind a budget flow row: the minimal contract tango attaches per PIID.
+BUDGET_FLOW_CONTRACT_SCHEMA: dict[str, FieldSchema] = {
+    "key": FieldSchema(name="key", type=str, is_optional=True, is_list=False),
+    "piid": FieldSchema(name="piid", type=str, is_optional=True, is_list=False),
+    "award_date": FieldSchema(name="award_date", type=date, is_optional=True, is_list=False),
+    "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
+    "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
+    "obligated": FieldSchema(name="obligated", type=Decimal, is_optional=True, is_list=False),
+    "period_of_performance": FieldSchema(
+        name="period_of_performance",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="ContractPeriodOfPerformance",
+    ),
+}
+
+
+# The recipient a budget account's `/recipients/` row names.
+BUDGET_FLOW_RECIPIENT_SCHEMA: dict[str, FieldSchema] = {
+    "uei": FieldSchema(name="uei", type=str, is_optional=True, is_list=False),
+    "legal_business_name": FieldSchema(
+        name="legal_business_name", type=str, is_optional=True, is_list=False
+    ),
+    "dba_name": FieldSchema(name="dba_name", type=str, is_optional=True, is_list=False),
+}
+
+
+# A row of a budget account's `/recipients/` sub-route: one funding office and recipient. `piids` comes only when `contracts` was cut short.
+BUDGET_ACCOUNT_RECIPIENT_SCHEMA: dict[str, FieldSchema] = {
+    "funding_organization_id": FieldSchema(
+        name="funding_organization_id", type=str, is_optional=True, is_list=False
+    ),
+    "recipient_id": FieldSchema(name="recipient_id", type=str, is_optional=True, is_list=False),
+    "contract_obligated": FieldSchema(
+        name="contract_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "contract_outlayed": FieldSchema(
+        name="contract_outlayed", type=Decimal, is_optional=True, is_list=False
+    ),
+    "n_contracts": FieldSchema(name="n_contracts", type=int, is_optional=True, is_list=False),
+    "piids": FieldSchema(name="piids", type=str, is_optional=True, is_list=True),
+    "contracts_truncated": FieldSchema(
+        name="contracts_truncated", type=bool, is_optional=True, is_list=False
+    ),
+    "funding_office": FieldSchema(
+        name="funding_office",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="OrganizationOffice",
+    ),
+    "recipient": FieldSchema(
+        name="recipient",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="BudgetFlowRecipient",
+    ),
+    "contracts": FieldSchema(
+        name="contracts",
+        type=dict,
+        is_optional=True,
+        is_list=True,
+        nested_model="BudgetFlowContract",
+    ),
+}
+
+
+# The budget account context an entity's `/budget-flows/` row carries.
+BUDGET_FLOW_ACCOUNT_SCHEMA: dict[str, FieldSchema] = {
+    "account_title": FieldSchema(name="account_title", type=str, is_optional=True, is_list=False),
+    "agency_code": FieldSchema(name="agency_code", type=str, is_optional=True, is_list=False),
+    "agency_name": FieldSchema(name="agency_name", type=str, is_optional=True, is_list=False),
+    "bureau_name": FieldSchema(name="bureau_name", type=str, is_optional=True, is_list=False),
+    "bea_category": FieldSchema(name="bea_category", type=str, is_optional=True, is_list=False),
+    "enacted_ba": FieldSchema(name="enacted_ba", type=Decimal, is_optional=True, is_list=False),
+    "obligated_total": FieldSchema(
+        name="obligated_total", type=Decimal, is_optional=True, is_list=False
+    ),
+    "contract_share_of_obligated_capped": FieldSchema(
+        name="contract_share_of_obligated_capped", type=Decimal, is_optional=True, is_list=False
+    ),
+}
+
+
+# A row of an entity's `/budget-flows/` sub-route: one federal account-year that paid it. `piids` comes only when `contracts` was cut short.
+ENTITY_BUDGET_FLOW_SCHEMA: dict[str, FieldSchema] = {
+    "federal_account_symbol": FieldSchema(
+        name="federal_account_symbol", type=str, is_optional=True, is_list=False
+    ),
+    "fiscal_year": FieldSchema(name="fiscal_year", type=int, is_optional=True, is_list=False),
+    "funding_organization_id": FieldSchema(
+        name="funding_organization_id", type=str, is_optional=True, is_list=False
+    ),
+    "contract_obligated": FieldSchema(
+        name="contract_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "contract_outlayed": FieldSchema(
+        name="contract_outlayed", type=Decimal, is_optional=True, is_list=False
+    ),
+    "n_contracts": FieldSchema(name="n_contracts", type=int, is_optional=True, is_list=False),
+    "piids": FieldSchema(name="piids", type=str, is_optional=True, is_list=True),
+    "contracts_truncated": FieldSchema(
+        name="contracts_truncated", type=bool, is_optional=True, is_list=False
+    ),
+    "account": FieldSchema(
+        name="account", type=dict, is_optional=True, is_list=False, nested_model="BudgetFlowAccount"
+    ),
+    "funding_office": FieldSchema(
+        name="funding_office",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="OrganizationOffice",
+    ),
+    "contracts": FieldSchema(
+        name="contracts",
+        type=dict,
+        is_optional=True,
+        is_list=True,
+        nested_model="BudgetFlowContract",
+    ),
+}
+
+
+# One period of a metrics response; `agency` and `department` come with `group_by`, and `rolling_avg` with `rolling`.
+METRICS_ROW_SCHEMA: dict[str, FieldSchema] = {
+    "year": FieldSchema(name="year", type=int, is_optional=True, is_list=False),
+    "quarter": FieldSchema(name="quarter", type=int, is_optional=True, is_list=False),
+    "month": FieldSchema(name="month", type=int, is_optional=True, is_list=False),
+    "agency": FieldSchema(name="agency", type=str, is_optional=True, is_list=False),
+    "department": FieldSchema(name="department", type=str, is_optional=True, is_list=False),
+    "awards_count": FieldSchema(name="awards_count", type=int, is_optional=True, is_list=False),
+    "awards_obligated": FieldSchema(
+        name="awards_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "subawards_count": FieldSchema(
+        name="subawards_count", type=int, is_optional=True, is_list=False
+    ),
+    "subawards_obligated": FieldSchema(
+        name="subawards_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "rolling_avg": FieldSchema(name="rolling_avg", type=Decimal, is_optional=True, is_list=False),
+}
+
+
+# The NAICS, PSC, and entity metrics routes' response; each names its subject in one of `naics_code`, `psc_code`, and `recipient`.
+METRICS_RESPONSE_SCHEMA: dict[str, FieldSchema] = {
+    "count": FieldSchema(name="count", type=int, is_optional=True, is_list=False),
+    "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
+    "warning": FieldSchema(name="warning", type=str, is_optional=True, is_list=False),
+    "naics_code": FieldSchema(
+        name="naics_code",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
+    ),
+    "psc_code": FieldSchema(
+        name="psc_code", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
+    ),
+    "recipient": FieldSchema(
+        name="recipient",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="RecipientProfile",
+    ),
+    "results": FieldSchema(
+        name="results", type=dict, is_optional=True, is_list=True, nested_model="MetricsRow"
+    ),
+}
+
+
+# `/api/version/`.
+VERSION_INFO_SCHEMA: dict[str, FieldSchema] = {
+    "version": FieldSchema(name="version", type=str, is_optional=True, is_list=False),
+    "date": FieldSchema(name="date", type=str, is_optional=True, is_list=False),
+}
+
+
+# The corpus totals of the SLED coverage rollup; `by_status` maps each status to its count.
+SLED_COVERAGE_TOTALS_SCHEMA: dict[str, FieldSchema] = {
+    "opportunities": FieldSchema(name="opportunities", type=int, is_optional=True, is_list=False),
+    "forecasts": FieldSchema(name="forecasts", type=int, is_optional=True, is_list=False),
+    "jurisdictions_covered": FieldSchema(
+        name="jurisdictions_covered", type=int, is_optional=True, is_list=False
+    ),
+    "by_status": FieldSchema(name="by_status", type=dict, is_optional=True, is_list=False),
+}
+
+
+# One state of the SLED coverage rollup; `by_status` maps each of the five statuses to its count.
+SLED_STATE_COVERAGE_SCHEMA: dict[str, FieldSchema] = {
+    "state": FieldSchema(name="state", type=str, is_optional=True, is_list=False),
+    "total_count": FieldSchema(name="total_count", type=int, is_optional=True, is_list=False),
+    "by_status": FieldSchema(name="by_status", type=dict, is_optional=True, is_list=False),
+    "jurisdictions": FieldSchema(name="jurisdictions", type=str, is_optional=True, is_list=True),
+    "last_change_observed_at": FieldSchema(
+        name="last_change_observed_at", type=datetime, is_optional=True, is_list=False
+    ),
+}
+
+
+# `/api/sled/opportunities/coverage/`.
+SLED_COVERAGE_SCHEMA: dict[str, FieldSchema] = {
+    "generated_at": FieldSchema(
+        name="generated_at", type=datetime, is_optional=True, is_list=False
+    ),
+    "totals": FieldSchema(
+        name="totals", type=dict, is_optional=True, is_list=False, nested_model="SledCoverageTotals"
+    ),
+    "states": FieldSchema(
+        name="states", type=dict, is_optional=True, is_list=True, nested_model="SledStateCoverage"
+    ),
+}
+
+
+# A row of a SLED solicitation's `/revisions/` sub-route; `changes` maps each changed field to its before and after.
+SLED_OPPORTUNITY_REVISION_SCHEMA: dict[str, FieldSchema] = {
+    "observed_at": FieldSchema(name="observed_at", type=datetime, is_optional=True, is_list=False),
+    "sequence": FieldSchema(name="sequence", type=int, is_optional=True, is_list=False),
+    "kind": FieldSchema(name="kind", type=str, is_optional=True, is_list=False),
+    "changed_fields": FieldSchema(name="changed_fields", type=str, is_optional=True, is_list=True),
+    "changes": FieldSchema(name="changes", type=dict, is_optional=True, is_list=False),
+    "source_declared": FieldSchema(
+        name="source_declared", type=bool, is_optional=True, is_list=False
+    ),
+}
+
 EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "Office": OFFICE_SCHEMA,
     "AwardOffice": AWARD_OFFICE_SCHEMA,
@@ -2430,6 +2696,20 @@ EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "AssistanceAwardListing": ASSISTANCE_AWARD_LISTING_SCHEMA,
     "AssistanceTransaction": ASSISTANCE_TRANSACTION_SCHEMA,
     "AwardTransaction": AWARD_TRANSACTION_SCHEMA,
+    "BudgetAccountQuarter": BUDGET_ACCOUNT_QUARTER_SCHEMA,
+    "BudgetAccountRecipient": BUDGET_ACCOUNT_RECIPIENT_SCHEMA,
+    "BudgetFlowAccount": BUDGET_FLOW_ACCOUNT_SCHEMA,
+    "BudgetFlowContract": BUDGET_FLOW_CONTRACT_SCHEMA,
+    "BudgetFlowRecipient": BUDGET_FLOW_RECIPIENT_SCHEMA,
+    "ContractPeriodOfPerformance": CONTRACT_PERIOD_OF_PERFORMANCE_SCHEMA,
+    "EntityBudgetFlow": ENTITY_BUDGET_FLOW_SCHEMA,
+    "MetricsResponse": METRICS_RESPONSE_SCHEMA,
+    "MetricsRow": METRICS_ROW_SCHEMA,
+    "SledCoverage": SLED_COVERAGE_SCHEMA,
+    "SledCoverageTotals": SLED_COVERAGE_TOTALS_SCHEMA,
+    "SledOpportunityRevision": SLED_OPPORTUNITY_REVISION_SCHEMA,
+    "SledStateCoverage": SLED_STATE_COVERAGE_SCHEMA,
+    "VersionInfo": VERSION_INFO_SCHEMA,
 }
 
 

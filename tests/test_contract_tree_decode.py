@@ -275,3 +275,55 @@ def test_the_schema_check_reaches_the_curated_and_generated_fields():
     assert _schema_field(registry, "Contract", "naics.code").type is str
     assert _schema_field(registry, "Vehicle", "awardees.orders.naics_code").type is str
     assert _schema_field(registry, "Contract", "government_furnished_property").type is bool
+
+
+# Routes the API doesn't shape, whose rows decode as these models; the record observed their rows directly.
+UNSHAPED = {
+    "contracts_transactions": "AwardTransaction",
+    "idvs_transactions": "AwardTransaction",
+    "budget-accounts_quarters": "BudgetAccountQuarter",
+    "budget-accounts_recipients": "BudgetAccountRecipient",
+    "entities_budget_flows": "EntityBudgetFlow",
+    "entities_metrics": "MetricsRow",
+    "naics_metrics": "MetricsRow",
+    "psc_metrics": "MetricsRow",
+    "sled-opportunities_revisions": "SledOpportunityRevision",
+    "assistance-grants_transactions": "AssistanceTransaction",
+    "assistance-loans_listings": "AssistanceAwardListing",
+}
+
+
+def _tree(resource: str) -> dict[str, Any]:
+    """A shape tree of the paths the record observed for a route with none in the contract."""
+    root: dict[str, Any] = {}
+    for raw in OBSERVED[resource]:
+        node = root
+        for name in raw.replace("[]", "").split("."):
+            node = node.setdefault(name, {})
+
+    def convert(node: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "fields": [name for name, child in node.items() if not child],
+            "expands": {name: convert(child) for name, child in node.items() if child},
+        }
+
+    return convert(root)
+
+
+@pytest.mark.parametrize(("resource", "model"), sorted(UNSHAPED.items()))
+def test_every_json_form_of_an_unshaped_row_decodes_to_the_paths_one_type(resource, model):
+    factory = TangoClient(api_key="k")._model_factory
+    row_type = getattr(tango_models, model)
+
+    found = []
+    for row in _rows(resource, _tree(resource)):
+        decoded = factory.create_unshaped_instance(row, row_type, row_type)
+        assert isinstance(decoded, row_type)
+        found += _mismatches(resource, decoded)
+
+    assert found == []
+
+
+@pytest.mark.parametrize(("resource", "model"), sorted(UNSHAPED.items()))
+def test_each_unshaped_row_field_takes_the_type_map_type(resource, model):
+    test_each_typed_schema_field_takes_the_type_map_type(resource, model)

@@ -315,17 +315,6 @@ class SubawardsSummary:
 
 
 @dataclass
-class AwardTransaction:
-    """Schema definition for AwardTransaction (not used for instances)"""
-
-    modification_number: str
-    transaction_date: date
-    action_type: dict[str, Any] | None = None
-    description: str | None = None
-    obligated: Decimal | None = None
-
-
-@dataclass
 class FiscalYearObligation:
     """Schema definition for FiscalYearObligation (not used for instances).
 
@@ -1263,26 +1252,20 @@ class SledOpportunity:
     raw: dict[str, Any] | None = None
 
 
-class SledOpportunityRevision:
-    """Schema definition for SledOpportunityRevision (not used for instances).
+class SledOpportunityRevision(ShapedModel):
+    """One observed change to a SLED solicitation: a row of `/api/sled/opportunities/{opportunity_id}/revisions/`, a dict with typed attribute access.
 
-    One observed change to a SLED solicitation, served by
-    ``/api/sled/opportunities/{opportunity_id}/revisions/``.
-
-    ``observed_at`` is the scrape that saw the change, not the date the agency
-    made it — no state portal emits amendment notices, so ``kind`` is Tango's
-    inference from the diff on about 95% of revisions and ``source_declared`` is
-    true only where a portal's own amendment marker moved. ``changes`` (the
-    per-field before and after) requires a Small plan or above; ``changed_fields``
-    names what moved at every plan.
+    `observed_at` is the scrape that saw the change, not the date the agency made it, so `kind` is Tango's inference from the diff on about 95% of revisions and `source_declared` is true only where a portal's own amendment marker moved.
+    `changes` (each changed field's before and after) needs a Small plan or above and reads `None` otherwise; `changed_fields` names what moved at every plan.
+    Every key the API sends is kept.
     """
 
-    observed_at: str | None = None
-    sequence: int | None = None
-    kind: str | None = None
-    changed_fields: list[str] | None = None
-    changes: dict[str, Any] | None = None
-    source_declared: bool | None = None
+    observed_at: datetime | None
+    sequence: int | None
+    kind: str | None
+    changed_fields: list[str] | None
+    changes: dict[str, Any] | None
+    source_declared: bool | None
 
 
 class SledForecast:
@@ -1496,6 +1479,166 @@ class AssistanceAwardListing(ShapedModel):
     transactions_count: int | None
     first_action_date: date | None
     last_action_date: date | None
+
+
+class AwardTransaction(ShapedModel):
+    """One action on a contract or IDV: a row of its `/transactions/` sub-route, a dict with typed attribute access.
+
+    `action_type` is the action's `{code, description}`. Every key the API sends is kept.
+    """
+
+    modification_number: str | None
+    transaction_date: date | None
+    obligated: Decimal | None
+    description: str | None
+    action_type: ShapedModel | None
+
+
+class BudgetAccountQuarter(ShapedModel):
+    """One Treasury Account Symbol in one quarter: a row of a budget account's `/quarters/` sub-route, a dict with typed attribute access."""
+
+    tas: str | None
+    quarter: int | None
+    period: str | None
+    obligated_quarterly: Decimal | None
+    outlayed_quarterly: Decimal | None
+    obligated_cumulative: Decimal | None
+    outlayed_cumulative: Decimal | None
+    quarterly_source: str | None
+
+
+class BudgetFlowRecipient(ShapedModel):
+    """The recipient a budget account's `/recipients/` row names."""
+
+    uei: str | None
+    legal_business_name: str | None
+    dba_name: str | None
+
+
+class BudgetFlowContract(ShapedModel):
+    """One contract behind a budget flow row; `period_of_performance` holds its `start_date`, `current_end_date`, and `ultimate_completion_date`."""
+
+    key: str | None
+    piid: str | None
+    award_date: date | None
+    naics_code: str | None
+    psc_code: str | None
+    obligated: Decimal | None
+    period_of_performance: ShapedModel | None
+
+
+class BudgetFlowAccount(ShapedModel):
+    """The budget account context of an entity's `/budget-flows/` row."""
+
+    account_title: str | None
+    agency_code: str | None
+    agency_name: str | None
+    bureau_name: str | None
+    bea_category: str | None
+    enacted_ba: Decimal | None
+    obligated_total: Decimal | None
+    contract_share_of_obligated_capped: Decimal | None
+
+
+class BudgetAccountRecipient(ShapedModel):
+    """One funding office and recipient of a budget account: a row of its `/recipients/` sub-route, a dict with typed attribute access.
+
+    `contracts` holds the largest contracts behind the row; when it was cut short, `contracts_truncated` is true and `piids` lists every PIID.
+    """
+
+    funding_organization_id: str | None
+    recipient_id: str | None
+    contract_obligated: Decimal | None
+    contract_outlayed: Decimal | None
+    n_contracts: int | None
+    piids: list[str] | None
+    contracts_truncated: bool | None
+    funding_office: ShapedModel | None
+    recipient: BudgetFlowRecipient | None
+    contracts: list[BudgetFlowContract] | None
+
+
+class EntityBudgetFlow(ShapedModel):
+    """One federal account-year that paid an entity: a row of its `/budget-flows/` sub-route, a dict with typed attribute access.
+
+    `contracts` holds the largest contracts behind the row; when it was cut short, `contracts_truncated` is true and `piids` lists every PIID.
+    """
+
+    federal_account_symbol: str | None
+    fiscal_year: int | None
+    funding_organization_id: str | None
+    contract_obligated: Decimal | None
+    contract_outlayed: Decimal | None
+    n_contracts: int | None
+    piids: list[str] | None
+    contracts_truncated: bool | None
+    account: BudgetFlowAccount | None
+    funding_office: ShapedModel | None
+    contracts: list[BudgetFlowContract] | None
+
+
+class MetricsRow(ShapedModel):
+    """One period of a metrics response; `agency` and `department` come with `group_by`, and `rolling_avg` with `rolling`."""
+
+    year: int | None
+    quarter: int | None
+    month: int | None
+    agency: str | None
+    department: str | None
+    awards_count: int | None
+    awards_obligated: Decimal | None
+    subawards_count: int | None
+    subawards_obligated: Decimal | None
+    rolling_avg: Decimal | None
+
+
+class MetricsResponse(ShapedModel):
+    """A NAICS, PSC, or entity metrics response, a dict with typed attribute access.
+
+    The subject is in `naics_code`, `psc_code`, or `recipient`, whichever the route names, and `warning` says when the API skipped rolling averages.
+    """
+
+    count: int | None
+    description: str | None
+    warning: str | None
+    naics_code: ShapedModel | None
+    psc_code: ShapedModel | None
+    recipient: ShapedModel | None
+    results: list[MetricsRow] | None
+
+
+class VersionInfo(ShapedModel):
+    """`/api/version/`: the API's contract `version` and its build `date`."""
+
+    version: str | None
+    date: str | None
+
+
+class SledCoverageTotals(ShapedModel):
+    """The SLED corpus totals; `by_status` maps each status to its count."""
+
+    opportunities: int | None
+    forecasts: int | None
+    jurisdictions_covered: int | None
+    by_status: dict[str, int] | None
+
+
+class SledStateCoverage(ShapedModel):
+    """One state's SLED coverage; `by_status` maps each of the five statuses to its count, zero included."""
+
+    state: str | None
+    total_count: int | None
+    by_status: dict[str, int] | None
+    jurisdictions: list[str] | None
+    last_change_observed_at: datetime | None
+
+
+class SledCoverage(ShapedModel):
+    """`/api/sled/opportunities/coverage/`: when it was built, the corpus totals, and one row per state."""
+
+    generated_at: datetime | None
+    totals: SledCoverageTotals | None
+    states: list[SledStateCoverage] | None
 
 
 class AssistanceAward:

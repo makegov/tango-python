@@ -34,7 +34,10 @@ from tango.models import (
     AssistanceAwardListing,
     AssistanceTransaction,
     AwardAnnouncement,
+    AwardTransaction,
     BudgetAccount,
+    BudgetAccountQuarter,
+    BudgetAccountRecipient,
     BusinessType,
     CommaJoined,
     Contract,
@@ -46,6 +49,7 @@ from tango.models import (
     EbuyOpportunity,
     EbuyRequest,
     Entity,
+    EntityBudgetFlow,
     Exclusion,
     FederalRegisterDocument,
     Forecast,
@@ -53,6 +57,7 @@ from tango.models import (
     GsaElibraryContract,
     ITDashboardInvestment,
     Location,
+    MetricsResponse,
     Notice,
     Opportunity,
     Organization,
@@ -67,6 +72,7 @@ from tango.models import (
     SbirTopic,
     SearchFilters,
     ShapeConfig,
+    SledCoverage,
     SledForecast,
     SledOpportunity,
     SledOpportunityRevision,
@@ -74,6 +80,7 @@ from tango.models import (
     Subgrant,
     ValidateResult,
     Vehicle,
+    VersionInfo,
     WebhookAlert,
     WebhookEndpoint,
     WebhookEventType,
@@ -1301,8 +1308,8 @@ class TangoClient:
         limit: int = 100,
         *,
         page: int | None = None,
-    ) -> PaginatedResponse:
-        """List transactions under a contract (`/api/contracts/{key}/transactions/`).
+    ) -> PaginatedResponse[AwardTransaction]:
+        """List transactions under a contract (`/api/contracts/{key}/transactions/`), each an `AwardTransaction`.
 
         Args:
             key: Contract key
@@ -1313,12 +1320,13 @@ class TangoClient:
         if page is not None:
             params["page"] = page
         data = self._get(f"/api/contracts/{key}/transactions/", params)
+        results = self._unshaped_rows(data, AwardTransaction)
         return PaginatedResponse(
-            count=int(data.get("count") or len(data.get("results") or [])),
+            count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results") or [],
+            results=results,
             cursor=data.get("cursor"),
             meta=data.get("meta"),
         )
@@ -1699,8 +1707,8 @@ class TangoClient:
 
     def list_idv_transactions(
         self, key: str, limit: int = 100, *, page: int | None = None
-    ) -> PaginatedResponse:
-        """List transactions for an IDV (`/api/idvs/{key}/transactions/`).
+    ) -> PaginatedResponse[AwardTransaction]:
+        """List transactions for an IDV (`/api/idvs/{key}/transactions/`), each an `AwardTransaction`.
 
         Args:
             key: IDV key
@@ -1711,12 +1719,13 @@ class TangoClient:
         if page is not None:
             params["page"] = page
         data = self._get(f"/api/idvs/{key}/transactions/", params)
+        results = self._unshaped_rows(data, AwardTransaction)
         return PaginatedResponse(
-            count=int(data.get("count") or len(data.get("results") or [])),
+            count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results") or [],
+            results=results,
             cursor=data.get("cursor"),
             page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
@@ -2591,6 +2600,13 @@ class TangoClient:
         return self._parse_response_with_shape(
             data, shape, AssistanceAward, flat, flat_lists, joiner=joiner
         )
+
+    def _unshaped_rows[R: ShapedModel](self, data: dict[str, Any], row_type: type[R]) -> list[R]:
+        """A page's `results` from a route the API doesn't shape, each decoded as `row_type` with every key the API sent."""
+        return [
+            self._model_factory.create_unshaped_instance(row, row_type, row_type)
+            for row in (data.get("results") or [])
+        ]
 
     def _list_assistance_award_rows[R: AssistanceTransaction | AssistanceAwardListing](
         self, segment: str, key: str, sub_route: str, row_type: type[R], *, page: int, limit: int
@@ -3832,11 +3848,10 @@ class TangoClient:
         page: int = 1,
         limit: int = 25,
         fiscal_year: int | None = None,
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[EntityBudgetFlow]:
         """Get budget flows for an entity (`/api/entities/{uei}/budget-flows/`).
 
-        Standard page/limit pagination (default 25, max 100). Each result row
-        is a hand-built dict from the backend (no shape system).
+        Standard page/limit pagination (default 25, max 100). Each row is an `EntityBudgetFlow`; the route is not shaped.
 
         Args:
             uei: Entity UEI. Required.
@@ -3855,7 +3870,7 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._unshaped_rows(data, EntityBudgetFlow),
             meta=data.get("meta"),
         )
 
@@ -6024,9 +6039,9 @@ class TangoClient:
         source_declared: bool | None = None,
         observed_after: str | None = None,
         observed_before: str | None = None,
-    ) -> PaginatedResponse:
+    ) -> PaginatedResponse[SledOpportunityRevision]:
         """
-        List one SLED solicitation's observed revision history.
+        List one SLED solicitation's observed revision history, each row a `SledOpportunityRevision`.
 
         API reference: https://tango.makegov.com/docs/api-reference/sled.md
 
@@ -6065,10 +6080,7 @@ class TangoClient:
 
         data = self._get(f"/api/sled/opportunities/{opportunity_id}/revisions/", params)
 
-        results = [
-            self._model_factory.create_unshaped_instance(item, SledOpportunityRevision, ShapedModel)
-            for item in data["results"]
-        ]
+        results = self._unshaped_rows(data, SledOpportunityRevision)
 
         return PaginatedResponse(
             count=data["count"],
@@ -6081,7 +6093,7 @@ class TangoClient:
 
     iterate_sled_opportunity_revisions = _iterator(list_sled_opportunity_revisions, "page")
 
-    def get_sled_coverage(self) -> dict[str, Any]:
+    def get_sled_coverage(self) -> SledCoverage:
         """
         Get the per-state SLED coverage rollup.
 
@@ -6096,7 +6108,8 @@ class TangoClient:
         rows, so a total and two buckets never invite subtraction. Takes no
         parameters and is not shaped or paginated.
         """
-        return self._get("/api/sled/opportunities/coverage/", {})
+        data = self._get("/api/sled/opportunities/coverage/", {})
+        return self._model_factory.create_unshaped_instance(data, SledCoverage, SledCoverage)
 
     def list_sled_forecasts(
         self,
@@ -6653,8 +6666,8 @@ class TangoClient:
         limit: int = 25,
         *,
         page: int | None = None,
-    ) -> PaginatedResponse:
-        """Get quarterly TAS-grain flow for a budget account.
+    ) -> PaginatedResponse[BudgetAccountQuarter]:
+        """Get quarterly TAS-grain flow for a budget account, each row a `BudgetAccountQuarter`.
 
         (`/api/budget/accounts/{id}/quarters/`). FY21+ only.
 
@@ -6670,12 +6683,13 @@ class TangoClient:
         if tas:
             params["tas"] = tas
         data = self._get(f"/api/budget/accounts/{id}/quarters/", params)
+        results = self._unshaped_rows(data, BudgetAccountQuarter)
         return PaginatedResponse(
-            count=int(data.get("count") or len(data.get("results") or [])),
+            count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results") or [],
+            results=results,
             meta=data.get("meta"),
         )
 
@@ -6688,8 +6702,8 @@ class TangoClient:
         limit: int = 25,
         *,
         page: int | None = None,
-    ) -> PaginatedResponse:
-        """Get funding-office x recipient contract-flow detail for a budget account.
+    ) -> PaginatedResponse[BudgetAccountRecipient]:
+        """Get funding-office x recipient contract-flow detail for a budget account, each row a `BudgetAccountRecipient`.
 
         (`/api/budget/accounts/{id}/recipients/`).
 
@@ -6706,12 +6720,13 @@ class TangoClient:
         if funding_organization_id:
             params["funding_organization_id"] = funding_organization_id
         data = self._get(f"/api/budget/accounts/{id}/recipients/", params)
+        results = self._unshaped_rows(data, BudgetAccountRecipient)
         return PaginatedResponse(
-            count=int(data.get("count") or len(data.get("results") or [])),
+            count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results") or [],
+            results=results,
             meta=data.get("meta"),
         )
 
@@ -7394,7 +7409,7 @@ class TangoClient:
         group_by: MetricsGroupBy | Sequence[MetricsGroupBy] | None = None,
         fiscal_year: bool = False,
         rolling: bool = False,
-    ) -> dict[str, Any]:
+    ) -> MetricsResponse:
         """Get rolling PSC metrics (`/api/psc/{code}/metrics/{months}/{period_grouping}/`).
 
         Args:
@@ -7402,16 +7417,17 @@ class TangoClient:
             months: Window size in months (e.g. 6, 12, 24, 36).
             period_grouping: ``"month"``, ``"quarter"``, or ``"year"`` (the
                 values the API accepts on the path segment).
-            group_by: Split each period by the funding ``"agency"`` (an L2 short code such as ``"2100"``) or ``"department"`` (the CGAC code as an int, e.g. ``97`` for DoD), or both.
+            group_by: Split each period by the funding ``"agency"`` (an L2 short code such as ``"2100"``) or ``"department"`` (the CGAC code, e.g. ``"97"`` for DoD), or both.
             fiscal_year: Bucket by federal fiscal year (October-September) instead of calendar periods.
             rolling: Add rolling averages. The API skips them, with a ``warning``, when ``group_by`` is set.
         """
         if not code:
             raise TangoValidationError("PSC code is required")
-        return self._get(
+        data = self._get(
             f"/api/psc/{code}/metrics/{months}/{period_grouping}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
+        return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
 
     @staticmethod
     def _metrics_params(
@@ -7453,17 +7469,18 @@ class TangoClient:
         group_by: MetricsGroupBy | Sequence[MetricsGroupBy] | None = None,
         fiscal_year: bool = False,
         rolling: bool = False,
-    ) -> dict[str, Any]:
+    ) -> MetricsResponse:
         """Get rolling NAICS metrics (`/api/naics/{code}/metrics/{months}/{period_grouping}/`).
 
         Takes the same ``group_by``, ``fiscal_year`` and ``rolling`` options as :meth:`get_psc_metrics`.
         """
         if not code:
             raise TangoValidationError("NAICS code is required")
-        return self._get(
+        data = self._get(
             f"/api/naics/{code}/metrics/{months}/{period_grouping}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
+        return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
 
     def get_business_type(
         self,
@@ -7864,7 +7881,7 @@ class TangoClient:
         group_by: MetricsGroupBy | Sequence[MetricsGroupBy] | None = None,
         fiscal_year: bool = False,
         rolling: bool = False,
-    ) -> dict[str, Any]:
+    ) -> MetricsResponse:
         """Get rolling metrics for an entity
         (`/api/entities/{uei}/metrics/{months}/{period_grouping}/`).
 
@@ -7872,10 +7889,11 @@ class TangoClient:
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        return self._get(
+        data = self._get(
             f"/api/entities/{uei}/metrics/{months}/{period_grouping}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
+        return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
 
     # ============================================================================
     # IDV sub-resources
@@ -8039,9 +8057,10 @@ class TangoClient:
     # Misc
     # ============================================================================
 
-    def get_version(self) -> dict[str, Any]:
+    def get_version(self) -> VersionInfo:
         """Get the Tango API version info (`/api/version/`)."""
-        return self._get("/api/version/")
+        data = self._get("/api/version/")
+        return self._model_factory.create_unshaped_instance(data, VersionInfo, VersionInfo)
 
     def list_api_keys(self) -> list[dict[str, Any]]:
         """List your API keys (`/api/api-keys/`): a bare array of `{name, key, created, is_active}` dicts, not a page."""

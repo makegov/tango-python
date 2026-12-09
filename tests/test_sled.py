@@ -18,13 +18,14 @@ from tango.models import (
     ShapeConfig,
     SledForecast,
     SledOpportunity,
+    SledOpportunityRevision,
 )
 from tango.shapes.parser import ShapeParser
 
 CONTRACT_PATH = Path(__file__).resolve().parents[1] / "contracts" / "filter_shape_contract.json"
 
 REVISION_ROW = {
-    "observed_at": "2026-09-02T10:00:00Z",
+    "observed_at": "2026-09-02T10:00:00",
     "sequence": 2,
     "kind": "deadline_change",
     "changed_fields": ["response_deadline"],
@@ -245,7 +246,12 @@ class TestSledRevisions:
 
         rows = TangoClient(api_key="k").list_sled_opportunity_revisions("abc").results
 
-        assert rows[0] == {**REVISION_ROW, "portal_revision_id": "rev-88"}
+        assert rows[0] == {
+            **REVISION_ROW,
+            "observed_at": datetime(2026, 9, 2, 10, tzinfo=UTC),
+            "portal_revision_id": "rev-88",
+        }
+        assert isinstance(rows[0], SledOpportunityRevision)
         assert rows[0].kind == "deadline_change"
         assert rows[1]["changes"] is None
 

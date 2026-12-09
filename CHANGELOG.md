@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An `iterate_*` method for each of the 71 paginated lists**, such as `iterate_contracts()`. Each takes its list method's arguments, yields rows lazily, and follows each page's `next` to the last page (see `docs/PAGINATION.md#iterators`).
 - **Subgrants**, the subawards under financial-assistance primes: `list_subgrants()`, `get_subgrant()`, `list_assistance_{grant,loan,direct_payment,other}_subgrants()`, `list_entity_subgrants()`, and an iterator per list (see `docs/API_REFERENCE.md#subgrants`).
 - **`Subgrant` shape schema and `ShapeConfig.SUBGRANTS_MINIMAL`**, the subgrant twin of `SUBAWARDS_MINIMAL` and the subgrant methods' default shape. `Subgrant` is exported from `tango`.
+- **Typed records for the routes the API doesn't shape**: `AwardTransaction`, `BudgetAccountQuarter`, `BudgetAccountRecipient`, `EntityBudgetFlow` and its `BudgetFlow*` parts, `MetricsResponse`, `MetricsRow`, `VersionInfo`, and `SledCoverage` with its parts, exported from `tango`.
 
 ### Changed
 
@@ -75,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Every `datetime` is timezone-aware.** One the API sends without a UTC offset, such as subaward `action_date` or attachment `posted_date`, is read as UTC; 1.x returned it naive.
 - **A value in none of its type's forms raises `ModelInstantiationError` naming the field.** 1.x decoded an unreadable date or amount to `None`, and returned a value a parser rejected as sent.
 - **Objects inside a record decode to typed records.** An entity's `past_performance` and `federal_obligations`, budget-account `appendix` and `source_anomalies`, organization budget rollups, and a vehicle's `agency_details`, whose offices arrive as JSON text, were dicts of raw JSON.
+- **Contract and IDV transactions are `AwardTransaction`s.** `get_contract_transactions()` and `list_idv_transactions()` returned dicts, and `action_type` is its `{code, description}` where the API sends one.
+- **The other routes the API doesn't shape return typed records**: budget-account quarters and recipients, entity budget flows, the three metrics methods (`MetricsResponse`), `get_version()`, `get_sled_coverage()`, and SLED revisions, where 1.x returned dicts of raw JSON.
 
 ### Fixed
 

@@ -747,7 +747,7 @@ tx = client.list_idv_transactions("SOME_IDV_KEY", limit=100)
 tx_page_2 = client.list_idv_transactions("SOME_IDV_KEY", limit=100, page=2)
 ```
 
-Transactions page by number, so pass `page`; `get_contract_transactions()` works the same way. Neither takes `cursor` or `ordering`, which the endpoints don't read.
+Transactions page by number, so pass `page`; `get_contract_transactions()` works the same way. Neither takes `cursor` or `ordering`, which the endpoints don't read. Each row is an `AwardTransaction`, a dict with typed attribute access: `transaction_date` is a `date`, `obligated` a `Decimal`, and `action_type` the action's `{code, description}`.
 
 ---
 
@@ -2037,17 +2037,17 @@ revisions = client.list_sled_opportunity_revisions(
 **Notes:**
 - `observed_at` is the scrape that saw the change, not the date the agency made it. No state portal emits amendment notices, so `kind` is Tango's inference from the diff on about 95% of revisions, resolution is that state's crawl cadence, and history starts when Tango began reading the jurisdiction.
 - Unlike the `revisions(*)` expand, this route serves `enrichment` rows — Tango's own detail fetch filling in coverage rather than an agency amendment. Pass `kind="enrichment"` for only those.
-- The route is not shaped: each row carries `observed_at`, `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`, so the method takes no `shape`, `flat`, or `flat_lists`. `changes` (the per-field before and after) is `None` when your plan doesn't include it; `changed_fields` names what moved at every plan.
+- The route is not shaped: each row is a `SledOpportunityRevision` carrying `observed_at` (a UTC `datetime`), `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`, so the method takes no `shape`, `flat`, or `flat_lists`. `changes` (the per-field before and after) is `None` when your plan doesn't include it; `changed_fields` names what moved at every plan.
 
 ### get_sled_coverage()
 
-Get the per-state coverage rollup. Takes no parameters; not shaped or paginated.
+Get the per-state coverage rollup as a `SledCoverage`: `generated_at`, `totals` (a `SledCoverageTotals`), and `states` (each a `SledStateCoverage`). Takes no parameters; not shaped or paginated.
 
 ```python
 coverage = client.get_sled_coverage()
-print(coverage["totals"])
-for row in coverage["states"]:
-    print(row["state"], row["total_count"], row["by_status"], row["last_change_observed_at"])
+print(coverage.totals)
+for row in coverage.states:
+    print(row.state, row.total_count, row.by_status, row.last_change_observed_at)
 ```
 
 **Call this before treating a per-state count as market size.** A thin result for a state is at least as likely to be a portal Tango does not read as a quiet market, and that is the ambiguity this endpoint exists to resolve. Every state row carries all five status buckets whether or not they have rows, so a total and two buckets never invite subtraction.
@@ -2331,7 +2331,7 @@ quarters = client.get_budget_account_quarters(12345, limit=25)
 - `limit` (int): Results per page (max 100).
 - `page` (int, keyword-only, optional): Page number, starting at 1; omitted, the API returns page 1.
 
-**Returns:** [PaginatedResponse](#paginatedresponse) of quarterly flow records.
+**Returns:** [PaginatedResponse](#paginatedresponse) of `BudgetAccountQuarter` rows, amounts as `Decimal`.
 
 ### get_budget_account_recipients()
 
@@ -2351,7 +2351,7 @@ recipients = client.get_budget_account_recipients(
 - `limit` (int): Results per page (max 100).
 - `page` (int, keyword-only, optional): Page number, starting at 1; omitted, the API returns page 1.
 
-**Returns:** [PaginatedResponse](#paginatedresponse) of `(funding_office, recipient)` flow records.
+**Returns:** [PaginatedResponse](#paginatedresponse) of `BudgetAccountRecipient` rows; each one's `contracts` are `BudgetFlowContract`s.
 
 ---
 
@@ -2446,6 +2446,8 @@ Get computed metrics for a NAICS code.
 metrics = client.get_naics_metrics(code="541511", months=12, period_grouping="month")
 ```
 
+**Returns:** A `MetricsResponse`: `count`, `description`, the code in `naics_code`, and `results`, each period a `MetricsRow`.
+
 ---
 
 ## PSC
@@ -2474,9 +2476,11 @@ metrics = client.get_psc_metrics(code="D302", months=12, period_grouping="month"
 - `code` (str): PSC code. Required.
 - `months` (int): Trailing window in months.
 - `period_grouping` (str): `"month"`, `"quarter"` or `"year"`.
-- `group_by` (`"agency"` | `"department"` | list | None): Split each period by funding organization. `agency` is an L2 short code such as `"2100"`; `department` is the CGAC code as an int, e.g. `97` for DoD.
+- `group_by` (`"agency"` | `"department"` | list | None): Split each period by funding organization. `agency` is an L2 short code such as `"2100"`; `department` is the CGAC code, e.g. `"97"` for DoD.
 - `fiscal_year` (bool): Bucket by federal fiscal year instead of calendar periods. Default `False`.
 - `rolling` (bool): Add rolling averages. The API skips them, with a `warning`, when `group_by` is set. Default `False`.
+
+**Returns:** A `MetricsResponse`, the code in `psc_code`.
 
 `get_naics_metrics()` and `get_entity_metrics()` take the same options.
 
@@ -2628,7 +2632,7 @@ by_dept = client.get_entity_metrics(
 )
 ```
 
-Takes the same `group_by`, `fiscal_year` and `rolling` options as [`get_psc_metrics()`](#get_psc_metrics).
+Takes the same `group_by`, `fiscal_year` and `rolling` options as [`get_psc_metrics()`](#get_psc_metrics), and returns a `MetricsResponse` naming the entity in `recipient`.
 
 ### get_entity_budget_flows()
 
@@ -2637,7 +2641,7 @@ Get budget flows for an entity (`/api/entities/{uei}/budget-flows/`) — the fed
 ```python
 flows = client.get_entity_budget_flows("ABCDEF123456", fiscal_year=2024)
 for row in flows.results:
-    print(row["federal_account_symbol"], row["contract_obligated"])
+    print(row.federal_account_symbol, row.contract_obligated, row.account.account_title)
 # next page
 more = client.get_entity_budget_flows("ABCDEF123456", page=2, fiscal_year=2024)
 ```
@@ -2648,7 +2652,7 @@ more = client.get_entity_budget_flows("ABCDEF123456", page=2, fiscal_year=2024)
 - `limit` (int): Results per page. Default 25, max 100.
 - `fiscal_year` (int | None): Optional fiscal year filter.
 
-**Returns:** `PaginatedResponse[dict[str, Any]]` — standard `count / next / previous / results`. Result rows are raw dicts from the API (not shape-controlled).
+**Returns:** `PaginatedResponse[EntityBudgetFlow]` — standard `count / next / previous / results`. Each row carries the account's context in `account` and the contracts behind it in `contracts`; the route is not shaped.
 
 ---
 
@@ -2781,7 +2785,10 @@ client.delete_webhook_alert("ALERT_UUID")
 
 ```python
 version = client.get_version()
+print(version.version, version.date)
 ```
+
+**Returns:** A `VersionInfo`.
 
 ### list_api_keys()
 

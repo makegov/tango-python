@@ -509,6 +509,18 @@ Each field whose decoded value changed since 1.21.0, at the model that owns it; 
 | `Vehicle` | `metrics.recent_obligations_24mo` | `float` | `Decimal` |
 | `Vehicle` | `metrics.top_recipient_share` | `float` | `Decimal` |
 
+The routes the API doesn't shape return typed records where 1.21.0 returned dicts of raw JSON:
+
+| Method | 2.0.0 returns |
+| --- | --- |
+| `get_contract_transactions()` and `list_idv_transactions()` rows | `AwardTransaction` |
+| `get_budget_account_quarters()` rows | `BudgetAccountQuarter` |
+| `get_budget_account_recipients()` rows | `BudgetAccountRecipient` |
+| `get_entity_budget_flows()` rows | `EntityBudgetFlow` |
+| `get_naics_metrics()`, `get_psc_metrics()`, and `get_entity_metrics()` | `MetricsResponse` |
+| `get_version()` | `VersionInfo` |
+| `get_sled_coverage()` | `SledCoverage` |
+| `list_sled_opportunity_revisions()` rows | `SledOpportunityRevision`, with `observed_at` a `datetime` |
 
 ## Field Reference
 
