@@ -2699,22 +2699,18 @@ result = client.validate(identifier_type="uei", value="ABCDEF123456")
 
 ### search_opportunity_attachments()
 
-Semantic search over opportunity attachments. `q` is required.
+**Deprecated.** The API retired attachment search: the route answers 404 for every query. The method emits a `DeprecationWarning`, sends only `q`, and will be removed in the next major version.
 
 ```python
-results = client.search_opportunity_attachments(
-    q="cybersecurity",
-    top_k=10,
-    include_extracted_text=False,
-)
+results = client.search_opportunity_attachments(q="cybersecurity")
 ```
 
 **Parameters:**
 - `q` (str): Search query (required)
-- `top_k` (int, optional): Number of top results to return
-- `include_extracted_text` (bool, optional): Whether to include extracted text from attachments in results
+- `top_k` (int, optional): Deprecated and ignored
+- `include_extracted_text` (bool, optional): Deprecated and ignored
 
-**Returns:** dict with search results
+**Returns:** dict with search results; in practice the call raises `TangoNotFoundError`
 
 ---
 

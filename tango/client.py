@@ -8641,17 +8641,18 @@ class TangoClient:
         top_k: int | None = None,
         include_extracted_text: bool | None = None,
     ) -> dict[str, Any]:
-        """Semantic search over opportunity attachments
-        (`/api/opportunities/attachment-search/`).
+        """Deprecated: the API retired attachment search (`/api/opportunities/attachment-search/`), which now answers 404; this method goes away in the next major version.
+
+        Sends only `q`; `top_k` and `include_extracted_text` are ignored, since the route reads neither.
         """
+        warnings.warn(
+            "search_opportunity_attachments() is deprecated: the API retired attachment search and answers 404. It will be removed in the next major version.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         if not q:
             raise TangoValidationError("search_opportunity_attachments(): q is required")
-        params: dict[str, Any] = {"q": q}
-        if top_k is not None:
-            params["top_k"] = top_k
-        if include_extracted_text is not None:
-            params["include_extracted_text"] = "true" if include_extracted_text else "false"
-        return self._get("/api/opportunities/attachment-search/", params)
+        return self._get("/api/opportunities/attachment-search/", {"q": q})
 
     def get_version(self) -> dict[str, Any]:
         """Get the Tango API version info (`/api/version/`)."""

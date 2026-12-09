@@ -486,11 +486,9 @@ class TestMiscMethods:
     def test_search_opportunity_attachments(self, mock_request: Mock) -> None:
         mock_request.return_value = _mock_response({"matches": []})
         client = TangoClient(api_key="x", base_url="https://t.example")
-        client.search_opportunity_attachments(q="cyber", top_k=5, include_extracted_text=True)
-        params = mock_request.call_args[1]["params"]
-        assert params["q"] == "cyber"
-        assert params["top_k"] == 5
-        assert params["include_extracted_text"] == "true"
+        with pytest.warns(DeprecationWarning, match="retired attachment search"):
+            client.search_opportunity_attachments(q="cyber", top_k=5, include_extracted_text=True)
+        assert mock_request.call_args[1]["params"] == {"q": "cyber"}
 
     def test_list_idv_lcats(self, mock_request: Mock) -> None:
         mock_request.return_value = _mock_response(
