@@ -82,6 +82,10 @@ jobs:
       # against the vendored contract — no secrets, works on forks.
       run: uv run python scripts/check_shape_coverage.py
 
+    - name: Check the generated schema overlay is current
+      # Regenerates tango/shapes/generated_overlay.py from the vendored contract and contracts/observed_shape_types.json and fails if the committed module differs.
+      run: uv run python scripts/generate_shape_overlay.py --check
+
     # --- Staleness notice (best-effort, never fails the job) ---------------
     - name: Determine token availability
       id: gate

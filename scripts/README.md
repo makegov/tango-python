@@ -15,8 +15,8 @@ This directory contains utility scripts used during development and maintenance 
 - **`pr_review.py`** - Runs configurable validation checks for PR review (linting, type checking, tests, conformance)
 - **`check_filter_shape_conformance.py`** - Validates SDK filter and shape conformance (see [Filter and shape conformance](#filter-and-shape-conformance))
 - **`check_shape_coverage.py`** - Reverse shape-coverage gate: fails when Tango's shape trees expose a field/expand the SDK schema doesn't capture and it isn't in `contracts/shape_coverage_baseline.json`. Offline against the vendored contract (no API key; runs on forks)
-- **`generate_shape_overlay.py`** - Regenerates `tango/shapes/generated_overlay.py` (the schema additions that close the coverage gaps) from the vendored contract + `contracts/observed_shape_types.json`. No API key needed; `--report` prints the gaps without writing
-- **`probe_shape_types.py`** - Samples the live API to derive ground-truth shape types (types + list-ness the contract can't express) into `contracts/observed_shape_types.json`. Maintainer-run; requires `TANGO_API_KEY`
+- **`generate_shape_overlay.py`** - Regenerates `tango/shapes/generated_overlay.py` (the schema additions that close the coverage gaps) from the vendored contract + `contracts/observed_shape_types.json`. No API key needed; `--report` prints the gaps without writing, and `--check` (run in CI) fails when the committed module is stale. A generated nested schema never takes a curated model's name, which would retype that model's fields
+- **`probe_shape_types.py`** - Samples the live API to derive ground-truth shape types (types + list-ness the contract can't express) into `contracts/observed_shape_types.json`. Maintainer-run; requires `TANGO_API_KEY`. `--from-samples DIR` reads recorded responses instead (no key, no request) and replaces only the paths they show; a sub-route's rows also type its parent resource. A type comes from the JSON value, so a digit string like `"057"` stays a string; entries this classifier wrote carry `checked: true`
 
 ## Usage
 
