@@ -15,6 +15,7 @@ from tango.exceptions import (
     TangoAuthError,
     TangoNotFoundError,
     TangoRateLimitError,
+    TangoTimeoutError,
     TangoValidationError,
 )
 from tango.models import (
@@ -84,6 +85,13 @@ class _RepeatedParam(list[str]):
 
 # Every field `SledRevisionSerializer` sends. The revisions route is not shaped, so this decodes rows client-side and is never sent.
 _SLED_REVISION_FIELDS = "observed_at,sequence,kind,changed_fields,changes,source_declared"
+
+
+def _transport_error(error: httpx.HTTPError) -> TangoAPIError:
+    """The SDK error for a request that got no HTTP response."""
+    if isinstance(error, httpx.TimeoutException):
+        return TangoTimeoutError(f"Request timed out: {error}")
+    return TangoAPIError(f"Request failed: {error}")
 
 
 def _error_body(response: httpx.Response) -> dict[str, Any]:
@@ -253,7 +261,7 @@ class TangoClient:
             return data
 
         except httpx.HTTPError as e:
-            raise TangoAPIError(f"Request failed: {str(e)}") from e
+            raise _transport_error(e) from e
 
     def _raise_for_status(self, response: httpx.Response) -> None:
         """Raise the SDK exception matching a non-success response; return quietly on success."""
@@ -4115,7 +4123,7 @@ class TangoClient:
         try:
             response = self.client.request(method="GET", url=url, follow_redirects=False)
         except httpx.HTTPError as e:
-            raise TangoAPIError(f"Request failed: {str(e)}") from e
+            raise _transport_error(e) from e
         self._last_response_headers = response.headers
         self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
 

@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
-from tango import TangoClient
+from tango import TangoAPIError, TangoClient, TangoTimeoutError
 
 
 def _ok(payload=None):
@@ -49,3 +49,36 @@ class TestLimit:
         getattr(TangoClient(api_key="k"), method)(*args, limit=5000)
 
         assert mock_request.call_args.kwargs["params"]["limit"] == 5000
+
+
+class TestTransportErrors:
+    @pytest.mark.parametrize(
+        "error",
+        [httpx.ReadTimeout("read timed out"), httpx.ConnectTimeout("connect timed out")],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_a_timeout_raises_tango_timeout_error(self, mock_request, error):
+        mock_request.side_effect = error
+
+        with pytest.raises(TangoTimeoutError) as exc_info:
+            TangoClient(api_key="k").list_agencies()
+
+        assert exc_info.value.status_code is None
+        assert "timed out" in str(exc_info.value)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_a_refused_connection_stays_a_plain_api_error(self, mock_request):
+        mock_request.side_effect = httpx.ConnectError("Connection refused")
+
+        with pytest.raises(TangoAPIError) as exc_info:
+            TangoClient(api_key="k").list_agencies()
+
+        assert type(exc_info.value) is TangoAPIError
+        assert exc_info.value.status_code is None
+
+    @patch("tango.client.httpx.Client.request")
+    def test_the_attachment_download_maps_timeouts_too(self, mock_request):
+        mock_request.side_effect = httpx.ReadTimeout("read timed out")
+
+        with pytest.raises(TangoTimeoutError):
+            TangoClient(api_key="k").get_ebuy_attachment_url("RFQ1", 1)

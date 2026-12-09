@@ -2994,6 +2994,7 @@ from tango import (
     TangoNotFoundError,  # 404 - Resource not found
     TangoValidationError,  # 400 - Invalid parameters
     TangoRateLimitError,  # 429 - Rate limit exceeded
+    TangoTimeoutError,  # No response within the client's timeout
 )
 ```
 
@@ -3037,6 +3038,10 @@ Raised when request parameters are invalid (400).
 ### TangoRateLimitError
 
 Raised when rate limit is exceeded (429).
+
+### TangoTimeoutError
+
+Raised when a request gets no response within the client's `timeout`. `status_code` is `None`.
 
 ### Error Handling Examples
 

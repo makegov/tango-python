@@ -12,6 +12,7 @@ TangoAPIError
 ├── TangoNotFoundError       (404 Not Found)
 ├── TangoValidationError     (400 Bad Request)
 ├── TangoRateLimitError      (429 Too Many Requests)
+├── TangoTimeoutError        (no response within the client's timeout)
 └── ShapeError
     ├── ShapeValidationError    (invalid field names)
     ├── ShapeParseError         (invalid shape syntax)
@@ -112,6 +113,19 @@ except TangoRateLimitError as e:
 ```
 
 > **Note:** The SDK does not include built-in retry or backoff. You are responsible for handling rate limit errors. See the [Rate Limits guide](https://docs.makegov.com/guides/patterns/rate-limits/) for strategies.
+
+### TangoTimeoutError
+
+Raised when a request gets no response within the client's `timeout` (30 seconds unless you pass `TangoClient(timeout=...)`). `status_code` is `None`. Other transport failures, such as a refused connection, raise a plain `TangoAPIError` with `status_code=None`.
+
+```python
+from tango.exceptions import TangoTimeoutError
+
+try:
+    resp = client.list_contracts(limit=100)
+except TangoTimeoutError:
+    resp = client.list_contracts(limit=25)
+```
 
 ## Shape Errors
 

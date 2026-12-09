@@ -115,6 +115,12 @@ class TangoRateLimitError(TangoAPIError):
         return None
 
 
+class TangoTimeoutError(TangoAPIError):
+    """The request got no response within the client's `timeout`. `status_code` is `None` because nothing came back."""
+
+    pass
+
+
 class ShapeError(TangoAPIError):
     """Base exception for shape-related errors"""
 

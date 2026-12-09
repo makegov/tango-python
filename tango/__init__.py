@@ -7,6 +7,7 @@ from .exceptions import (
     TangoAuthError,
     TangoNotFoundError,
     TangoRateLimitError,
+    TangoTimeoutError,
     TangoValidationError,
 )
 from .models import (
@@ -78,6 +79,7 @@ __all__ = [
     "TangoValidationError",
     "TangoAttachmentLinkError",
     "TangoRateLimitError",
+    "TangoTimeoutError",
     "RateLimitInfo",
     "ResolveCandidate",
     "ResolveResult",
