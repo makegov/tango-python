@@ -1879,21 +1879,25 @@ class PaginatedResponse[T]:
         return matched
 
 
-class _ShapeConfigMeta(type):
-    """Serves the deprecated `ShapeConfig` constants, warning on each read."""
+class _DeprecatedShape:
+    """A `ShapeConfig` constant that still returns its value but warns on every read."""
 
-    @property
-    def SLED_REVISIONS_MINIMAL(cls) -> str:
-        """Deprecated: the SLED revisions endpoint is not shaped, so nothing sends this."""
+    def __init__(self, value: str, reason: str) -> None:
+        self._value = value
+        self._reason = reason
+        self._name = "ShapeConfig constant"
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self._name = f"{owner.__name__}.{name}"
+
+    def __get__(self, instance: object, owner: type | None = None) -> str:
         warnings.warn(
-            "ShapeConfig.SLED_REVISIONS_MINIMAL is deprecated: the SLED revisions endpoint is not shaped, so list_sled_opportunity_revisions() no longer sends it.",
-            DeprecationWarning,
-            stacklevel=2,
+            f"{self._name} is deprecated: {self._reason}", DeprecationWarning, stacklevel=2
         )
-        return "observed_at,sequence,kind,changed_fields,source_declared"
+        return self._value
 
 
-class ShapeConfig(metaclass=_ShapeConfigMeta):
+class ShapeConfig:
     """Predefined response shape configurations used as defaults for API methods
 
     These shapes are used as defaults when no shape parameter is provided.
@@ -2056,6 +2060,12 @@ class ShapeConfig(metaclass=_ShapeConfigMeta):
         "bid_opening_date,bid_opening_raw,category_codes,has_documents,"
         "first_seen_at,last_seen_at,last_change_seen_at,"
         "organization(*),contact(*),meta(*),attachments(*),revisions(*)"
+    )
+
+    # Not shaped by the API, so no method sends it; removed in the next major version.
+    SLED_REVISIONS_MINIMAL = _DeprecatedShape(
+        "observed_at,sequence,kind,changed_fields,source_declared",
+        "the SLED revisions endpoint is not shaped, so list_sled_opportunity_revisions() no longer sends it.",
     )
 
     # Default for list_sled_forecasts()
