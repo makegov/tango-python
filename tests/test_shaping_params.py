@@ -209,6 +209,22 @@ class TestShapingOnUnshapedMethods:
         assert agency.department is not None and agency.department.code == "47"
 
     @patch("tango.client.httpx.Client.request")
+    def test_get_agency_unflattens_a_flat_payload_without_a_shape(self, mock_request):
+        _mock(mock_request, "get_agency")
+        mock_request.return_value.json.return_value = {
+            "code": "4700",
+            "name": "General Services Administration",
+            "department__name": "General Services Administration",
+            "department__code": 47,
+        }
+
+        agency = TangoClient(api_key="k").get_agency("4700", flat=True, joiner="__")
+
+        assert mock_request.call_args.kwargs["params"] == {"flat": "true", "joiner": "__"}
+        assert isinstance(agency, Agency)
+        assert agency.department is not None and agency.department.code == "47"
+
+    @patch("tango.client.httpx.Client.request")
     def test_get_agency_returns_the_shaped_dict_with_a_shape(self, mock_request):
         _mock(mock_request, "get_agency")
         mock_request.return_value.json.return_value = {
@@ -319,3 +335,67 @@ class TestDefaultShapeMode:
 
         assert "shape" not in mock_request.call_args.kwargs["params"]
         assert rows == [WIDE_ROW]
+
+
+NO_SHAPE_CASES = [
+    pytest.param("api_default", _OMITTED, id="api-default-no-shape"),
+    pytest.param("minimal", "", id="minimal-explicit-api-default"),
+]
+
+FLAT_ROUTES = [
+    ("list_contracts", ()),
+    ("get_contract", ("CONT_AWD_1",)),
+    ("list_assistance_grants", ()),
+]
+
+
+class TestFlatWithoutAShape:
+    @pytest.mark.parametrize(("method", "args"), FLAT_ROUTES)
+    @pytest.mark.parametrize(("mode", "shape"), NO_SHAPE_CASES)
+    @patch("tango.client.httpx.Client.request")
+    def test_flat_and_a_custom_joiner_go_out(self, mock_request, mode, shape, method, args):
+        _mock(mock_request, method)
+        kwargs = {} if shape is _OMITTED else {"shape": shape}
+
+        getattr(_client(mode), method)(*args, flat=True, joiner="__", **kwargs)
+
+        params = mock_request.call_args.kwargs["params"]
+        assert "shape" not in params
+        assert params["flat"] == "true"
+        assert params["joiner"] == "__"
+        assert "flat_lists" not in params
+
+    @pytest.mark.parametrize(("method", "args"), FLAT_ROUTES)
+    @pytest.mark.parametrize(("mode", "shape"), NO_SHAPE_CASES)
+    @patch("tango.client.httpx.Client.request")
+    def test_flat_lists_goes_out(self, mock_request, mode, shape, method, args):
+        _mock(mock_request, method)
+        kwargs = {} if shape is _OMITTED else {"shape": shape}
+
+        getattr(_client(mode), method)(*args, flat_lists=True, **kwargs)
+
+        params = mock_request.call_args.kwargs["params"]
+        assert "shape" not in params
+        assert params["flat_lists"] == "true"
+        assert "flat" not in params
+        assert "joiner" not in params
+
+    @pytest.mark.parametrize(("mode", "shape"), NO_SHAPE_CASES)
+    @patch("tango.client.httpx.Client.request")
+    def test_a_flat_default_payload_comes_back_nested(self, mock_request, mode, shape):
+        kwargs = {} if shape is _OMITTED else {"shape": shape}
+        flat_row = {"key": "CONT_AWD_1", "recipient__display_name": "Acme", "recipient__uei": "U1"}
+        nested_row = {"key": "CONT_AWD_1", "recipient": {"display_name": "Acme", "uei": "U1"}}
+        client = _client(mode)
+        _mock(mock_request, "list_contracts")
+        mock_request.return_value.json.return_value = {
+            "count": 1,
+            "next": None,
+            "results": [dict(flat_row)],
+        }
+        rows = client.list_contracts(flat=True, joiner="__", **kwargs).results
+        mock_request.return_value.json.return_value = dict(flat_row)
+        detail = client.get_contract("CONT_AWD_1", flat=True, joiner="__", **kwargs)
+
+        assert rows == [nested_row]
+        assert detail == nested_row

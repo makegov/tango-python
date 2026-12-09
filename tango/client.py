@@ -551,10 +551,9 @@ class TangoClient:
     def _apply_shaping(
         params: dict[str, Any], shape: str | None, flat: bool, flat_lists: bool, joiner: str
     ) -> None:
-        """Add the shaping params to a request. `flat`, `flat_lists`, and `joiner` only mean something with a shape, so they go out only with one."""
-        if not shape:
-            return
-        params["shape"] = shape
+        """Add the shaping params to a request. `flat`, `flat_lists`, and `joiner` go out with or without a shape: the API flattens its own default fields too."""
+        if shape:
+            params["shape"] = shape
         if flat:
             params["flat"] = "true"
             if joiner and joiner != _DEFAULT_JOINER:
@@ -589,9 +588,9 @@ class TangoClient:
             TypeGenerationError: If type generation fails
             ModelInstantiationError: If instance creation fails
         """
-        # No shape went out, so the API sent its own default fields; hand them back as the plain dict.
+        # No shape went out, so the API sent its own default fields; hand them back as the plain dict, unflattened like a shaped one.
         if not shape:
-            return data
+            return self._unflatten_response(data, joiner=joiner) if flat else data
 
         # Parse shape string
         shape_spec = self._shape_parser.parse(shape)
@@ -835,8 +834,10 @@ class TangoClient:
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/agencies/{code}/", params)
+        if flat:
+            data = self._unflatten_response(data, joiner=joiner)
         if shape:
-            return self._unflatten_response(data, joiner=joiner) if flat else data
+            return data
         agency = self._parse_agency(data)
         if agency is None:
             raise TangoNotFoundError(f"Agency '{code}' not found", 404)
@@ -899,14 +900,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.ORGANIZATIONS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if cgac is not None:
             params["cgac"] = cgac
         if include_inactive is not None:
@@ -949,14 +943,7 @@ class TangoClient:
         """Get a single organization by fh_key (`/api/organizations/{fh_key}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.ORGANIZATIONS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/organizations/{fh_key}/", params)
         return self._parse_response_with_shape(
             data, shape, Organization, flat, flat_lists, joiner=joiner
@@ -1077,14 +1064,7 @@ class TangoClient:
                 params["limit"] = filter_dict.pop("limit", 25)
 
         shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         api_param_mapping = {
             "naics_code": "naics",
@@ -1183,14 +1163,7 @@ class TangoClient:
         """Get a single contract by key (`/api/contracts/{key}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/contracts/{key}/", params)
         return self._parse_response_with_shape(
             data, shape, Contract, flat, flat_lists, joiner=joiner
@@ -1223,14 +1196,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
             params["ordering"] = ordering
         for name, val in (
@@ -1359,14 +1325,7 @@ class TangoClient:
             params["cursor"] = cursor
 
         shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for name, val in (
             ("award_date", award_date),
@@ -1433,14 +1392,7 @@ class TangoClient:
         """Get a single IDV by award key (`/api/idvs/{key}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.IDVS_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/idvs/{key}/", params)
         return self._parse_response_with_shape(data, shape, IDV, flat, flat_lists, joiner=joiner)
@@ -1501,14 +1453,7 @@ class TangoClient:
             params["cursor"] = cursor
 
         shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         filter_dict: dict[str, Any] = {}
         if filters is not None:
@@ -1639,14 +1584,7 @@ class TangoClient:
             params["cursor"] = cursor
 
         shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         params.update({k: v for k, v in filters.items() if v is not None})
         for name, val in (
@@ -1764,14 +1702,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
         shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
@@ -1827,14 +1758,7 @@ class TangoClient:
         """Get a single OTA by key (`/api/otas/{key}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/otas/{key}/", params)
         return self._parse_response_with_shape(data, shape, OTA, flat, flat_lists, joiner=joiner)
 
@@ -1874,14 +1798,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
         shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
@@ -1937,14 +1854,7 @@ class TangoClient:
         """Get a single OTIDV by key (`/api/otidvs/{key}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/otidvs/{key}/", params)
         return self._parse_response_with_shape(data, shape, OTIDV, flat, flat_lists, joiner=joiner)
 
@@ -1999,14 +1909,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
         shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
             params["ordering"] = ordering
         for name, val in (
@@ -2075,14 +1978,7 @@ class TangoClient:
         """List subawards (`/api/subawards/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for key, val in (
             ("award_key", award_key),
             ("awarding_agency", awarding_agency),
@@ -2124,14 +2020,7 @@ class TangoClient:
         """Get a single subaward by key (`/api/subawards/{key}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/subawards/{key}/", params)
         return self._parse_response_with_shape(
             data, shape, Subaward, flat, flat_lists, joiner=joiner
@@ -2163,8 +2052,6 @@ class TangoClient:
         data = self._get(path, params)
         results = [
             self._parse_response_with_shape(obj, shape, Subgrant, flat, flat_lists, joiner=joiner)
-            if shape
-            else obj
             for obj in (data.get("results") or [])
         ]
         return PaginatedResponse(
@@ -2667,8 +2554,6 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.SUBGRANTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/assistance/subgrants/{quote(key, safe='')}/", params)
-        if not shape:
-            return data
         return self._parse_response_with_shape(
             data, shape, Subgrant, flat, flat_lists, joiner=joiner
         )
@@ -2695,14 +2580,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
         shape = self._default_shape(shape, ShapeConfig.ASSISTANCE_AWARDS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         params.update({k: v for k, v in filters.items() if v is not None})
         if exact:
             params["exact"] = "true"
@@ -2738,14 +2616,7 @@ class TangoClient:
             raise TangoValidationError("Award key is required")
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.ASSISTANCE_AWARDS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/assistance/{segment}/{quote(key, safe='')}/", params)
         return self._parse_response_with_shape(
             data, shape, AssistanceAward, flat, flat_lists, joiner=joiner
@@ -3383,14 +3254,7 @@ class TangoClient:
         """List GSA eLibrary contracts (`/api/gsa_elibrary_contracts/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for k, val in (
             ("contract_number", contract_number),
             ("key", key),
@@ -3432,14 +3296,7 @@ class TangoClient:
         """Get a single GSA eLibrary contract by UUID (`/api/gsa_elibrary_contracts/{uuid}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/gsa_elibrary_contracts/{uuid}/", params)
         return self._parse_response_with_shape(
             data, shape, GsaElibraryContract, flat, flat_lists, joiner=joiner
@@ -3487,14 +3344,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for k, val in (
             ("search", search),
             ("agency", agency),
@@ -3545,14 +3395,7 @@ class TangoClient:
         """Get a single IT Dashboard investment by UII (`/api/itdashboard/{uii}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.ITDASHBOARD_INVESTMENTS_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/itdashboard/{uii}/", params)
         return self._parse_response_with_shape(
             data, shape, ITDashboardInvestment, flat, flat_lists, joiner=joiner
@@ -3643,14 +3486,7 @@ class TangoClient:
 
         self._warn_deprecated_vehicle_shape(shape)
         shape = self._default_shape(shape, ShapeConfig.VEHICLES_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for k, val in (
             ("search", search),
@@ -3718,14 +3554,7 @@ class TangoClient:
 
         self._warn_deprecated_vehicle_shape(shape)
         shape = self._default_shape(shape, ShapeConfig.VEHICLES_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         # On vehicle detail, `search` filters expanded awardees when shaping includes `awardees(...)`.
         if search:
@@ -3756,14 +3585,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.VEHICLE_AWARDEES_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         if search:
             params["search"] = search
@@ -3807,14 +3629,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.VEHICLE_ORDERS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         if ordering:
             params["ordering"] = ordering
@@ -3856,14 +3671,7 @@ class TangoClient:
         caller can rely on the exact shape requested.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/business_types/", params)
         results: list[Any] = (
             list(data["results"]) if shape else [BusinessType(**btype) for btype in data["results"]]
@@ -3918,14 +3726,7 @@ class TangoClient:
             params["revenue_limit_lte"] = revenue_limit_lte
         if search is not None:
             params["search"] = search
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/naics/", params)
         return PaginatedResponse(
             count=data.get("count", 0),
@@ -3987,14 +3788,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.ENTITIES_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("search", search),
@@ -4051,16 +3845,9 @@ class TangoClient:
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
         """
-        params = {}
+        params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.ENTITIES_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/entities/{key}/", params)
         return self._parse_response_with_shape(data, shape, Entity, flat, flat_lists, joiner=joiner)
@@ -4155,14 +3942,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.FORECASTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("agency", agency),
@@ -4216,14 +3996,7 @@ class TangoClient:
         """Get a single forecast by id (`/api/forecasts/{id}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.FORECASTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/forecasts/{id}/", params)
         return self._parse_response_with_shape(
             data, shape, Forecast, flat, flat_lists, joiner=joiner
@@ -4299,14 +4072,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.OPPORTUNITIES_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("active", active),
@@ -4374,14 +4140,7 @@ class TangoClient:
         """Get a single opportunity by id (`/api/opportunities/{opportunity_id}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.OPPORTUNITIES_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/opportunities/{opportunity_id}/", params)
         return self._parse_response_with_shape(
             data, shape, Opportunity, flat, flat_lists, joiner=joiner
@@ -4441,14 +4200,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.NOTICES_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("active", active),
@@ -4499,14 +4251,7 @@ class TangoClient:
         """Get a single notice by id (`/api/notices/{notice_id}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.NOTICES_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/notices/{notice_id}/", params)
         return self._parse_response_with_shape(data, shape, Notice, flat, flat_lists, joiner=joiner)
 
@@ -4571,14 +4316,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.PROTESTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("source_system", source_system),
@@ -4640,14 +4378,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.PROTESTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/protests/{case_id}/", params)
         return self._parse_response_with_shape(
@@ -4724,14 +4455,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.CONTRACT_APPEALS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("board", board),
@@ -4790,14 +4514,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.CONTRACT_APPEALS_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/contract_appeals/{appeal_id}/", params)
         return self._parse_response_with_shape(
@@ -4870,14 +4587,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.FEDERAL_REGISTER_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("search", search),
@@ -4946,14 +4656,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.FEDERAL_REGISTER_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/federal_register/{document_uuid}/", params)
         return self._parse_response_with_shape(
@@ -5037,14 +4740,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.AWARD_ANNOUNCEMENTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("search", search),
@@ -5116,14 +4812,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.AWARD_ANNOUNCEMENTS_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/news/award_announcements/{announcement_uuid}/", params)
         return self._parse_response_with_shape(
@@ -5196,14 +4885,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.EBUY_REQUESTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("search", search),
@@ -5268,14 +4950,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.EBUY_REQUESTS_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/ebuy/requests/{quote(rfq_id, safe='')}/", params)
         return self._parse_response_with_shape(
@@ -5417,14 +5092,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.DIBBS_RFQS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("nsn", nsn),
@@ -5489,14 +5157,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.DIBBS_RFQS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/dibbs/rfqs/{uuid}/", params)
         return self._parse_response_with_shape(
@@ -5557,14 +5218,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.DIBBS_RFPS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("nsn", nsn),
@@ -5625,14 +5279,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.DIBBS_RFPS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/dibbs/rfps/{uuid}/", params)
         return self._parse_response_with_shape(
@@ -5706,14 +5353,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.DIBBS_AWARDS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("award_number", award_number),
@@ -5781,14 +5421,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.DIBBS_AWARDS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/dibbs/awards/{uuid}/", params)
         return self._parse_response_with_shape(
@@ -5868,14 +5501,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.EXCLUSIONS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("uei", uei),
@@ -5943,14 +5569,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.EXCLUSIONS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/exclusions/{exclusion_key}/", params)
         return self._parse_response_with_shape(
@@ -6017,14 +5636,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.SBIR_TOPICS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("topic_number", topic_number),
@@ -6087,14 +5699,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.SBIR_TOPICS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/sbir/topics/{topic_id}/", params)
         return self._parse_response_with_shape(
@@ -6153,14 +5758,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.SBIR_SOLICITATIONS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("solicitation_number", solicitation_number),
@@ -6223,14 +5821,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.SBIR_SOLICITATIONS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/sbir/solicitations/{solicitation_id}/", params)
         return self._parse_response_with_shape(
@@ -6363,14 +5954,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.SLED_OPPORTUNITIES_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("state", state),
@@ -6453,14 +6037,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/sled/opportunities/{opportunity_id}/", params)
         return self._parse_response_with_shape(
@@ -6631,14 +6208,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.SLED_FORECASTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("state", state),
@@ -6702,14 +6272,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.SLED_FORECASTS_COMPREHENSIVE)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/sled/forecasts/{forecast_id}/", params)
         return self._parse_response_with_shape(
@@ -6920,14 +6483,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.BUDGET_ACCOUNTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         scalar_filters: tuple[tuple[str, Any], ...] = (
             ("federal_account_symbol", federal_account_symbol),
             ("fiscal_year", fiscal_year),
@@ -7126,14 +6682,7 @@ class TangoClient:
         """Get a single budget account by id (`/api/budget/accounts/{id}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.BUDGET_ACCOUNTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/budget/accounts/{id}/", params)
         return self._parse_response_with_shape(
             data, shape, BudgetAccount, flat, flat_lists, joiner=joiner
@@ -7264,14 +6813,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         shape = self._default_shape(shape, ShapeConfig.GRANTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("agency", agency),
@@ -7322,14 +6864,7 @@ class TangoClient:
         """Get a single grant by its grant id (`/api/grants/{grant_id}/`)."""
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.GRANTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/grants/{grant_id}/", params)
         return self._parse_response_with_shape(data, shape, Grant, flat, flat_lists, joiner=joiner)
 
@@ -7852,14 +7387,7 @@ class TangoClient:
             has_awards: When True, return only codes with contract award history.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if has_awards is not None:
             params["has_awards"] = "true" if has_awards else "false"
         data = self._get("/api/psc/", params)
@@ -7887,14 +7415,7 @@ class TangoClient:
         if not code:
             raise TangoValidationError("PSC code is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         return self._get(f"/api/psc/{code}/", params)
 
     def get_psc_metrics(
@@ -7953,14 +7474,7 @@ class TangoClient:
         if not code:
             raise TangoValidationError("NAICS code is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         return self._get(f"/api/naics/{code}/", params)
 
     def get_naics_metrics(
@@ -7996,14 +7510,7 @@ class TangoClient:
         if not code:
             raise TangoValidationError("Business type code is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         return self._get(f"/api/business_types/{code}/", params)
 
     def list_assistance_listings(
@@ -8018,14 +7525,7 @@ class TangoClient:
     ) -> PaginatedResponse[dict[str, Any]]:
         """List Assistance Listings (CFDA programs) (`/api/assistance_listings/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/assistance_listings/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
@@ -8051,14 +7551,7 @@ class TangoClient:
         if not number:
             raise TangoValidationError("Assistance listing number is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         return self._get(f"/api/assistance_listings/{number}/", params)
 
     def list_mas_sins(
@@ -8076,14 +7569,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
         if search is not None:
             params["search"] = search
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/mas_sins/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
@@ -8109,14 +7595,7 @@ class TangoClient:
         if not sin:
             raise TangoValidationError("MAS SIN is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         return self._get(f"/api/mas_sins/{sin}/", params)
 
     # ============================================================================
@@ -8142,14 +7621,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
         shape = self._default_shape(shape, "key,piid,award_date,recipient(display_name)")
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for k, v in filters.items():
             if v is not None:
                 params[k] = v
@@ -8338,14 +7810,7 @@ class TangoClient:
             raise TangoValidationError("UEI is required")
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
             params["ordering"] = ordering
         for name, val in (
@@ -8514,14 +7979,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
         shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner and joiner != _DEFAULT_JOINER:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
             params["ordering"] = ordering
         if search is not None:

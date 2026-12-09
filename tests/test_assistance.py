@@ -243,7 +243,7 @@ class TestListAssistanceAwards:
     def test_empty_shape_sends_no_shape(self, mock_request):
         _mock(mock_request)
         TangoClient(api_key="k").list_assistance_other(shape="", flat=True)
-        assert _call_params(mock_request) == {"limit": 25}
+        assert _call_params(mock_request) == {"limit": 25, "flat": "true"}
 
     @patch("tango.client.httpx.Client.request")
     def test_results_and_paging_are_parsed(self, mock_request):

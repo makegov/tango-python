@@ -278,7 +278,7 @@ for contract in contracts.results:
     print(contract['recipient.uei'])
 ```
 
-Every method that takes `shape` also takes `flat`, `flat_lists`, and `joiner`. `joiner` sets the separator the API puts between flattened keys (default `.`), and the SDK unflattens shaped results on the same separator. A non-default `joiner` is sent only with `flat=True`.
+Every method that takes `shape` also takes `flat`, `flat_lists`, and `joiner`. `joiner` sets the separator the API puts between flattened keys (default `.`), and the SDK unflattens shaped results on the same separator. A non-default `joiner` is sent only with `flat=True`. All three go out with or without a `shape`, so `shape=""` and `"api_default"` mode flatten the API's default fields too.
 
 ```python
 appeals = client.list_contract_appeals(shape="docket,board(name)", flat=True, joiner="__")
