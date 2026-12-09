@@ -7608,19 +7608,18 @@ class TangoClient:
         endpoint_segment: str,
         model: type,
         *,
+        shape: str,
         limit: int = 25,
         cursor: str | None = None,
-        shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
         **filters: Any,
     ) -> PaginatedResponse:
-        """Shared helper for /api/entities/{uei}/{contracts,idvs,otas,otidvs}/."""
+        """Shared helper for /api/entities/{uei}/{contracts,idvs,otas,otidvs}/; `shape` is the caller's resolved shape."""
         params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        shape = self._default_shape(shape, "key,piid,award_date,recipient(display_name)")
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for k, v in filters.items():
             if v is not None:
