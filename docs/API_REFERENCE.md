@@ -1925,7 +1925,7 @@ revisions = client.list_sled_opportunity_revisions(
 **Notes:**
 - `observed_at` is the scrape that saw the change, not the date the agency made it. No state portal emits amendment notices, so `kind` is Tango's inference from the diff on about 95% of revisions, resolution is that state's crawl cadence, and history starts when Tango began reading the jurisdiction.
 - Unlike the `revisions(*)` expand, this route serves `enrichment` rows — Tango's own detail fetch filling in coverage rather than an agency amendment. Pass `kind="enrichment"` for only those.
-- `changes` (the per-field before and after) needs a Small plan; it is left out of the default shape for that reason. `changed_fields` names what moved at every plan.
+- The route is not shaped: each row carries `observed_at`, `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`, and `shape`, `flat`, and `flat_lists` are deprecated and ignored. `changes` (the per-field before and after) is `None` when your plan doesn't include it; `changed_fields` names what moved at every plan.
 
 ### get_sled_coverage()
 

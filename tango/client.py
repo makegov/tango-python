@@ -77,6 +77,9 @@ from tango.shapes import (
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
 _COUNT_TYPE_KEY = "_tango_count_type"
 
+# Every field `SledRevisionSerializer` sends. The revisions route is not shaped, so this decodes rows client-side and is never sent.
+_SLED_REVISION_FIELDS = "observed_at,sequence,kind,changed_fields,changes,source_declared"
+
 
 def _error_body(response: httpx.Response) -> dict[str, Any]:
     """The JSON object an error response carries, or {} for an empty, non-JSON (a proxy's HTML page) or non-object body."""
@@ -5205,15 +5208,15 @@ class TangoClient:
         ``enrichment`` rows — Tango's own detail fetch filling in coverage rather
         than an agency amendment. Pass ``kind="enrichment"`` to see only those.
 
+        Each row carries every field the API sends: `observed_at`, `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`. `changes`, the per-field before and after, is `None` when the caller's plan doesn't include it.
+
         Args:
             opportunity_id: Solicitation UUID
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape). ``changes``
-                — the per-field before and after — needs a Small plan; name it
-                explicitly when the caller has one
-            flat: If True, flatten nested objects in shaped response
-            flat_lists: If True, flatten arrays using indexed keys
+            shape: Deprecated and ignored: the route is not shaped
+            flat: Deprecated and ignored: the route is not shaped
+            flat_lists: Deprecated and ignored: the route is not shaped
             kind: Revision kind, plus ``enrichment``. Multi-value: use ``|``
             source_declared: Whether the portal's own amendment marker moved at
                 this emission. True on about 5% of revisions; everything else is
@@ -5221,16 +5224,14 @@ class TangoClient:
             observed_after: Observed on or after (YYYY-MM-DD)
             observed_before: Observed on or before (YYYY-MM-DD)
         """
+        for name, value in (("shape", shape), ("flat", flat), ("flat_lists", flat_lists)):
+            if value:
+                warnings.warn(
+                    f"`{name}` on list_sled_opportunity_revisions() is deprecated and ignored: the revisions endpoint is not shaped.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
         params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-
-        if shape is None:
-            shape = ShapeConfig.SLED_REVISIONS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
 
         for key, val in (
             ("kind", kind),
@@ -5244,7 +5245,7 @@ class TangoClient:
         data = self._get(f"/api/sled/opportunities/{opportunity_id}/revisions/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SledOpportunityRevision, flat, flat_lists)
+            self._parse_response_with_shape(item, _SLED_REVISION_FIELDS, SledOpportunityRevision)
             for item in data["results"]
         ]
 

@@ -196,11 +196,61 @@ class TestSledRevisions:
         TangoClient(api_key="k").list_sled_opportunity_revisions(
             "abc", kind="deadline_change", source_declared=True
         )
-        params = _call_params(mock_request)
         assert "/api/sled/opportunities/abc/revisions/" in _call_url(mock_request)
-        assert params["kind"] == "deadline_change"
-        assert params["source_declared"] is True
-        assert params["shape"] == ShapeConfig.SLED_REVISIONS_MINIMAL
+        assert _call_params(mock_request) == {
+            "page": 1,
+            "limit": 25,
+            "kind": "deadline_change",
+            "source_declared": True,
+        }
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [{"shape": "observed_at,changes"}, {"flat": True}, {"flat_lists": True}],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_shaping_args_warn_and_are_not_sent(self, mock_request, kwargs):
+        _mock(mock_request)
+        with pytest.warns(DeprecationWarning, match="not shaped"):
+            TangoClient(api_key="k").list_sled_opportunity_revisions("abc", **kwargs)
+
+        assert _call_params(mock_request) == {"page": 1, "limit": 25}
+
+    @patch("tango.client.httpx.Client.request")
+    def test_rows_carry_every_serializer_field(self, mock_request):
+        _mock(
+            mock_request,
+            {
+                "count": 2,
+                "next": None,
+                "previous": None,
+                "results": [
+                    {
+                        "observed_at": "2026-09-02T10:00:00Z",
+                        "sequence": 2,
+                        "kind": "deadline_change",
+                        "changed_fields": ["response_deadline"],
+                        "changes": {"response_deadline": ["2026-10-01", "2026-10-08"]},
+                        "source_declared": False,
+                    },
+                    {
+                        "observed_at": "2026-09-01T10:00:00Z",
+                        "sequence": 1,
+                        "kind": "enrichment",
+                        "changed_fields": ["description"],
+                        "source_declared": False,
+                    },
+                ],
+            },
+        )
+
+        rows = TangoClient(api_key="k").list_sled_opportunity_revisions("abc").results
+
+        assert rows[0]["changes"] == {"response_deadline": ["2026-10-01", "2026-10-08"]}
+        assert rows[0]["changed_fields"] == ["response_deadline"]
+        assert rows[0]["sequence"] == 2
+        assert rows[1]["kind"] == "enrichment"
+        assert rows[1]["changes"] is None
 
     def test_default_shape_omits_the_plan_gated_changes_leaf(self):
         """`changes` needs a Small plan, so naming it by default would 403 a Free caller."""
