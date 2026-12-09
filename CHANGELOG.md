@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`limit` is sent as given.** List methods clamped it to 100 (500 on transactions) before sending; the API clamps to each endpoint's own maximum instead, which is higher on some routes and tiers. A `limit` above the maximum still returns the maximum.
 - **GET requests retry transient failures (`retries=`, default 3).** Timeouts, connection errors, 408s, 5xx, and 429s with a wait of 10 s or less retry with backoff; writes never retry, and `retries=0` turns it off (see `docs/CLIENT.md#retry-semantics`).
 - **Every shaped method sends `joiner` only when it isn't the default `.`.** The methods that already took `joiner` sent `joiner=.` with every `flat=True` request; the API's separator defaults to `.`, so responses are unchanged.
+- **The vendored filter and shape contract is Tango API 5.20.1's.** Only its version changed.
 
 ### Breaking
 

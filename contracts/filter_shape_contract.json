@@ -1,6 +1,6 @@
 {
   "meta": {
-    "api_version": "5.20.0",
+    "api_version": "5.20.1",
     "description": "Canonical API filter/shape contract. Downstream consumers (SDK, MCP) should validate their conformance against this manifest.",
     "schema_version": 2
   },
