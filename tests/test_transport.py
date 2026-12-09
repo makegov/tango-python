@@ -53,6 +53,22 @@ class TestLimit:
         assert mock_request.call_args.kwargs["params"]["limit"] == 5000
 
 
+class TestResponseBody:
+    @patch("tango.client.httpx.Client.request")
+    def test_an_array_where_an_object_belongs_raises(self, mock_request):
+        mock_request.return_value = _ok([{"key": "CONT_AWD_1"}])
+
+        with pytest.raises(TangoAPIError, match="Expected a JSON object from the API, got list"):
+            TangoClient(api_key="k").get_contract("CONT_AWD_1")
+
+    @patch("tango.client.httpx.Client.request")
+    def test_api_keys_reject_an_object_body(self, mock_request):
+        mock_request.return_value = _ok({"detail": "not a list"})
+
+        with pytest.raises(TangoAPIError, match="Expected a JSON array from /api/api-keys/"):
+            TangoClient(api_key="k").list_api_keys()
+
+
 class TestTransportErrors:
     @pytest.mark.parametrize(
         "error",

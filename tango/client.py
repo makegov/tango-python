@@ -8,7 +8,8 @@ from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
-from typing import Any, Concatenate, Literal, cast, overload
+from types import GenericAlias
+from typing import Any, Concatenate, Literal, cast, get_args, overload
 from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 import httpx
@@ -189,6 +190,16 @@ def _retry_delay(response: httpx.Response, attempt: int) -> float | None:
     return None
 
 
+type _JSON = dict[str, Any] | list[Any] | str | int | float | bool | None
+
+
+def _json_object(data: _JSON) -> dict[str, Any]:
+    """`data` when it is a JSON object; any other JSON value raises, since only `list_api_keys()` reads a bare array."""
+    if isinstance(data, dict):
+        return data
+    raise TangoAPIError(f"Expected a JSON object from the API, got {type(data).__name__}")
+
+
 def _transport_error(error: httpx.HTTPError) -> TangoAPIError:
     """The SDK error for a request that got no HTTP response."""
     if isinstance(error, httpx.TimeoutException):
@@ -250,18 +261,20 @@ def _next_token(next_url: str | None, param: str) -> str | None:
 
 
 def _iterator[**P, T](
-    list_method: Callable[Concatenate[Any, P], PaginatedResponse[T]],
+    list_method: Callable[Concatenate["TangoClient", P], PaginatedResponse[T]],
     paging: Literal["page", "cursor"],
-) -> Callable[Concatenate[Any, P], Iterator[T]]:
+) -> Callable[Concatenate["TangoClient", P], Iterator[T]]:
     """Build an `iterate_*` method over `list_method`: same arguments, yielding every row and following each page's `next`."""
     signature = inspect.signature(list_method)
     list_name = list_method.__name__
+    fetch: Callable[..., PaginatedResponse[T]] = list_method
+    row_type = next(iter(get_args(signature.return_annotation)), Any)
 
-    def iterate(self: Any, *args: P.args, **kwargs: P.kwargs) -> Iterator[T]:
+    def iterate(self: "TangoClient", *args: P.args, **kwargs: P.kwargs) -> Iterator[T]:
         bound = signature.bind(self, *args, **kwargs)
         seen: set[str] = set()
         while True:
-            page = cast(Any, list_method)(*bound.args, **bound.kwargs)
+            page = fetch(*bound.args, **bound.kwargs)
             yield from page.results
             token = _next_token(page.next, paging)
             if token is None or token in seen:
@@ -273,7 +286,9 @@ def _iterator[**P, T](
     iterate.__name__ = name
     iterate.__qualname__ = f"TangoClient.{name}"
     iterate.__doc__ = f"Yield every row of `{list_name}()` across pages, following each `next`. Same arguments; `{paging}` sets the start."
-    iterate.__signature__ = signature.replace(return_annotation=Iterator[Any])  # type: ignore[attr-defined]
+    vars(iterate)["__signature__"] = signature.replace(
+        return_annotation=GenericAlias(Iterator, (row_type,))
+    )
     return iterate
 
 
@@ -397,8 +412,8 @@ class TangoClient:
         endpoint: str,
         params: dict[str, Any] | None = None,
         json_data: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Make an API request"""
+    ) -> _JSON:
+        """Make an API request and return the JSON it answered with, `{}` for an empty body."""
         url = urljoin(f"{self.base_url}/", endpoint.lstrip("/"))
         response = self._send(method, url, params=_encode_query(params), json=json_data)
         self._last_response_headers = response.headers
@@ -488,8 +503,8 @@ class TangoClient:
             )
 
     def _get(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Make a GET request"""
-        return self._request("GET", endpoint, params=params)
+        """Make a GET request to an endpoint that answers with a JSON object"""
+        return _json_object(self._request("GET", endpoint, params=params))
 
     def _post(
         self,
@@ -510,7 +525,7 @@ class TangoClient:
         body = json_data if json_data is not None else json
         if body is None:
             body = {}
-        return self._request("POST", endpoint, json_data=body)
+        return _json_object(self._request("POST", endpoint, json_data=body))
 
     def _patch(
         self,
@@ -531,11 +546,11 @@ class TangoClient:
         body = json_data if json_data is not None else json
         if body is None:
             body = {}
-        return self._request("PATCH", endpoint, json_data=body)
+        return _json_object(self._request("PATCH", endpoint, json_data=body))
 
     def _delete(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Make a DELETE request"""
-        return self._request("DELETE", endpoint, params=params)
+        return _json_object(self._request("DELETE", endpoint, params=params))
 
     # ============================================================================
     # Shape Parsing Utilities
@@ -8093,4 +8108,9 @@ class TangoClient:
 
     def list_api_keys(self) -> list[dict[str, Any]]:
         """List your API keys (`/api/api-keys/`): a bare array of `{name, key, created, is_active}` dicts, not a page."""
-        return cast(list[dict[str, Any]], self._get("/api/api-keys/"))
+        data = self._request("GET", "/api/api-keys/")
+        if not isinstance(data, list):
+            raise TangoAPIError(
+                f"Expected a JSON array from /api/api-keys/, got {type(data).__name__}"
+            )
+        return [_json_object(key) for key in data]
