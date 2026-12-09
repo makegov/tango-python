@@ -250,7 +250,7 @@ Search and filter contracts with extensive options.
 ```python
 contracts = client.list_contracts(
     cursor=None,  # keyset pagination token (not page number)
-    limit=25,
+    limit=None,  # 25 unless `filters` sets it
     shape=None,
     flat=False,
     flat_lists=False,
@@ -292,7 +292,8 @@ contracts = client.list_contracts(
 
 **Common Parameters:**
 - `cursor` (str, optional): Keyset pagination token from `response.next` (contracts use keyset pagination, not page numbers)
-- `limit` (int): Results per page (max: 100)
+- `limit` (int, optional): Results per page; 25 unless a `filters` object or dict sets it, and passing both with different values raises `TangoValidationError`
+- `filters` (`SearchFilters` or dict, optional): The legacy form of the named filters; a `cursor` or `page` in it raises, so pass `cursor=`
 - `shape` (str): Fields to return (see [Shaping Guide](SHAPES.md))
 - `flat` (bool): Flatten nested objects to dot-notation keys
 - `flat_lists` (bool): Flatten arrays with indexed keys
