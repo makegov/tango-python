@@ -91,8 +91,10 @@ RESOURCE_TO_METHOD: dict[str, str | None] = {
     "departments": "list_departments",
     "business_types": "list_business_types",
     "assistance_listings": "list_assistance_listings",
+    "assistance/subgrants": "list_subgrants",
     # Sub-routes are keyed `<parent>_<child>` in the contract.
     "otidvs_awards": "list_otidv_awards",
+    "assistance_direct_payments_subgrants": "list_assistance_direct_payment_subgrants",
 }
 
 # Params the API genuinely accepts but the contract omits, so they would read as
@@ -178,6 +180,7 @@ def get_shape_config_entries() -> list[tuple[str, str, type[Any]]]:
         Organization,
         ShapeConfig,
         Subaward,
+        Subgrant,
         Vehicle,
     )
 
@@ -200,6 +203,7 @@ def get_shape_config_entries() -> list[tuple[str, str, type[Any]]]:
         ("OTAS_MINIMAL", ShapeConfig.OTAS_MINIMAL, OTA),
         ("OTIDVS_MINIMAL", ShapeConfig.OTIDVS_MINIMAL, OTIDV),
         ("SUBAWARDS_MINIMAL", ShapeConfig.SUBAWARDS_MINIMAL, Subaward),
+        ("SUBGRANTS_MINIMAL", ShapeConfig.SUBGRANTS_MINIMAL, Subgrant),
         (
             "GSA_ELIBRARY_CONTRACTS_MINIMAL",
             ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL,

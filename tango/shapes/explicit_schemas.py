@@ -1697,6 +1697,121 @@ SUBAWARD_SCHEMA: dict[str, FieldSchema] = {
     ),
 }
 
+# Subgrant (a subaward under a financial-assistance prime)
+#
+# Mirrors assistance.models.shaping.subgrants on the server: the subaward shape with `fain`, `assistance_listings`, and `prime_assistance_group` for the prime, and datetimes where the subaward expands carry dates.
+
+SUBGRANT_DETAILS_SCHEMA: dict[str, FieldSchema] = {
+    "action_date": FieldSchema(name="action_date", type=datetime, is_optional=True, is_list=False),
+    "amount": FieldSchema(name="amount", type=Decimal, is_optional=True, is_list=False),
+    "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
+    "fiscal_year": FieldSchema(name="fiscal_year", type=int, is_optional=True, is_list=False),
+    "number": FieldSchema(name="number", type=str, is_optional=True, is_list=False),
+    "type": FieldSchema(name="type", type=str, is_optional=True, is_list=False),
+}
+
+SUBGRANT_FSRS_DETAILS_SCHEMA: dict[str, FieldSchema] = {
+    "id": FieldSchema(name="id", type=str, is_optional=True, is_list=False),
+    "last_modified_date": FieldSchema(
+        name="last_modified_date", type=datetime, is_optional=True, is_list=False
+    ),
+    "month": FieldSchema(name="month", type=int, is_optional=True, is_list=False),
+    "year": FieldSchema(name="year", type=int, is_optional=True, is_list=False),
+}
+
+SUBGRANT_PRIME_RECIPIENT_SCHEMA: dict[str, FieldSchema] = {
+    "uei": FieldSchema(name="uei", type=str, is_optional=True, is_list=False),
+    "display_name": FieldSchema(name="display_name", type=str, is_optional=True, is_list=False),
+}
+
+SUBGRANT_RECIPIENT_SCHEMA: dict[str, FieldSchema] = {
+    **SUBGRANT_PRIME_RECIPIENT_SCHEMA,
+    "duns": FieldSchema(name="duns", type=str, is_optional=True, is_list=False),
+}
+
+SUBGRANT_SCHEMA: dict[str, FieldSchema] = {
+    **{
+        name: FieldSchema(name=name, type=str, is_optional=True, is_list=False)
+        for name in (
+            "key",
+            "award_key",
+            "fain",
+            "assistance_listings",
+            "prime_assistance_group",
+            "prime_awardee_uei",
+            "prime_recipient_id",
+            "recipient_uei",
+            "recipient_id",
+            "recipient_parent_uei",
+            "recipient_parent_id",
+            "place_of_performance_id",
+            "pop_cd_original",
+            "pop_cd_current",
+            "usaspending_permalink",
+        )
+    },
+    "amount_suspect": FieldSchema(
+        name="amount_suspect", type=bool, is_optional=True, is_list=False
+    ),
+    "retired_at": FieldSchema(name="retired_at", type=datetime, is_optional=True, is_list=False),
+    "subgrant_details": FieldSchema(
+        name="subgrant_details",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="SubgrantDetails",
+    ),
+    "fsrs_details": FieldSchema(
+        name="fsrs_details",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="SubgrantFsrsDetails",
+    ),
+    "place_of_performance": FieldSchema(
+        name="place_of_performance",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="SubawardPlaceOfPerformance",
+    ),
+    "highly_compensated_officers": FieldSchema(
+        name="highly_compensated_officers",
+        type=list,
+        is_optional=True,
+        is_list=True,
+        nested_model="HighlyCompensatedOfficer",
+    ),
+    "prime_recipient": FieldSchema(
+        name="prime_recipient",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="SubgrantPrimeRecipient",
+    ),
+    "subgrant_recipient": FieldSchema(
+        name="subgrant_recipient",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="SubgrantRecipient",
+    ),
+    "awarding_office": FieldSchema(
+        name="awarding_office",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="AwardOffice",
+    ),
+    "funding_office": FieldSchema(
+        name="funding_office",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="AwardOffice",
+    ),
+}
+
 # GSA eLibrary Contract
 GSA_ELIBRARY_IDV_REF_SCHEMA: dict[str, FieldSchema] = {
     "key": FieldSchema(name="key", type=str, is_optional=True, is_list=False),
@@ -2192,6 +2307,11 @@ EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "FsrsDetails": FSRS_DETAILS_SCHEMA,
     "SubawardPlaceOfPerformance": SUBAWARD_PLACE_OF_PERFORMANCE_SCHEMA,
     "HighlyCompensatedOfficer": HIGHLY_COMPENSATED_OFFICER_SCHEMA,
+    "Subgrant": SUBGRANT_SCHEMA,
+    "SubgrantDetails": SUBGRANT_DETAILS_SCHEMA,
+    "SubgrantFsrsDetails": SUBGRANT_FSRS_DETAILS_SCHEMA,
+    "SubgrantPrimeRecipient": SUBGRANT_PRIME_RECIPIENT_SCHEMA,
+    "SubgrantRecipient": SUBGRANT_RECIPIENT_SCHEMA,
     # GSA eLibrary
     "GsaElibraryContract": GSA_ELIBRARY_CONTRACT_SCHEMA,
     "GsaElibraryIdvRef": GSA_ELIBRARY_IDV_REF_SCHEMA,

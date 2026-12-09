@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Named filters on `list_idv_awards()`, `list_idv_child_idvs()`, and `list_otidv_awards()`.** Every filter each route reads is a keyword-only argument; a child's own key is `award_key` or `idv_key`, sent as `key`, because `key` names the parent. The keyword passthrough still works, and named arguments win on a clash.
 - **`verbose=` on `list_sled_opportunities()`.** Sends `verbose=true`, which widens the API's own default shape with `description` and `contact(*)`; it matters with `shape=""`. Keyword-only and off by default.
 - **`iterate_*` methods for every paginated list, 71 of them** (`iterate_contracts()`, `iterate_entities()`, `iterate_assistance_grant_transactions()`, …). Each takes exactly its list method's arguments, yields rows lazily, follows the `page` or `cursor` in each response's `next`, and stops on the last page (see `docs/PAGINATION.md#iterators`).
+- **Subgrants**, the subawards reported under financial-assistance prime awards: `list_subgrants()`, `get_subgrant()`, `list_assistance_{grant,loan,direct_payment,other}_subgrants()`, `list_entity_subgrants()`, and an `iterate_*` twin for each list, with every filter the API reads (see `docs/API_REFERENCE.md#subgrants`).
+- **`Subgrant` shape schema and `ShapeConfig.SUBGRANTS_MINIMAL`**, the subgrant twin of `SUBAWARDS_MINIMAL` and the subgrant methods' default shape. `Subgrant` is exported from `tango`.
 
 ### Changed
 

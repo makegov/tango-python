@@ -305,13 +305,14 @@ contract = client.get_gsa_elibrary_contract("UUID")
 ### Reference Data
 
 ```python
-# Offices, organizations, NAICS, PSC, subawards, business types
+# Offices, organizations, NAICS, PSC, subawards, subgrants, business types
 offices = client.list_offices(search="acquisitions")
 organizations = client.list_organizations(level=1)
 naics = client.list_naics(search="software")
 get_naics = client.get_naics("541511")
 psc = client.list_psc()
 subawards = client.list_subawards(prime_uei="UEI123")
+subgrants = client.list_subgrants(prime_uei="UEI123")  # subawards under assistance primes
 business_types = client.list_business_types()
 mas_sins = client.list_mas_sins()
 assistance = client.list_assistance_listings()

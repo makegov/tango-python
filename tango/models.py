@@ -438,6 +438,35 @@ class Subaward:
     recipient_uei: str | None = None
 
 
+class Subgrant:
+    """Schema definition for Subgrant (not used for instances).
+
+    A subaward reported under a financial-assistance prime award, served by `/api/assistance/subgrants/` and its sub-routes. Shape-on-demand, so every field is optional.
+    `key` is the report UUID `get_subgrant()` takes; `award_key` and `fain` identify the prime; `prime_assistance_group` names the assistance table the prime lives in (`grant`, `loan`, `direct_payment`, or `other`).
+    `retired_at` is set on a report USAspending has retired; lists hide those unless `include_retired=True`.
+
+    Expandable objects: `subgrant_details`, `fsrs_details`, `place_of_performance`, `highly_compensated_officers`, `prime_recipient`, `subgrant_recipient` (whose `duns` is always null), `awarding_office`, and `funding_office`.
+    """
+
+    key: str | None = None
+    award_key: str | None = None
+    fain: str | None = None
+    assistance_listings: str | None = None
+    prime_assistance_group: str | None = None
+    prime_awardee_uei: str | None = None
+    prime_recipient_id: str | None = None
+    recipient_uei: str | None = None
+    recipient_id: str | None = None
+    recipient_parent_uei: str | None = None
+    recipient_parent_id: str | None = None
+    place_of_performance_id: str | None = None
+    pop_cd_original: str | None = None
+    pop_cd_current: str | None = None
+    amount_suspect: bool | None = None
+    retired_at: datetime | None = None
+    usaspending_permalink: str | None = None
+
+
 @dataclass
 class GsaElibraryContract:
     """Schema definition for GSA eLibrary Contract (not used for instances)"""
@@ -2129,6 +2158,11 @@ class ShapeConfig(metaclass=_ShapeConfigMeta):
     # Note: API does not accept "id" or "amount" in shape (unknown_field). Use only accepted fields.
     SUBAWARDS_MINIMAL: Final = (
         "award_key,prime_recipient(uei,display_name),subaward_recipient(uei,display_name)"
+    )
+
+    # Default for list_subgrants(), get_subgrant() and the per-award and per-entity subgrant lists: the subgrant twin of SUBAWARDS_MINIMAL.
+    SUBGRANTS_MINIMAL: Final = (
+        "award_key,prime_recipient(uei,display_name),subgrant_recipient(uei,display_name)"
     )
 
     # Default for list_gsa_elibrary_contracts()

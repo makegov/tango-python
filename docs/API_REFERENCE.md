@@ -21,6 +21,7 @@ Complete reference for all Tango Python SDK methods and functionality.
 - [State \& Local (SLED)](#state--local-sled)
 - [Grants](#grants)
 - [Financial Assistance Awards](#financial-assistance-awards)
+- [Subgrants](#subgrants)
 - [GSA eLibrary Contracts](#gsa-elibrary-contracts)
 - [Protests](#protests)
 - [Contract Appeals](#contract-appeals)
@@ -1421,6 +1422,64 @@ These sub-routes take no shape and page by number (`page`, `limit`): transaction
 - `recipient` is Tango's shared recipient record, shaped like an entity; it exists for recipients without a UEI too, and is `None` on aggregate and PII-redacted records (`record_type` `"1"` and `"3"`). `business_types` is a list of `{code, description}` in USAspending's recipient-type codes.
 - `cfda_number` is always a plain field; `assistance_listing(number,title)` adds the program title.
 - `transactions` works as a leaf (every key of every transaction) or an expansion (`transactions(key,obligated)`); for long histories, page through the transactions sub-route instead.
+
+---
+
+## Subgrants
+
+Subawards reported under financial-assistance prime awards: the assistance counterpart of [Subawards](#subawards). The API returns 404 on every subgrant route until subgrants are enabled for the deployment, and the lists return 400 for any query parameter they don't read.
+
+### list_subgrants()
+
+```python
+subgrants = client.list_subgrants(
+    page=1,
+    limit=25,
+    shape=ShapeConfig.SUBGRANTS_MINIMAL,
+    # Filter parameters (all optional, keyword-only)
+    assistance_listing="12.300",
+    fiscal_year_gte=2024,
+    prime_assistance_group="grant|loan",
+    ordering="-last_modified_date",
+)
+```
+
+**Filter Parameters:**
+- `assistance_listing` - Assistance listing (CFDA) number of the prime award, matched as a substring of its listings text, e.g. `"12.300"`
+- `award_key` - Prime award key
+- `fain` - Prime award FAIN (case-insensitive)
+- `fiscal_year` - Exact fiscal year
+- `fiscal_year_gte` / `fiscal_year_lte` - Fiscal year range
+- `include_retired` - `True` to include reports USAspending has retired (they carry `retired_at`); hidden by default
+- `key` - Subgrant report UUID; OR several with `|`
+- `prime_assistance_group` - Which assistance resource holds the prime: `grant`, `loan`, `direct_payment`, or `other`; OR several with `|`
+- `prime_uei` - Prime awardee UEI
+- `recipient` - Search the subgrant recipient by name (at least 2 characters)
+- `sub_uei` - Subgrant recipient UEI
+- `ordering` - `last_modified_date` or `-last_modified_date`
+
+**Returns:** [PaginatedResponse](#paginatedresponse) of `Subgrant` rows shaped by `shape`; `shape=""` returns the API's default shape as plain dicts.
+
+### get_subgrant()
+
+```python
+subgrant = client.get_subgrant("6f1c2c1e-5d0b-4a52-9c1c-2f6d8b4c9a10", shape=ShapeConfig.SUBGRANTS_MINIMAL)
+```
+
+Takes the report UUID (`key` on a list row). A retired report is returned too, with `retired_at` set.
+
+### list_assistance_*_subgrants() / list_entity_subgrants()
+
+One prime award's subgrants: `list_assistance_grant_subgrants`, `list_assistance_loan_subgrants`, `list_assistance_direct_payment_subgrants`, and `list_assistance_other_subgrants`, each taking the award key (a retired key still resolves). `list_entity_subgrants` takes the subgrant recipient's UEI.
+
+```python
+subgrants = client.list_assistance_grant_subgrants("ASST_NON_693JF72640002_069", fiscal_year=2025)
+received = client.list_entity_subgrants("ABCDEF123456")
+```
+
+They take the same filters as `list_subgrants()`. On the per-award lists the report-key filter is `subgrant_key`, sent as `key`, because `key` names the award.
+
+**Shape notes:** `subgrant_details` carries `action_date` (a datetime), `amount`, `fiscal_year`, `number`, `type`, and `description`; `fsrs_details` carries `id`, `last_modified_date`, `year`, and `month`; `subgrant_recipient.duns` is always `None`. Every list has an `iterate_*` twin, such as `iterate_subgrants()`.
 
 ---
 
@@ -3007,6 +3066,7 @@ entity = client.get_entity("UEI_KEY", shape=ShapeConfig.ENTITIES_COMPREHENSIVE)
 | `OTAS_MINIMAL` | `list_otas` | key, piid, award_date, recipient(display_name,uei), description, total_contract_value, obligated |
 | `OTIDVS_MINIMAL` | `list_otidvs` | key, piid, award_date, recipient(display_name,uei), description, total_contract_value, obligated, idv_type |
 | `SUBAWARDS_MINIMAL` | `list_subawards` | award_key, prime_recipient(uei,display_name), subaward_recipient(uei,display_name) |
+| `SUBGRANTS_MINIMAL` | `list_subgrants`, `get_subgrant`, and the per-award and per-entity subgrant lists | award_key, prime_recipient(uei,display_name), subgrant_recipient(uei,display_name) |
 | `GSA_ELIBRARY_CONTRACTS_MINIMAL` | `list_gsa_elibrary_contracts` | uuid, contract_number, schedule, recipient(display_name,uei), idv(key,award_date) |
 | `PROTESTS_MINIMAL` | `list_protests` | case_id, case_number, title, source_system, outcome, filed_date |
 | `CONTRACT_APPEALS_MINIMAL` | `list_contract_appeals` | uuid, board, docket_numbers, decision_date, appellant, judge, decision_type, url |
