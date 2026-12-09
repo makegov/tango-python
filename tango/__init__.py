@@ -11,6 +11,7 @@ from .exceptions import (
     TangoValidationError,
 )
 from .models import (
+    ApiKey,
     AssistanceAward,
     AssistanceAwardListing,
     AssistanceRecipient,
@@ -70,6 +71,7 @@ from .models import (
     WebhookEndpoint,
     WebhookEventType,
     WebhookEventTypesResponse,
+    WebhookSample,
     WebhookSampleDelivery,
     WebhookSamplePayloadAllResponse,
     WebhookSamplePayloadResponse,
@@ -104,6 +106,7 @@ __all__ = [
     "RateLimitInfo",
     "ResolveCandidate",
     "ResolveResult",
+    "ApiKey",
     "AssistanceAward",
     "AssistanceAwardListing",
     "AssistanceRecipient",
@@ -160,6 +163,7 @@ __all__ = [
     "WebhookEndpoint",
     "WebhookEventType",
     "WebhookEventTypesResponse",
+    "WebhookSample",
     "WebhookSampleDelivery",
     "WebhookSamplePayloadAllResponse",
     "WebhookSamplePayloadResponse",

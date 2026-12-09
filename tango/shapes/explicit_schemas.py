@@ -2566,6 +2566,14 @@ METRICS_RESPONSE_SCHEMA: dict[str, FieldSchema] = {
 }
 
 
+# One of the caller's API keys, from `/api/api-keys/`.
+API_KEY_SCHEMA: dict[str, FieldSchema] = {
+    "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
+    "key": FieldSchema(name="key", type=str, is_optional=True, is_list=False),
+    "created": FieldSchema(name="created", type=datetime, is_optional=True, is_list=False),
+    "is_active": FieldSchema(name="is_active", type=bool, is_optional=True, is_list=False),
+}
+
 # `/api/version/`.
 VERSION_INFO_SCHEMA: dict[str, FieldSchema] = {
     "version": FieldSchema(name="version", type=str, is_optional=True, is_list=False),
@@ -2695,6 +2703,7 @@ EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "AssistancePeriodOfPerformance": ASSISTANCE_PERIOD_OF_PERFORMANCE_SCHEMA,
     "AssistanceAwardListing": ASSISTANCE_AWARD_LISTING_SCHEMA,
     "AssistanceTransaction": ASSISTANCE_TRANSACTION_SCHEMA,
+    "ApiKey": API_KEY_SCHEMA,
     "AwardTransaction": AWARD_TRANSACTION_SCHEMA,
     "BudgetAccountQuarter": BUDGET_ACCOUNT_QUARTER_SCHEMA,
     "BudgetAccountRecipient": BUDGET_ACCOUNT_RECIPIENT_SCHEMA,

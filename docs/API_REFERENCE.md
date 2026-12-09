@@ -2796,7 +2796,7 @@ print(version.version, version.date)
 keys = client.list_api_keys()
 ```
 
-**Returns:** A list of dicts, one per key, each with `name`, `key`, `created`, and `is_active`. The endpoint isn't paginated.
+**Returns:** A list of `ApiKey`s, one per key, each with `name`, `key`, `created` (a `datetime`), and `is_active`. The endpoint isn't paginated.
 
 ---
 
@@ -2829,6 +2829,8 @@ endpoints = client.list_webhook_endpoints(page=1, limit=25)
 endpoint = client.get_webhook_endpoint("ENDPOINT_UUID")
 ```
 
+**Returns:** A `WebhookEndpoint`. `created_at` and `updated_at` are `datetime`s, and `disabled_reason` and `disabled_at` say why and when Tango switched the endpoint off (`None` while it is on). Custom headers are write-only, so they never come back.
+
 ### create_webhook_endpoint() / update_webhook_endpoint() / delete_webhook_endpoint()
 
 In production, MakeGov provisions the initial endpoint for you. These are most useful for dev/self-service.
@@ -2845,8 +2847,10 @@ Send an immediate test webhook to your configured endpoint.
 
 ```python
 result = client.test_webhook_delivery()
-print(result.success, result.status_code)
+print(result.success, result.status_code, result.message)
 ```
+
+The result never carries the receiver's response body: the API withholds it.
 
 ### get_webhook_sample_payload()
 
@@ -2854,8 +2858,10 @@ Fetch Tango-shaped sample deliveries.
 
 ```python
 sample = client.get_webhook_sample_payload(event_type="alerts.contract.match")
-print(sample["event_type"])
+print(sample["event_type"], sample["sample_delivery"]["timestamp"])
 ```
+
+Each `sample_delivery` carries its `delivery_id`, and its `timestamp` is a `datetime`.
 
 ### Deliveries / redelivery
 

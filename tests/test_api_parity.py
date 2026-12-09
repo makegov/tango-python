@@ -6,12 +6,14 @@ right HTTP request and parse the response into the expected shapes.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
 
 from tango import (
+    ApiKey,
     ResolveResult,
     TangoClient,
     ValidateResult,
@@ -230,6 +232,8 @@ class TestWebhookAlerts:
         assert out.count == 1
         assert out.results[0].alert_id == "a1"
         assert out.results[0].match_count == 5
+        assert out.results[0].created_at == datetime(2026, 1, 1, tzinfo=UTC)
+        assert out.results[0].last_checked_at is None
 
 
 @patch("tango.client.httpx.Client.request")
@@ -252,6 +256,31 @@ class TestWebhookEndpointWriteFixes:
         body = mock_request.call_args[1]["json"]
         assert body["name"] == "primary"
         assert body["callback_url"] == "https://x/"
+
+    def test_an_endpoint_carries_its_disabled_state_and_parsed_times(
+        self, mock_request: Mock
+    ) -> None:
+        mock_request.return_value = _mock_response(
+            {
+                "id": "ep-1",
+                "name": "primary",
+                "callback_url": "https://x/",
+                "secret": "s",
+                "is_active": False,
+                "disabled_reason": "Disabled after 20 consecutive failed deliveries.",
+                "disabled_at": "2026-12-08T15:04:05.123456+00:00",
+                "created_at": "2026-01-01T09:00:00Z",
+                "updated_at": "2026-12-08T15:04:05.123456+00:00",
+            }
+        )
+
+        endpoint = TangoClient(api_key="x", base_url="https://t.example").get_webhook_endpoint(
+            "ep-1"
+        )
+
+        assert endpoint.disabled_reason == "Disabled after 20 consecutive failed deliveries."
+        assert endpoint.disabled_at == datetime(2026, 12, 8, 15, 4, 5, 123456, tzinfo=UTC)
+        assert endpoint.created_at == datetime(2026, 1, 1, 9, tzinfo=UTC)
 
     def test_create_endpoint_without_name_raises(self, mock_request: Mock) -> None:
         # 1.0.0 turned the 0.7.0 DeprecationWarning into a hard error: the
@@ -480,7 +509,9 @@ class TestMiscMethods:
         keys = [{"name": "ci", "key": "tk_…", "created": "2026-01-02T00:00:00Z", "is_active": True}]
         mock_request.return_value = _mock_response(keys)
         client = TangoClient(api_key="x", base_url="https://t.example")
-        assert client.list_api_keys() == keys
+        [key] = client.list_api_keys()
+        assert isinstance(key, ApiKey)
+        assert key == {**keys[0], "created": datetime(2026, 1, 2, tzinfo=UTC)}
         assert mock_request.call_args[1]["url"].endswith("/api/api-keys/")
 
     def test_list_idv_lcats(self, mock_request: Mock) -> None:

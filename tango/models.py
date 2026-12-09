@@ -755,8 +755,13 @@ class WebhookEventTypesResponse:
 
 
 class WebhookSampleDelivery(TypedDict):
-    timestamp: str
+    timestamp: datetime
+    delivery_id: str
     events: list[dict[str, Any]]
+
+
+class WebhookSample(TypedDict):
+    sample_delivery: WebhookSampleDelivery
 
 
 class WebhookSamplePayloadSingleResponse(TypedDict):
@@ -767,7 +772,7 @@ class WebhookSamplePayloadSingleResponse(TypedDict):
 
 
 class WebhookSamplePayloadAllResponse(TypedDict):
-    samples: dict[str, dict[str, Any]]
+    samples: dict[str, WebhookSample]
     usage: str
     signature_header: str
     note: str
@@ -778,13 +783,20 @@ WebhookSamplePayloadResponse = WebhookSamplePayloadSingleResponse | WebhookSampl
 
 @dataclass
 class WebhookEndpoint:
+    """A webhook endpoint. `disabled_reason` and `disabled_at` say why and when Tango switched it off, and are `None` while it is on.
+
+    The headers set through `custom_headers`, `destination_type`, or `auth_token` are write-only, so they never come back here.
+    """
+
     id: str
     name: str
     callback_url: str
     is_active: bool
-    created_at: str
-    updated_at: str
+    created_at: datetime | None
+    updated_at: datetime | None
     secret: str | None = None
+    disabled_reason: str | None = None
+    disabled_at: datetime | None = None
 
 
 @dataclass
@@ -795,7 +807,6 @@ class WebhookTestDeliveryResult:
     endpoint_url: str | None = None
     message: str | None = None
     error: str | None = None
-    response_body: str | None = None
     test_payload: dict[str, Any] | None = None
 
 
@@ -825,8 +836,8 @@ class WebhookAlert:
     frequency: str
     cron_expression: str | None
     status: Literal["active", "paused"]
-    created_at: str
-    last_checked_at: str | None = None
+    created_at: datetime | None
+    last_checked_at: datetime | None = None
     match_count: int = 0
 
 
@@ -1612,6 +1623,15 @@ class VersionInfo(ShapedModel):
 
     version: str | None
     date: str | None
+
+
+class ApiKey(ShapedModel):
+    """One of your API keys, from `list_api_keys()`: a dict with typed attribute access."""
+
+    name: str | None
+    key: str | None
+    created: datetime | None
+    is_active: bool | None
 
 
 class SledCoverageTotals(ShapedModel):

@@ -2,7 +2,7 @@
 
 import json
 import warnings
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -1010,6 +1010,7 @@ class TestWebhooksEndpoints:
             "event_type": "awards.new_award",
             "sample_delivery": {
                 "timestamp": "2026-01-01T00:00:00Z",
+                "delivery_id": "6f1c2a9e-0000-4000-8000-000000000001",
                 "events": [{"event_type": "awards.new_award"}],
             },
         }
@@ -1022,6 +1023,8 @@ class TestWebhooksEndpoints:
 
         sample = client.get_webhook_sample_payload(event_type="awards.new_award")
         assert sample["event_type"] == "awards.new_award"
+        assert sample["sample_delivery"]["timestamp"] == datetime(2026, 1, 1, tzinfo=UTC)
+        assert sample["sample_delivery"]["delivery_id"] == "6f1c2a9e-0000-4000-8000-000000000001"
 
         calls = mock_request.call_args_list
         assert calls[0][1]["method"] == "POST"
@@ -2861,3 +2864,32 @@ class TestRemovedInTwo:
     def test_the_retired_method_and_constant_are_gone(self):
         assert not hasattr(TangoClient, "search_opportunity_attachments")
         assert not hasattr(ShapeConfig, "SLED_REVISIONS_MINIMAL")
+
+
+class TestWebhookSamplePayloadAll:
+    @patch("tango.client.httpx.Client.request")
+    def test_every_sample_delivery_has_its_timestamp_parsed(self, mock_request):
+        response = Mock()
+        response.is_success = True
+        response.status_code = 200
+        response.content = b"{}"
+        response.json.return_value = {
+            "samples": {
+                "alerts.contract.match": {
+                    "sample_delivery": {
+                        "timestamp": "2026-12-09T12:00:00.123456+00:00",
+                        "delivery_id": "6f1c2a9e-0000-4000-8000-000000000002",
+                        "events": [],
+                    }
+                }
+            },
+            "usage": "Use ?event_type=<event_type> to fetch a single sample delivery.",
+            "signature_header": "X-Tango-Signature: sha256=<hmac_sha256_signature>",
+            "note": "",
+        }
+        mock_request.return_value = response
+
+        payload = TangoClient(api_key="k").get_webhook_sample_payload()
+
+        delivery = payload["samples"]["alerts.contract.match"]["sample_delivery"]
+        assert delivery["timestamp"] == datetime(2026, 12, 9, 12, 0, 0, 123456, tzinfo=UTC)

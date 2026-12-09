@@ -477,4 +477,4 @@ This is the shape your handler will receive — including the exact `X-Tango-Sig
 
 **`simulate --event-type X` fails with HTTP 4xx.** Tango doesn't recognize the event type. Run `list-event-types` to see the current list.
 
-**`trigger` returns `success: false`.** Tango reached your endpoint but got a non-2xx response. Check `endpoint_url` and `response_body` in the output, then look at your handler's logs.
+**`trigger` returns `success: false`.** Tango reached your endpoint but got a non-2xx response. Check `endpoint_url`, `status_code`, and `message` in the output, then look at your handler's logs; the API doesn't return your handler's response body.

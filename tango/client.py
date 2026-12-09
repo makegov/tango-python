@@ -30,6 +30,7 @@ from tango.models import (
     OTA,
     OTIDV,
     Agency,
+    ApiKey,
     AssistanceAward,
     AssistanceAwardListing,
     AssistanceTransaction,
@@ -87,7 +88,10 @@ from tango.models import (
     WebhookEndpoint,
     WebhookEventType,
     WebhookEventTypesResponse,
+    WebhookSampleDelivery,
+    WebhookSamplePayloadAllResponse,
     WebhookSamplePayloadResponse,
+    WebhookSamplePayloadSingleResponse,
     WebhookTestDeliveryResult,
 )
 from tango.shapes import (
@@ -247,6 +251,13 @@ def _retry_delay(response: httpx.Response, attempt: int) -> float | None:
 
 
 type _JSON = dict[str, Any] | list[Any] | str | int | float | bool | None
+
+
+def _sample_delivery(delivery: dict[str, Any]) -> WebhookSampleDelivery:
+    """A sample delivery with its `timestamp` parsed, as a live delivery's would be."""
+    return cast(
+        WebhookSampleDelivery, {**delivery, "timestamp": parse_datetime(delivery.get("timestamp"))}
+    )
 
 
 def _json_object(data: _JSON) -> dict[str, Any]:
@@ -6875,20 +6886,27 @@ class TangoClient:
 
         return WebhookEventTypesResponse(event_types=event_types)
 
-    def get_webhook_endpoint(self, endpoint_id: str) -> WebhookEndpoint:
-        """Get a webhook endpoint by id (UUID)."""
-        if not endpoint_id:
-            raise TangoValidationError("Webhook endpoint_id is required")
-        data = self._get(f"/api/webhooks/endpoints/{endpoint_id}/")
+    @staticmethod
+    def _parse_webhook_endpoint(data: dict[str, Any]) -> WebhookEndpoint:
+        """Hydrate an endpoint from `/api/webhooks/endpoints/`, its timestamps parsed."""
         return WebhookEndpoint(
             id=str(data.get("id", "")),
             name=str(data.get("name", "")),
             callback_url=str(data.get("callback_url", "")),
             secret=str(data.get("secret")) if data.get("secret") is not None else None,
             is_active=bool(data.get("is_active", False)),
-            created_at=str(data.get("created_at", "")),
-            updated_at=str(data.get("updated_at", "")),
+            created_at=parse_datetime(data.get("created_at")),
+            updated_at=parse_datetime(data.get("updated_at")),
+            disabled_reason=data.get("disabled_reason"),
+            disabled_at=parse_datetime(data.get("disabled_at")),
         )
+
+    def get_webhook_endpoint(self, endpoint_id: str) -> WebhookEndpoint:
+        """Get a webhook endpoint by id (UUID)."""
+        if not endpoint_id:
+            raise TangoValidationError("Webhook endpoint_id is required")
+        data = self._get(f"/api/webhooks/endpoints/{endpoint_id}/")
+        return self._parse_webhook_endpoint(data)
 
     def list_webhook_endpoints(
         self, page: int = 1, limit: int = 25
@@ -6904,15 +6922,7 @@ class TangoClient:
         data = self._get("/api/webhooks/endpoints/", params)
 
         results = [
-            WebhookEndpoint(
-                id=str(item.get("id", "")),
-                name=str(item.get("name", "")),
-                callback_url=str(item.get("callback_url", "")),
-                secret=str(item.get("secret")) if item.get("secret") is not None else None,
-                is_active=bool(item.get("is_active", False)),
-                created_at=str(item.get("created_at", "")),
-                updated_at=str(item.get("updated_at", "")),
-            )
+            self._parse_webhook_endpoint(item)
             for item in (data.get("results") or [])
             if isinstance(item, dict)
         ]
@@ -6970,15 +6980,7 @@ class TangoClient:
         body: dict[str, Any] = {"callback_url": callback_url, "is_active": is_active, "name": name}
 
         data = self._post("/api/webhooks/endpoints/", body)
-        return WebhookEndpoint(
-            id=str(data.get("id", "")),
-            name=str(data.get("name", "")),
-            callback_url=str(data.get("callback_url", "")),
-            secret=str(data.get("secret")) if data.get("secret") is not None else None,
-            is_active=bool(data.get("is_active", False)),
-            created_at=str(data.get("created_at", "")),
-            updated_at=str(data.get("updated_at", "")),
-        )
+        return self._parse_webhook_endpoint(data)
 
     def update_webhook_endpoint(
         self,
@@ -7001,15 +7003,7 @@ class TangoClient:
             body["is_active"] = is_active
 
         data = self._patch(f"/api/webhooks/endpoints/{endpoint_id}/", body)
-        return WebhookEndpoint(
-            id=str(data.get("id", "")),
-            name=str(data.get("name", "")),
-            callback_url=str(data.get("callback_url", "")),
-            secret=str(data.get("secret")) if data.get("secret") is not None else None,
-            is_active=bool(data.get("is_active", False)),
-            created_at=str(data.get("created_at", "")),
-            updated_at=str(data.get("updated_at", "")),
-        )
+        return self._parse_webhook_endpoint(data)
 
     def delete_webhook_endpoint(self, endpoint_id: str) -> None:
         """Delete a webhook endpoint."""
@@ -7041,9 +7035,6 @@ class TangoClient:
             else None,
             message=str(data.get("message")) if data.get("message") is not None else None,
             error=str(data.get("error")) if data.get("error") is not None else None,
-            response_body=str(data.get("response_body"))
-            if data.get("response_body") is not None
-            else None,
             test_payload=data.get("test_payload"),
         )
 
@@ -7060,7 +7051,19 @@ class TangoClient:
         params: dict[str, Any] = {}
         if event_type:
             params["event_type"] = event_type
-        return self._get("/api/webhooks/endpoints/sample-payload/", params)  # type: ignore[return-value]
+        data = self._get("/api/webhooks/endpoints/sample-payload/", params)
+        if "sample_delivery" in data:
+            return cast(
+                WebhookSamplePayloadSingleResponse,
+                {**data, "sample_delivery": _sample_delivery(data["sample_delivery"])},
+            )
+        if "samples" in data:
+            samples = {
+                name: {**sample, "sample_delivery": _sample_delivery(sample["sample_delivery"])}
+                for name, sample in data["samples"].items()
+            }
+            return cast(WebhookSamplePayloadAllResponse, {**data, "samples": samples})
+        return cast(WebhookSamplePayloadAllResponse, data)
 
     # ============================================================================
     # Webhook Alerts (filter-based subscriptions)
@@ -7079,10 +7082,8 @@ class TangoClient:
                 str(data["cron_expression"]) if data.get("cron_expression") is not None else None
             ),
             status=cast("Literal['active', 'paused']", data.get("status", "active")),
-            created_at=str(data.get("created_at", "")),
-            last_checked_at=(
-                str(data["last_checked_at"]) if data.get("last_checked_at") is not None else None
-            ),
+            created_at=parse_datetime(data.get("created_at")),
+            last_checked_at=parse_datetime(data.get("last_checked_at")),
             match_count=int(data.get("match_count", 0) or 0),
         )
 
@@ -8076,11 +8077,14 @@ class TangoClient:
         data = self._get("/api/version/")
         return self._model_factory.create_unshaped_instance(data, VersionInfo, VersionInfo)
 
-    def list_api_keys(self) -> list[dict[str, Any]]:
-        """List your API keys (`/api/api-keys/`): a bare array of `{name, key, created, is_active}` dicts, not a page."""
+    def list_api_keys(self) -> list[ApiKey]:
+        """List your API keys (`/api/api-keys/`): a bare array, not a page, each an `ApiKey` with `created` a `datetime`."""
         data = self._request("GET", "/api/api-keys/")
         if not isinstance(data, list):
             raise TangoAPIError(
                 f"Expected a JSON array from /api/api-keys/, got {type(data).__name__}"
             )
-        return [_json_object(key) for key in data]
+        return [
+            self._model_factory.create_unshaped_instance(_json_object(key), ApiKey, ApiKey)
+            for key in data
+        ]

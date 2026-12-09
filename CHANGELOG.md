@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Subgrants**, the subawards under financial-assistance primes: `list_subgrants()`, `get_subgrant()`, `list_assistance_{grant,loan,direct_payment,other}_subgrants()`, `list_entity_subgrants()`, and an iterator per list (see `docs/API_REFERENCE.md#subgrants`).
 - **`Subgrant` shape schema and `ShapeConfig.SUBGRANTS_MINIMAL`**, the subgrant twin of `SUBAWARDS_MINIMAL` and the subgrant methods' default shape. `Subgrant` is exported from `tango`.
 - **Typed records for the routes the API doesn't shape**: `AwardTransaction`, `BudgetAccountQuarter`, `BudgetAccountRecipient`, `EntityBudgetFlow` and its `BudgetFlow*` parts, `MetricsResponse`, `MetricsRow`, `VersionInfo`, and `SledCoverage` with its parts, exported from `tango`.
+- **`disabled_reason` and `disabled_at` on `WebhookEndpoint`**, why and when Tango switched the endpoint off, and **`delivery_id` on a sample delivery**. The API sent both, and the SDK dropped them.
 
 ### Changed
 
@@ -78,6 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Objects inside a record decode to typed records.** An entity's `past_performance` and `federal_obligations`, budget-account `appendix` and `source_anomalies`, organization budget rollups, and a vehicle's `agency_details`, whose offices arrive as JSON text, were dicts of raw JSON.
 - **Contract and IDV transactions are `AwardTransaction`s.** `get_contract_transactions()` and `list_idv_transactions()` returned dicts, and `action_type` is its `{code, description}` where the API sends one.
 - **The other routes the API doesn't shape return typed records**: budget-account quarters and recipients, entity budget flows, the three metrics methods (`MetricsResponse`), `get_version()`, `get_sled_coverage()`, and SLED revisions, where 1.x returned dicts of raw JSON.
+- **Webhook and API key timestamps are `datetime`s**: a `WebhookEndpoint`'s `created_at` and `updated_at`, a `WebhookAlert`'s `created_at` and `last_checked_at`, and a sample delivery's `timestamp` were strings, and `list_api_keys()` returns `ApiKey`s whose `created` is a `datetime`.
+- **Removed `WebhookTestDeliveryResult.response_body`.** The API withholds the receiver's response body, so it was always `None`.
 
 ### Fixed
 
