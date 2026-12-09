@@ -16,6 +16,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, Literal, TypedDict, TypeVar
 
+from tango.shapes.factory import ShapedModel
+
 T = TypeVar("T")
 
 
@@ -1422,49 +1424,51 @@ class AssistanceRecipient:
     business_types: list[dict[str, Any]] | None = None
 
 
-class AssistanceTransaction:
-    """Schema definition for AssistanceTransaction (not used for instances).
+class AssistanceTransaction(ShapedModel):
+    """One action on an assistance award: a row of the `/transactions/` sub-route, a dict with typed attribute access.
 
-    One action on an assistance award: an entry of the ``transactions`` expansion, or a row of the ``/transactions/`` sub-route.
+    Every key the API sends is kept; the ones named here are parsed (`Decimal` amounts, `date` and `datetime` values) and read `None` when absent.
+    It is also the schema of the `transactions` expansion on `AssistanceAward`.
     """
 
-    key: str | None = None
-    modification_number: str | None = None
-    transaction_date: date | None = None
-    action_type: str | None = None
-    assistance_type_code: str | None = None
-    correction_delete_indicator: str | None = None
-    cfda_number: str | None = None
-    obligated: Decimal | None = None
-    pragmatic_obligations: Decimal | None = None
-    non_federal_funding_amount: Decimal | None = None
-    indirect_cost_federal_share_amount: Decimal | None = None
-    face_value_of_loan: Decimal | None = None
-    loan_subsidy_cost: Decimal | None = None
-    award_amount_basis: str | None = None
-    award_recipient_basis: str | None = None
-    action_date_fiscal_year: int | None = None
-    last_modified_date: datetime | None = None
-    initial_report_date: datetime | None = None
+    key: str | None
+    modification_number: str | None
+    transaction_date: date | None
+    action_type: str | None
+    assistance_type_code: str | None
+    correction_delete_indicator: str | None
+    cfda_number: str | None
+    obligated: Decimal | None
+    pragmatic_obligations: Decimal | None
+    non_federal_funding_amount: Decimal | None
+    indirect_cost_federal_share_amount: Decimal | None
+    face_value_of_loan: Decimal | None
+    loan_subsidy_cost: Decimal | None
+    award_amount_basis: str | None
+    award_recipient_basis: str | None
+    action_date_fiscal_year: int | None
+    last_modified_date: datetime | None
+    initial_report_date: datetime | None
 
 
-class AssistanceAwardListing:
-    """Schema definition for AssistanceAwardListing (not used for instances).
+class AssistanceAwardListing(ShapedModel):
+    """An assistance award's money under one assistance listing (CFDA) program: a row of the `/listings/` sub-route, a dict with typed attribute access.
 
-    An assistance award's money under one assistance listing (CFDA) program: an entry of the ``listings`` expansion, or a row of the ``/listings/`` sub-route.
+    Every key the API sends is kept; the ones named here are parsed (`Decimal` amounts, `date` values) and read `None` when absent.
+    It is also the schema of the `listings` expansion on `AssistanceAward`.
     """
 
-    cfda_number: str | None = None
-    is_primary: bool | None = None
-    obligated: Decimal | None = None
-    pragmatic_obligations: Decimal | None = None
-    non_federal_funding_amount: Decimal | None = None
-    indirect_cost_federal_share_amount: Decimal | None = None
-    face_value_of_loan: Decimal | None = None
-    loan_subsidy_cost: Decimal | None = None
-    transactions_count: int | None = None
-    first_action_date: date | None = None
-    last_action_date: date | None = None
+    cfda_number: str | None
+    is_primary: bool | None
+    obligated: Decimal | None
+    pragmatic_obligations: Decimal | None
+    non_federal_funding_amount: Decimal | None
+    indirect_cost_federal_share_amount: Decimal | None
+    face_value_of_loan: Decimal | None
+    loan_subsidy_cost: Decimal | None
+    transactions_count: int | None
+    first_action_date: date | None
+    last_action_date: date | None
 
 
 class AssistanceAward:

@@ -79,6 +79,7 @@ from tango.models import (
 )
 from tango.shapes import (
     ModelFactory,
+    ShapedModel,
     ShapeParser,
     TypeGenerator,
     build_parser_registry_from_client,
@@ -98,28 +99,6 @@ _COUNT_TYPE_KEY = "_tango_count_type"
 
 class _RepeatedParam(list[str]):
     """A query value httpx sends as one `key=value` pair per item, for filters the API reads as repeated keys rather than `a|b`."""
-
-
-# Every field the assistance transaction and listing serializers send, by sub-route; the routes aren't shaped, so these decode rows client-side only.
-_ASSISTANCE_ROW_MODELS: dict[str, tuple[str, type]] = {
-    "transactions": (
-        "key,modification_number,transaction_date,action_type,assistance_type_code,"
-        "correction_delete_indicator,cfda_number,obligated,pragmatic_obligations,"
-        "non_federal_funding_amount,indirect_cost_federal_share_amount,face_value_of_loan,"
-        "loan_subsidy_cost,award_amount_basis,award_recipient_basis,action_date_fiscal_year,"
-        "last_modified_date,initial_report_date",
-        AssistanceTransaction,
-    ),
-    "listings": (
-        "cfda_number,is_primary,obligated,pragmatic_obligations,non_federal_funding_amount,"
-        "indirect_cost_federal_share_amount,face_value_of_loan,loan_subsidy_cost,"
-        "transactions_count,first_action_date,last_action_date",
-        AssistanceAwardListing,
-    ),
-}
-
-# Every field `SledRevisionSerializer` sends. The revisions route is not shaped, so this decodes rows client-side and is never sent.
-_SLED_REVISION_FIELDS = "observed_at,sequence,kind,changed_fields,changes,source_declared"
 
 
 # List values for these keys join with commas: django-filter's CSV `__in` filters, metrics `group_by`, and multi-field `ordering`.
@@ -2577,19 +2556,18 @@ class TangoClient:
             data, shape, AssistanceAward, flat, flat_lists, joiner=joiner
         )
 
-    def _list_assistance_award_rows(
-        self, segment: str, key: str, sub_route: str, *, page: int, limit: int
-    ) -> PaginatedResponse[dict[str, Any]]:
-        """An award's `/transactions/` or `/listings/` page, its rows typed per `_ASSISTANCE_ROW_MODELS`."""
+    def _list_assistance_award_rows[R: AssistanceTransaction | AssistanceAwardListing](
+        self, segment: str, key: str, sub_route: str, row_type: type[R], *, page: int, limit: int
+    ) -> PaginatedResponse[R]:
+        """An award's `/transactions/` or `/listings/` page, each row decoded as `row_type` with every key the API sent."""
         if not key:
             raise TangoValidationError("Award key is required")
         data = self._get(
             f"/api/assistance/{segment}/{quote(key, safe='')}/{sub_route}/",
             {"page": page, "limit": limit},
         )
-        fields, model = _ASSISTANCE_ROW_MODELS[sub_route]
         results = [
-            self._parse_response_with_shape(row, fields, model)
+            self._model_factory.create_unshaped_instance(row, row_type, row_type)
             for row in (data.get("results") or [])
         ]
         return PaginatedResponse(
@@ -2753,27 +2731,29 @@ class TangoClient:
 
     def list_assistance_grant_transactions(
         self, key: str, page: int = 1, limit: int = 100
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/grants/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceTransaction`, a dict with attribute access, `Decimal` amounts, and parsed dates.
+        Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "grants", key, "transactions", page=page, limit=limit
+            "grants", key, "transactions", AssistanceTransaction, page=page, limit=limit
         )
 
     iterate_assistance_grant_transactions = _iterator(list_assistance_grant_transactions, "page")
 
     def list_assistance_grant_listings(
         self, key: str, page: int = 1, limit: int = 10
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/grants/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceAwardListing`, a dict with attribute access, `Decimal` amounts, and parsed dates.
+        Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
-        return self._list_assistance_award_rows("grants", key, "listings", page=page, limit=limit)
+        return self._list_assistance_award_rows(
+            "grants", key, "listings", AssistanceAwardListing, page=page, limit=limit
+        )
 
     iterate_assistance_grant_listings = _iterator(list_assistance_grant_listings, "page")
 
@@ -2887,27 +2867,29 @@ class TangoClient:
 
     def list_assistance_loan_transactions(
         self, key: str, page: int = 1, limit: int = 100
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/loans/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceTransaction`, a dict with attribute access, `Decimal` amounts, and parsed dates.
+        Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "loans", key, "transactions", page=page, limit=limit
+            "loans", key, "transactions", AssistanceTransaction, page=page, limit=limit
         )
 
     iterate_assistance_loan_transactions = _iterator(list_assistance_loan_transactions, "page")
 
     def list_assistance_loan_listings(
         self, key: str, page: int = 1, limit: int = 10
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/loans/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceAwardListing`, a dict with attribute access, `Decimal` amounts, and parsed dates.
+        Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
-        return self._list_assistance_award_rows("loans", key, "listings", page=page, limit=limit)
+        return self._list_assistance_award_rows(
+            "loans", key, "listings", AssistanceAwardListing, page=page, limit=limit
+        )
 
     iterate_assistance_loan_listings = _iterator(list_assistance_loan_listings, "page")
 
@@ -3021,14 +3003,14 @@ class TangoClient:
 
     def list_assistance_direct_payment_transactions(
         self, key: str, page: int = 1, limit: int = 100
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/direct_payments/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceTransaction`, a dict with attribute access, `Decimal` amounts, and parsed dates.
+        Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "direct_payments", key, "transactions", page=page, limit=limit
+            "direct_payments", key, "transactions", AssistanceTransaction, page=page, limit=limit
         )
 
     iterate_assistance_direct_payment_transactions = _iterator(
@@ -3037,14 +3019,14 @@ class TangoClient:
 
     def list_assistance_direct_payment_listings(
         self, key: str, page: int = 1, limit: int = 10
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/direct_payments/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceAwardListing`, a dict with attribute access, `Decimal` amounts, and parsed dates.
+        Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "direct_payments", key, "listings", page=page, limit=limit
+            "direct_payments", key, "listings", AssistanceAwardListing, page=page, limit=limit
         )
 
     iterate_assistance_direct_payment_listings = _iterator(
@@ -3161,27 +3143,29 @@ class TangoClient:
 
     def list_assistance_other_transactions(
         self, key: str, page: int = 1, limit: int = 100
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/other/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceTransaction`, a dict with attribute access, `Decimal` amounts, and parsed dates.
+        Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "other", key, "transactions", page=page, limit=limit
+            "other", key, "transactions", AssistanceTransaction, page=page, limit=limit
         )
 
     iterate_assistance_other_transactions = _iterator(list_assistance_other_transactions, "page")
 
     def list_assistance_other_listings(
         self, key: str, page: int = 1, limit: int = 10
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/other/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceAwardListing`, a dict with attribute access, `Decimal` amounts, and parsed dates.
+        Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
-        return self._list_assistance_award_rows("other", key, "listings", page=page, limit=limit)
+        return self._list_assistance_award_rows(
+            "other", key, "listings", AssistanceAwardListing, page=page, limit=limit
+        )
 
     iterate_assistance_other_listings = _iterator(list_assistance_other_listings, "page")
 
@@ -6062,7 +6046,7 @@ class TangoClient:
         data = self._get(f"/api/sled/opportunities/{opportunity_id}/revisions/", params)
 
         results = [
-            self._parse_response_with_shape(item, _SLED_REVISION_FIELDS, SledOpportunityRevision)
+            self._model_factory.create_unshaped_instance(item, SledOpportunityRevision, ShapedModel)
             for item in data["results"]
         ]
 

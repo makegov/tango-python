@@ -6,7 +6,9 @@ shape schemas that back them. Requests are mocked; live behavior is exercised by
 the production smoke tests.
 """
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
@@ -18,6 +20,17 @@ from tango.models import (
     SledOpportunity,
 )
 from tango.shapes.parser import ShapeParser
+
+CONTRACT_PATH = Path(__file__).resolve().parents[1] / "contracts" / "filter_shape_contract.json"
+
+REVISION_ROW = {
+    "observed_at": "2026-09-02T10:00:00Z",
+    "sequence": 2,
+    "kind": "deadline_change",
+    "changed_fields": ["response_deadline"],
+    "changes": {"response_deadline": ["2026-10-01", "2026-10-08"]},
+    "source_declared": False,
+}
 
 
 def _mock(mock_request, payload=None):
@@ -215,8 +228,14 @@ class TestSledRevisions:
 
         assert _call_params(mock_request) == {"page": 1, "limit": 25}
 
+    def test_the_revision_fixture_covers_every_field_the_contract_names(self):
+        contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
+        tree = contract["resources"]["sled/opportunities"]["runtime"]["shape"]["expands"]
+
+        assert set(REVISION_ROW) == set(tree["revisions"]["fields"])
+
     @patch("tango.client.httpx.Client.request")
-    def test_rows_carry_every_serializer_field(self, mock_request):
+    def test_rows_keep_every_key_the_api_sent(self, mock_request):
         _mock(
             mock_request,
             {
@@ -224,14 +243,7 @@ class TestSledRevisions:
                 "next": None,
                 "previous": None,
                 "results": [
-                    {
-                        "observed_at": "2026-09-02T10:00:00Z",
-                        "sequence": 2,
-                        "kind": "deadline_change",
-                        "changed_fields": ["response_deadline"],
-                        "changes": {"response_deadline": ["2026-10-01", "2026-10-08"]},
-                        "source_declared": False,
-                    },
+                    {**REVISION_ROW, "portal_revision_id": "rev-88"},
                     {
                         "observed_at": "2026-09-01T10:00:00Z",
                         "sequence": 1,
@@ -245,10 +257,8 @@ class TestSledRevisions:
 
         rows = TangoClient(api_key="k").list_sled_opportunity_revisions("abc").results
 
-        assert rows[0]["changes"] == {"response_deadline": ["2026-10-01", "2026-10-08"]}
-        assert rows[0]["changed_fields"] == ["response_deadline"]
-        assert rows[0]["sequence"] == 2
-        assert rows[1]["kind"] == "enrichment"
+        assert rows[0] == {**REVISION_ROW, "portal_revision_id": "rev-88"}
+        assert rows[0].kind == "deadline_change"
         assert rows[1]["changes"] is None
 
     def test_the_old_default_shape_constant_warns_and_keeps_its_value(self):

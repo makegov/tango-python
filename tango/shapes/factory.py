@@ -595,6 +595,25 @@ class ModelFactory:
                 f"Failed to create instance of {base_model.__name__}: {e}"
             ) from e
 
+    def create_unshaped_instance[R: ShapedModel](
+        self, data: dict[str, Any], base_model: type, row_type: type[R]
+    ) -> R:
+        """Decode a row from a route the API doesn't shape, keeping every key it sent.
+
+        Keys in `base_model`'s schema are parsed to their types, any other key passes through as sent, and a schema field the row lacks reads `None`.
+        """
+        if not isinstance(data, dict):
+            raise ModelInstantiationError(f"Expected dictionary data, got {type(data).__name__}")
+        model_schema = self.schema_registry.get_schema(base_model)
+        result: dict[str, Any] = dict.fromkeys(model_schema)
+        for key, value in data.items():
+            field_schema = model_schema.get(key)
+            if field_schema is None or field_schema.nested_model:
+                result[key] = value
+            else:
+                result[key] = self._parse_field(key, value, field_schema.type, field_schema)
+        return row_type(result, base_model.__name__)
+
     def _resolve_nested_model(self, nested_model: type | str) -> type:
         """Resolve a nested model reference to an actual model class
 

@@ -15,7 +15,12 @@ import pytest
 
 from tango import TangoClient
 from tango.exceptions import ShapeValidationError, TangoValidationError
-from tango.models import AssistanceAward, ShapeConfig
+from tango.models import (
+    AssistanceAward,
+    AssistanceAwardListing,
+    AssistanceTransaction,
+    ShapeConfig,
+)
 from tango.shapes.parser import ShapeParser
 
 CONTRACT_PATH = Path(__file__).resolve().parents[1] / "contracts" / "filter_shape_contract.json"
@@ -86,6 +91,69 @@ ALL_FILTERS = {
     "obligated_gte": 1000,
     "obligated_lte": "2500000.50",
     "ordering": "-pragmatic_obligations",
+}
+
+
+ROW_TREES = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))["resources"]["assistance/grants"][
+    "runtime"
+]["shape"]["expands"]
+
+TRANSACTION_ROW = {
+    "key": "6938_693JF72640002_-NONE-_20.823_-NONE-",
+    "modification_number": "P00002",
+    "transaction_date": "2026-10-19",
+    "action_type": "C",
+    "assistance_type_code": "02",
+    "correction_delete_indicator": "C",
+    "cfda_number": "20.823",
+    "obligated": 2000000.0,
+    "pragmatic_obligations": 2000000.0,
+    "non_federal_funding_amount": 525000.5,
+    "indirect_cost_federal_share_amount": 18250.75,
+    "face_value_of_loan": 0.0,
+    "loan_subsidy_cost": 0.0,
+    "award_amount_basis": "M",
+    "award_recipient_basis": "2",
+    "action_date_fiscal_year": 2027,
+    "last_modified_date": "2026-10-20T13:59:38Z",
+    "initial_report_date": "2026-10-19T08:15:00Z",
+}
+TRANSACTION_DECODED = {
+    **TRANSACTION_ROW,
+    "transaction_date": date(2026, 10, 19),
+    "obligated": Decimal("2000000.0"),
+    "pragmatic_obligations": Decimal("2000000.0"),
+    "non_federal_funding_amount": Decimal("525000.5"),
+    "indirect_cost_federal_share_amount": Decimal("18250.75"),
+    "face_value_of_loan": Decimal("0.0"),
+    "loan_subsidy_cost": Decimal("0.0"),
+    "last_modified_date": datetime(2026, 10, 20, 13, 59, 38, tzinfo=UTC),
+    "initial_report_date": datetime(2026, 10, 19, 8, 15, tzinfo=UTC),
+}
+
+LISTING_ROW = {
+    "cfda_number": "20.823",
+    "is_primary": True,
+    "obligated": 2000000.0,
+    "pragmatic_obligations": 2000000.0,
+    "non_federal_funding_amount": 525000.5,
+    "indirect_cost_federal_share_amount": 18250.75,
+    "face_value_of_loan": 0.0,
+    "loan_subsidy_cost": 0.0,
+    "transactions_count": 3,
+    "first_action_date": "2026-10-19",
+    "last_action_date": "2027-01-04",
+}
+LISTING_DECODED = {
+    **LISTING_ROW,
+    "obligated": Decimal("2000000.0"),
+    "pragmatic_obligations": Decimal("2000000.0"),
+    "non_federal_funding_amount": Decimal("525000.5"),
+    "indirect_cost_federal_share_amount": Decimal("18250.75"),
+    "face_value_of_loan": Decimal("0.0"),
+    "loan_subsidy_cost": Decimal("0.0"),
+    "first_action_date": date(2026, 10, 19),
+    "last_action_date": date(2027, 1, 4),
 }
 
 
@@ -371,58 +439,52 @@ class TestAssistanceAwardSubRoutes:
             getattr(TangoClient(api_key="k"), method)(AWARD_KEY, page=3, limit=10_000)
         assert _call_params(mock_request) == {"page": 3, "limit": 10_000}
 
+    def test_fixtures_cover_every_field_the_contract_names(self):
+        assert set(TRANSACTION_ROW) == set(ROW_TREES["transactions"]["fields"])
+        assert set(LISTING_ROW) == set(ROW_TREES["listings"]["fields"])
+
     @patch("tango.client.httpx.Client.request")
-    def test_transaction_rows_are_typed(self, mock_request):
-        transaction = {
-            "key": "6938_693JF72640002_-NONE-_20.823_-NONE-",
-            "transaction_date": "2026-10-19",
-            "action_type": "A1",
-            "obligated": 2000000.0,
-            "action_date_fiscal_year": 2027,
-            "last_modified_date": "2026-10-20T13:59:38Z",
-        }
+    def test_transaction_rows_decode_every_field_and_keep_unknown_keys(self, mock_request):
         _mock(
             mock_request,
             {
                 "count": 2,
                 "next": "https://tango.makegov.com/api/assistance/loans/K/transactions/?page=2",
                 "previous": None,
-                "results": [transaction],
+                "results": [{**TRANSACTION_ROW, "funding_source": "general_fund"}],
             },
         )
+
         page = TangoClient(api_key="k").list_assistance_loan_transactions("K", limit=1)
 
         row = page.results[0]
+        assert isinstance(row, AssistanceTransaction)
+        assert row == {**TRANSACTION_DECODED, "funding_source": "general_fund"}
+        assert row.obligated == Decimal("2000000.0")
         assert page.count == 2
-        assert page.next is not None
-        assert _call_params(mock_request) == {"page": 1, "limit": 1}
-        assert row.key == transaction["key"]
-        assert row["transaction_date"] == date(2026, 10, 19)
-        assert row["obligated"] == Decimal("2000000.0")
-        assert row["action_date_fiscal_year"] == 2027
-        assert row["last_modified_date"] == datetime(2026, 10, 20, 13, 59, 38, tzinfo=UTC)
-        assert row["modification_number"] is None
 
     @patch("tango.client.httpx.Client.request")
-    def test_listing_rows_are_typed(self, mock_request):
-        listing = {
-            "cfda_number": "20.823",
-            "is_primary": True,
-            "obligated": 2000000.0,
-            "transactions_count": 3,
-            "first_action_date": "2026-10-19",
-            "last_action_date": "2027-01-04",
-        }
-        _mock(mock_request, {"count": 1, "next": None, "previous": None, "results": [listing]})
+    def test_transaction_fields_the_row_lacks_read_none(self, mock_request):
+        _mock(mock_request, {"count": 1, "next": None, "results": [{"key": "K-1"}]})
+
+        row = TangoClient(api_key="k").list_assistance_grant_transactions("K").results[0]
+
+        assert row.key == "K-1"
+        assert row.initial_report_date is None
+        assert set(row) == set(TRANSACTION_ROW)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_listing_rows_decode_every_field_and_keep_unknown_keys(self, mock_request):
+        _mock(
+            mock_request,
+            {"count": 1, "next": None, "results": [{**LISTING_ROW, "program_title": "Ports"}]},
+        )
 
         row = TangoClient(api_key="k").list_assistance_grant_listings("K").results[0]
 
-        assert row.cfda_number == "20.823"
-        assert row["is_primary"] is True
-        assert row["obligated"] == Decimal("2000000.0")
-        assert row["transactions_count"] == 3
-        assert row["last_action_date"] == date(2027, 1, 4)
-        assert row["face_value_of_loan"] is None
+        assert isinstance(row, AssistanceAwardListing)
+        assert row == {**LISTING_DECODED, "program_title": "Ports"}
+        assert row.last_action_date == date(2027, 1, 4)
 
     def test_empty_key_is_refused_before_any_request(self):
         with patch("tango.client.httpx.Client.request") as mock_request:
