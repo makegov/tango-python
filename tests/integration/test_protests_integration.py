@@ -23,7 +23,7 @@ Usage:
 API reference: https://tango.makegov.com/docs/api-reference/protests.md
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -75,22 +75,22 @@ def validate_protest_fields(protest, minimal: bool = True) -> None:
 
     filed_date = protest.get("filed_date") if is_dict else getattr(protest, "filed_date", None)
     if filed_date is not None:
-        assert isinstance(filed_date, datetime), (
-            f"Protest 'filed_date' must be datetime, got {type(filed_date)}"
+        assert isinstance(filed_date, date) and not isinstance(filed_date, datetime), (
+            f"Protest 'filed_date' must be a date, got {type(filed_date)}"
         )
 
     decision_date = (
         protest.get("decision_date") if is_dict else getattr(protest, "decision_date", None)
     )
     if decision_date is not None:
-        assert isinstance(decision_date, datetime), (
-            f"Protest 'decision_date' must be datetime, got {type(decision_date)}"
+        assert isinstance(decision_date, date) and not isinstance(decision_date, datetime), (
+            f"Protest 'decision_date' must be a date, got {type(decision_date)}"
         )
 
     posted_date = protest.get("posted_date") if is_dict else getattr(protest, "posted_date", None)
     if posted_date is not None:
-        assert isinstance(posted_date, datetime), (
-            f"Protest 'posted_date' must be datetime, got {type(posted_date)}"
+        assert isinstance(posted_date, date) and not isinstance(posted_date, datetime), (
+            f"Protest 'posted_date' must be a date, got {type(posted_date)}"
         )
 
     dockets = protest.get("dockets") if is_dict else getattr(protest, "dockets", None)

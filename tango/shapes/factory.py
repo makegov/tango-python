@@ -268,14 +268,13 @@ def create_default_parser_registry() -> dict[str, Callable]:
     )
 
     def parse_date(date_string: str | None) -> date | None:
-        """Parse date string to date object"""
+        """Parse an ISO 8601 date, extended or basic, or the date of a datetime string."""
         if not date_string:
             return None
         try:
             if "T" in date_string:
                 return datetime.fromisoformat(date_string.replace("Z", "+00:00")).date()
-            else:
-                return datetime.strptime(date_string, "%Y-%m-%d").date()
+            return date.fromisoformat(date_string)
         except (ValueError, TypeError):
             return None
 

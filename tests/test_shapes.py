@@ -1843,3 +1843,16 @@ class TestUnflattenResponse:
         assert result["key"] == "123"
         assert result["recipient"]["name"] == "Acme"
         assert result["recipient"]["uei"] == "ABC123"
+
+
+class TestParseDate:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("2001-05-01", date(2001, 5, 1)),
+            ("19980701", date(1998, 7, 1)),
+            ("2026-09-28T00:00:00", date(2026, 9, 28)),
+        ],
+    )
+    def test_reads_extended_basic_and_datetime_forms(self, value, expected):
+        assert TangoClient(api_key="k")._parse_date(value) == expected
