@@ -151,6 +151,7 @@ class TestListEncoding:
             ("list_idvs", (), {"naics": ["541511", "541512"]}, "naics=541511%7C541512"),
             ("list_contracts", (), {"set_aside_type": ["SBA", "8A"]}, "set_aside=SBA%7C8A"),
             ("list_contracts", (), {"set_aside_type": "SBA|8A"}, "set_aside=SBA%7C8A"),
+            ("list_contracts", (), {"set_aside_type": ("SBA", "8A")}, "set_aside=SBA%7C8A"),
             (
                 "list_contracts",
                 (),
@@ -170,6 +171,7 @@ class TestListEncoding:
                 "group_by=agency%2Cdepartment",
             ),
             ("list_organizations", (), {"type": ["AGENCY", "OFFICE"]}, "type=AGENCY&type=OFFICE"),
+            ("list_organizations", (), {"type": ("AGENCY", "OFFICE")}, "type=AGENCY&type=OFFICE"),
             (
                 "list_sled_opportunity_revisions",
                 ("O1",),
@@ -188,7 +190,7 @@ class TestListEncoding:
 
         assert query in _query(mock_request)
 
-    @pytest.mark.parametrize("value", [[], ["541511", 7.5], {"541511"}])
+    @pytest.mark.parametrize("value", [[], (), ["541511", 7.5], {"541511"}, b"541511"])
     @patch("tango.client.httpx.Client.request")
     def test_a_typed_filter_refuses_what_it_cant_join(self, mock_request, value):
         with pytest.raises(TangoValidationError, match="Expected"):

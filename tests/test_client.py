@@ -2913,4 +2913,4 @@ class TestDeprecatedParams:
 
     def test_the_retired_method_and_constant_name_2_0_0(self):
         with pytest.warns(DeprecationWarning, match=r"removed in 2\.0\.0"):
-            ShapeConfig.SLED_REVISIONS_MINIMAL
+            _ = ShapeConfig.SLED_REVISIONS_MINIMAL

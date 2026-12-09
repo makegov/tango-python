@@ -60,7 +60,7 @@ CONTRACT_ENTRY = {
 
 SAMPLE = {
     "str | None": "W911NF2510001",
-    "str | list[str] | None": "grant|loan",
+    "str | collections.abc.Sequence[str] | None": "grant|loan",
     "int | None": 2025,
     "bool | None": True,
 }

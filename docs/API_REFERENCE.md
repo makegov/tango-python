@@ -62,7 +62,7 @@ client = TangoClient(api_key="your-api-key", base_url="https://custom.api.url")
 - `retries` (int, keyword-only): How many times to retry a GET after a timeout, a connection error, a 408, a 5xx, or a 429 whose wait is 10 seconds or less. Writes are never retried; `0` disables retries. Defaults to 3. See [Retry Semantics](CLIENT.md#retry-semantics).
 - `default_shape_mode` (`"minimal"` | `"api_default"`, keyword-only): What a shaped call sends when it passes no `shape`. Defaults to `"minimal"`. See [Default shapes](#default-shapes).
 
-A named filter typed `str | list[str]` also takes a Python list, and a passthrough value takes `PipeJoined`, `CommaJoined`, or `RepeatedKey`; see [List parameters](CLIENT.md#list-parameters) for how each is encoded.
+A named filter typed `str | Sequence[str]` also takes a list or tuple, and a passthrough value takes `PipeJoined`, `CommaJoined`, or `RepeatedKey`; see [List parameters](CLIENT.md#list-parameters) for how each is encoded.
 
 ### Default shapes
 

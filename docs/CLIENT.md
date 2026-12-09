@@ -34,7 +34,7 @@ The client uses [httpx](https://www.python-httpx.org/) under the hood. The API k
 
 ## List parameters
 
-A named filter the API reads several values from is typed `str | list[str]`: pass the string the API reads, or a list the method encodes for that filter.
+A named filter the API reads several values from is typed `str | Sequence[str]`: pass the string the API reads, or a list or tuple the method encodes for that filter. You never pick the encoding of a named filter.
 
 | Parameter | A list is sent as | Example |
 |---|---|---|
