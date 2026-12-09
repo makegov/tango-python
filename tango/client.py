@@ -1434,7 +1434,6 @@ class TangoClient:
         recipient: str | None = None,
         search: str | None = None,
         set_aside: str | None = None,
-        solicitation_identifier: str | None = None,
         uei: str | None = None,
         **kwargs: Any,
     ) -> PaginatedResponse:
@@ -1443,7 +1442,7 @@ class TangoClient:
 
         This endpoint behaves like `/api/contracts/`, but scoped to a specific IDV.
 
-        Every filter is a keyword-only argument under its API name, except `award_key`, the child award key, which goes out as `key`.
+        Every filter is a keyword-only argument under its API name, except `award_key`, the child award key, which goes out as `key`, and `solicitation_identifier`, which the API is renaming and which goes through the passthrough until then.
 
         `filters` and extra keyword arguments still pass through as in `list_contracts()`; a named argument wins on a clash.
         """
@@ -1510,7 +1509,6 @@ class TangoClient:
             ("recipient", recipient),
             ("search", search),
             ("set_aside", set_aside),
-            ("solicitation_identifier", solicitation_identifier),
             ("uei", uei),
         ):
             if val is not None:
