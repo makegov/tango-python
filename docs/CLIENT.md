@@ -28,6 +28,18 @@ client = TangoClient(
 
 The client uses [httpx](https://www.python-httpx.org/) under the hood. The API key is sent as an `X-API-KEY` header on every request.
 
+## List parameters
+
+A filter that takes several values accepts either the string the API reads or a Python list, which the client encodes for you:
+
+| Parameter | A list is sent as | Example |
+|---|---|---|
+| Most filters | Pipe-separated, meaning OR | `set_aside=["SBA", "8A"]` sends `set_aside=SBA\|8A` |
+| Budget `*__in` filters, metrics `group_by`, multi-field `ordering` | Comma-separated | `ordering=["-award_date", "piid"]` sends `ordering=-award_date,piid` |
+| `list_organizations(type=...)` | Repeated keys | `type=["AGENCY", "OFFICE"]` sends `type=AGENCY&type=OFFICE` |
+
+A string always goes out exactly as you pass it.
+
 ## Properties
 
 ### `rate_limit_info`

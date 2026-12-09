@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`timeout=` on `TangoClient`.** Seconds to wait on each request, or an `httpx.Timeout` for per-phase limits. Keyword-only and defaults to 30, the value the client always used.
 - **`TangoTimeoutError`**, a `TangoAPIError` subclass raised when a request gets no response within the client's `timeout`. Timeouts raised a bare `TangoAPIError`; code catching that still catches this. Exported from `tango`.
 - **`TangoClient` reads `TANGO_BASE_URL`** when `base_url` isn't passed, before falling back to `https://tango.makegov.com`. Only the webhooks CLI read it before.
+- **List values for multi-value filters.** A list is sent the way the API reads it: `a|b` for most filters, commas for budget `*__in` filters, metrics `group_by`, and multi-field `ordering`, and repeated keys for organizations `type`; strings still go out verbatim (see `docs/CLIENT.md#list-parameters`).
 
 ### Changed
 

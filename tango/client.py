@@ -89,6 +89,24 @@ class _RepeatedParam(list[str]):
 _SLED_REVISION_FIELDS = "observed_at,sequence,kind,changed_fields,changes,source_declared"
 
 
+# List values for these keys join with commas: django-filter's CSV `__in` filters, metrics `group_by`, and multi-field `ordering`.
+_COMMA_JOINED_KEYS = frozenset({"group_by", "ordering"})
+
+
+def _encode_query(params: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Encode list values the way the API reads them: `a|b` by default, commas for `_COMMA_JOINED_KEYS` and `*__in`, repeated keys for a `_RepeatedParam`. Strings pass through verbatim."""
+    if not params:
+        return params
+    encoded: dict[str, Any] = {}
+    for key, value in params.items():
+        if isinstance(value, _RepeatedParam) or not isinstance(value, list | tuple):
+            encoded[key] = value
+            continue
+        separator = "," if key in _COMMA_JOINED_KEYS or key.endswith("__in") else "|"
+        encoded[key] = separator.join(str(item) for item in value)
+    return encoded
+
+
 def _transport_error(error: httpx.HTTPError) -> TangoAPIError:
     """The SDK error for a request that got no HTTP response."""
     if isinstance(error, httpx.TimeoutException):
@@ -250,7 +268,9 @@ class TangoClient:
         url = urljoin(f"{self.base_url}/", endpoint.lstrip("/"))
 
         try:
-            response = self.client.request(method=method, url=url, params=params, json=json_data)
+            response = self.client.request(
+                method=method, url=url, params=_encode_query(params), json=json_data
+            )
             self._last_response_headers = response.headers
             self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
 

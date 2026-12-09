@@ -59,6 +59,8 @@ client = TangoClient(api_key="your-api-key", base_url="https://custom.api.url")
 - `base_url` (str, optional): Base URL for the API. If not provided, reads the `TANGO_BASE_URL` environment variable, then defaults to `https://tango.makegov.com`.
 - `timeout` (float | httpx.Timeout, keyword-only): Seconds to wait on each request. Defaults to 30.
 
+Any filter that takes several values also accepts a Python list; see [List parameters](CLIENT.md#list-parameters) for how each is encoded.
+
 ---
 
 ## Agencies

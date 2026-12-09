@@ -110,3 +110,36 @@ class TestBaseUrl:
         TangoClient(api_key="k").list_agencies()
 
         assert mock_request.call_args.kwargs["url"] == "https://staging.example.com/api/agencies/"
+
+
+class TestListEncoding:
+    @pytest.mark.parametrize(
+        ("params", "query"),
+        [
+            ({"set_aside": ["SBA", "8A"]}, "set_aside=SBA%7C8A"),
+            ({"set_aside": ("SBA",)}, "set_aside=SBA"),
+            ({"fiscal_year__in": [2024, 2025]}, "fiscal_year__in=2024%2C2025"),
+            ({"group_by": ["agency", "department"]}, "group_by=agency%2Cdepartment"),
+            ({"ordering": ["-award_date", "piid"]}, "ordering=-award_date%2Cpiid"),
+            ({"set_aside": "SBA|8A"}, "set_aside=SBA%7C8A"),
+            ({"search": "a,b"}, "search=a%2Cb"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_lists_join_the_way_the_api_reads_them(self, mock_request, params, query):
+        mock_request.return_value = _ok()
+
+        TangoClient(api_key="k")._get("/api/contracts/", params)
+
+        kwargs = mock_request.call_args.kwargs
+        assert httpx.Request("GET", kwargs["url"], params=kwargs["params"]).url.query == (
+            query.encode()
+        )
+
+    @patch("tango.client.httpx.Client.request")
+    def test_a_list_reaches_the_wire_through_a_typed_filter(self, mock_request):
+        mock_request.return_value = _ok()
+
+        TangoClient(api_key="k").list_idvs(shape="", naics=["541511", "541512"])
+
+        assert mock_request.call_args.kwargs["params"]["naics"] == "541511|541512"
