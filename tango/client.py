@@ -6281,7 +6281,7 @@ class TangoClient:
                 current authority — this list can only go stale.
             filters: Dict of query parameters that the alert matches against
                 (e.g. ``{"naics": "541330", "set_aside": "SBA"}``).
-            frequency: ``realtime`` | ``daily`` | ``weekly`` | ``custom``.
+            frequency: ``realtime`` | ``daily`` | ``custom``.
                 ``custom`` requires ``cron_expression`` and Pro+ tier.
             cron_expression: 5-field cron expression, only valid when
                 ``frequency="custom"``.
