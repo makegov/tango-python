@@ -99,6 +99,69 @@ ROW = {
 }
 
 
+SUBGRANT_TREE = CONTRACT["resources"]["assistance/subgrants"]["runtime"]["shape"]
+
+# One realistic value per field in the contract's subgrant shape tree.
+FULL_ROW = {
+    "key": "6f1c2c1e-5d0b-4a52-9c1c-2f6d8b4c9a10",
+    "award_key": "ASST_NON_W911NF2510001_9700",
+    "fain": "W911NF2510001",
+    "amount_suspect": False,
+    "assistance_listings": "12.300: Basic and Applied Scientific Research",
+    "prime_assistance_group": "grant",
+    "prime_awardee_uei": "PRIME1234567",
+    "prime_recipient_id": "4a3b2c1d-0e9f-5a8b-9c7d-6e5f4a3b2c1d",
+    "recipient_uei": "SUBUEI123456",
+    "recipient_id": "9d8c7b6a-5f4e-5d3c-8b2a-1f0e9d8c7b6a",
+    "recipient_parent_uei": "PARENT123456",
+    "recipient_parent_id": "1a2b3c4d-5e6f-5a7b-8c9d-0e1f2a3b4c5d",
+    "place_of_performance_id": "7e6d5c4b-3a29-5180-9f8e-7d6c5b4a3928",
+    "pop_cd_original": "MD-08",
+    "pop_cd_current": "MD-08",
+    "retired_at": "2026-03-01T12:00:00Z",
+    "usaspending_permalink": "https://www.usaspending.gov/award/ASST_NON_W911NF2510001_9700",
+    "prime_recipient": {"uei": "PRIME1234567", "display_name": "State University"},
+    "subgrant_recipient": {"uei": "SUBUEI123456", "display_name": "Acme Labs", "duns": "080123456"},
+    "subgrant_details": {
+        "action_date": "2025-06-30T00:00:00Z",
+        "amount": 125000.5,
+        "description": "Field trials of soil sensors",
+        "fiscal_year": 2025,
+        "number": "SUB-7",
+        "type": "sub-grant",
+    },
+    "fsrs_details": {
+        "id": "FSRS-88231",
+        "last_modified_date": "2025-07-02T14:05:00Z",
+        "month": 6,
+        "year": 2025,
+    },
+    "highly_compensated_officers": [{"name": "JANE DOE", "amount": 245000.0}],
+    "place_of_performance": {
+        "city": "BETHESDA",
+        "state": "MD",
+        "zip": "20814",
+        "country_code": "USA",
+    },
+    "awarding_office": {
+        "agency_code": "2100",
+        "agency_name": "DEPT OF THE ARMY",
+        "department_code": "097",
+        "department_name": "DEPT OF DEFENSE",
+        "office_code": "W911NF",
+        "office_name": "W6QK ACC-APG RTP",
+    },
+    "funding_office": {
+        "agency_code": "2100",
+        "agency_name": "DEPT OF THE ARMY",
+        "department_code": "097",
+        "department_name": "DEPT OF DEFENSE",
+        "office_code": "W911NF",
+        "office_name": "W6QK ACC-APG RTP",
+    },
+}
+
+
 def _mock(mock_request, payload=None):
     response = Mock()
     response.is_success = True
@@ -235,6 +298,42 @@ class TestSubgrantLists:
     @pytest.mark.parametrize("method", [m for m, _, _, _ in LISTS])
     def test_each_list_has_an_iterator(self, method):
         assert callable(getattr(TangoClient, "iterate_" + method.removeprefix("list_")))
+
+
+class TestSubgrantDecode:
+    def test_the_fixture_covers_the_contract_shape_tree(self):
+        leaves = set(SUBGRANT_TREE["fields"])
+        assert set(FULL_ROW) == leaves | set(SUBGRANT_TREE["expands"])
+        for name, node in SUBGRANT_TREE["expands"].items():
+            value = FULL_ROW[name]
+            row = value[0] if isinstance(value, list) else value
+            assert set(row) == set(node["fields"]), name
+
+    @patch("tango.client.httpx.Client.request")
+    def test_every_field_decodes_to_its_type(self, mock_request):
+        _mock(mock_request, FULL_ROW)
+        shape = ",".join(
+            [*SUBGRANT_TREE["fields"]]
+            + [
+                f"{name}({','.join(node['fields'])})"
+                for name, node in SUBGRANT_TREE["expands"].items()
+            ]
+        )
+
+        subgrant = TangoClient(api_key="k").get_subgrant(FULL_ROW["key"], shape=shape)
+
+        assert subgrant["retired_at"] == datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
+        assert subgrant["amount_suspect"] is False
+        assert subgrant["subgrant_details"]["amount"] == Decimal("125000.5")
+        assert subgrant["subgrant_details"]["fiscal_year"] == 2025
+        assert subgrant["subgrant_details"]["action_date"] == datetime(2025, 6, 30, tzinfo=UTC)
+        assert subgrant["fsrs_details"]["last_modified_date"] == datetime(
+            2025, 7, 2, 14, 5, tzinfo=UTC
+        )
+        assert subgrant["highly_compensated_officers"][0]["amount"] == Decimal("245000.0")
+        assert subgrant["subgrant_recipient"]["duns"] == "080123456"
+        assert subgrant["awarding_office"]["department_code"] == "097"
+        assert subgrant["place_of_performance"]["zip"] == "20814"
 
 
 class TestGetSubgrant:
