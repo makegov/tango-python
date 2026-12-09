@@ -18,7 +18,7 @@ Complete reference for all Tango Python SDK methods and functionality.
 - [Forecasts](#forecasts)
 - [Opportunities](#opportunities)
 - [Notices](#notices)
-- [State \& Local (SLED)](#state--local-sled)
+- [State and Local (SLED)](#state-and-local-sled)
 - [Grants](#grants)
 - [Financial Assistance Awards](#financial-assistance-awards)
 - [Subgrants](#subgrants)
@@ -1890,7 +1890,7 @@ announcement = client.get_award_announcement(
 
 ---
 
-## State & Local (SLED)
+## State and Local (SLED)
 
 State, local and education procurement — solicitations that never appear on SAM.gov because they were never federal. **Beta**: coverage is partial and grows one jurisdiction at a time.
 
