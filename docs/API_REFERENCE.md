@@ -1450,7 +1450,7 @@ Each transaction row is an `AssistanceTransaction` and each listing row an `Assi
 
 ## Subgrants
 
-Subawards reported under financial-assistance prime awards: the assistance counterpart of [Subawards](#subawards). The API returns 404 on every subgrant route until subgrants are enabled for the deployment, and the lists return 400 for any query parameter they don't read.
+Subawards reported under financial-assistance prime awards: the assistance counterpart of [Subawards](#subawards). The lists return 400 for any query parameter they don't read.
 
 ### list_subgrants()
 

@@ -2187,7 +2187,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List subawards reported under financial-assistance prime awards (`/api/assistance/subgrants/`).
 
-        The API returns 404 until subgrants are enabled for the deployment, and 400 for any query parameter it doesn't read.
+        The API returns 400 for any query parameter it doesn't read.
 
         Args:
             page: Page number
