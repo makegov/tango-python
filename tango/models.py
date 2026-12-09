@@ -16,6 +16,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, Literal, TypedDict, TypeVar
 
+from tango.exceptions import ModelInstantiationError
 from tango.shapes.factory import ShapedModel
 
 T = TypeVar("T")
@@ -1736,14 +1737,21 @@ class EbuyAccess:
     contracts: list[str]
 
 
-def _parse_api_datetime(value: Any) -> datetime | None:
-    """An ISO 8601 timestamp from the API as a `datetime`, or `None` when missing or unparseable, the same way shaped responses read datetimes."""
-    if not isinstance(value, str) or not value:
+def _parse_api_datetime(field_name: str, value: Any) -> datetime | None:
+    """An ISO 8601 timestamp from the API as a `datetime`, `None` when null or empty; any other value raises rather than vanish."""
+    if value is None or value == "":
         return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            pass
+    raise ModelInstantiationError(
+        f"`{field_name}` is not an ISO 8601 timestamp: {value!r}",
+        field_name=field_name,
+        expected_type=datetime,
+        actual_value=value,
+    )
 
 
 @dataclass
@@ -1751,7 +1759,7 @@ class EbuyOpportunity:
     """One row of the eBuy listing in `list_opportunities()`, returned when `domain` includes `"ebuy"`.
 
     The API ignores `shape` for these rows and sends every field below on each one; any field but `domain` can be `None`.
-    `posted_at` and `closes_at` are parsed to `datetime`.
+    `posted_at` and `closes_at` are parsed to `datetime`; a value that isn't a timestamp raises `ModelInstantiationError`.
     Keys this class doesn't name land in `extra`, so a field the API adds later is still readable.
     """
 
@@ -1788,8 +1796,8 @@ class EbuyOpportunity:
             buyer_name=data.get("buyer_name"),
             buyer_department=data.get("buyer_department"),
             buyer_agency=data.get("buyer_agency"),
-            posted_at=_parse_api_datetime(data.get("posted_at")),
-            closes_at=_parse_api_datetime(data.get("closes_at")),
+            posted_at=_parse_api_datetime("posted_at", data.get("posted_at")),
+            closes_at=_parse_api_datetime("closes_at", data.get("closes_at")),
             extra={key: value for key, value in data.items() if key not in named},
         )
 
