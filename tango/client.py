@@ -88,6 +88,7 @@ from tango.shapes import (
     TypeGenerator,
     build_parser_registry_from_client,
 )
+from tango.shapes.factory import parse_date, parse_datetime, parse_decimal
 
 _DEFAULT_BASE_URL = "https://tango.makegov.com"
 
@@ -722,35 +723,17 @@ class TangoClient:
     # Data Parsing Utilities
     # ============================================================================
 
-    def _parse_date(self, date_string: str | None) -> date | None:
-        """Parse an ISO 8601 date, extended (`2001-05-01`) or basic (`20010501`), or the date of a datetime string."""
-        if not date_string:
-            return None
-        try:
-            if "T" in date_string:
-                return datetime.fromisoformat(date_string.replace("Z", "+00:00")).date()
-            return date.fromisoformat(date_string)
-        except (ValueError, TypeError):
-            return None
+    def _parse_date(self, value: Any) -> date | None:
+        """Parse an ISO 8601 date, extended (`2001-05-01`) or basic (`20010501`), or the date of a datetime string; anything else raises `ValueError`."""
+        return parse_date(value)
 
-    def _parse_datetime(self, datetime_string: str | None) -> datetime | None:
-        """Parse datetime string to datetime object"""
-        if not datetime_string:
-            return None
-        try:
-            return datetime.fromisoformat(datetime_string.replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            return None
+    def _parse_datetime(self, value: Any) -> datetime | None:
+        """Parse an ISO 8601 datetime, reading one without a UTC offset as UTC; anything else raises `ValueError`."""
+        return parse_datetime(value)
 
     def _parse_decimal(self, value: Any) -> Decimal | None:
-        """Parse numeric value to Decimal"""
-        if value is None:
-            return None
-        try:
-            return Decimal(str(value))
-        except (ValueError, TypeError, Exception):
-            # Catch InvalidOperation and other decimal exceptions
-            return None
+        """Parse a JSON number or numeric string to `Decimal`; anything else raises `ValueError`."""
+        return parse_decimal(value)
 
     def _parse_agency(self, data: dict[str, Any]) -> Agency | None:
         """Parse agency data (for endpoints without shape support)

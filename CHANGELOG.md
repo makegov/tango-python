@@ -56,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`shape=""` returns the API's default fields as plain dicts on every shaped method.** Most methods parsed each row against the empty shape and raised `ShapeParseError` on any non-empty response, and `get_agency()` and `list_business_types()` returned their dataclasses.
 - **`list_opportunities()` returns a row the API didn't shape as it was sent.** A row with `domain: "ebuy"` is an `EbuyOpportunity` and one with another `domain` the plain dict the API sent, where both were parsed against `shape` and lost most fields; a default SAM.gov row is shape-parsed as before.
 - **A `name(*)` expand decodes its fields to their types.** Its values came back as raw JSON (floats, date strings) and an expand the schema lacked was dropped; every key is now kept and parsed where the schema knows it, and `name(*)` on a non-object field raises `ShapeValidationError`.
-- **Shaped fields decode to the types the API sends, checked against prod responses.** SBIR `solicitation_number` (which parsed to `None`) and code fields such as `cgac` and `fh_key` stay strings, `naics(*)` codes are integers, budget-account amounts parse to `Decimal`, and protest dates to `date`.
+- **Shaped fields decode to the types the API sends, checked against prod responses.** SBIR `solicitation_number` (which parsed to `None`) and code fields such as `cgac` and `fh_key` stay strings, budget-account amounts parse to `Decimal`, and protest dates to `date`.
 - **A generated schema no longer retypes a curated model.** Schemas the overlay built for nested expands could share a model's name, such as `Vehicle` or `Organization`, and replace its field types, so a vehicle's `last_date_to_order` came back as a string.
 - **Subaward `subaward_details.action_date` and `fsrs_details.last_modified_date` parse to `datetime`, as the API sends them.** `entity_start_date` parses to `date` from either ISO form the API sends (`2001-05-01` or `19980701`).
 - **A contract's `vehicle(*)` expand has its own schema.** Its choice fields are bare codes and its `description` a list, unlike `/api/vehicles/`; protest dockets keep `base_case_number`.
@@ -67,6 +67,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A passthrough filter can't carry a paging or shaping param.** `page`, `cursor`, `limit`, `shape`, `flat`, `flat_lists`, or `joiner` in extra keyword arguments or a `filters` dict raises `TangoValidationError`; `list_contracts()` and `list_idv_awards()` dropped them silently.
 - **`list_contracts()` takes its page size from `filters` only when `limit` isn't passed.** It read `SearchFilters.limit` only when `limit` was 25 and dropped it otherwise; two different values now raise, and `SearchFilters.limit` defaults to `None`.
 - **A passthrough number goes out in plain decimal.** A float in extra keyword arguments or a `filters` dict went out in exponent form when very large or small (`1e-07`); it now sends `0.0000001`, a NaN or infinity raises `TangoValidationError`, and a bool still sends `true` or `false`.
+- **Each concept decodes to one type wherever it appears, whichever JSON form the API sends.** Every field whose value changed since 1.21.0 is listed in `docs/SHAPES.md#changed-in-200`.
+- **Codes are `str`.** NAICS codes, department codes and `department_id`, IT Dashboard `agency_code` and `bureau_code`, and PSC category codes came back as JSON integers (PSC level 2 as `Decimal`); a code the API sends as an integer is now its decimal string.
+- **Amounts and ratios are `Decimal`.** Budget-account contract rollups, vehicle `metrics(*)`, grant funding ceilings, and IDV fee ranges came back as JSON numbers, and notice `award_amount` and `price_evaluation_percent_difference` as strings.
+- **`Y`/`N` flags are `bool`**: `government_furnished_property`, `local_area_set_aside`, `purchase_card_as_payment_method`, `simplified_procedures_for_certain_commercial_items`, OTA and OT IDV `consortia`, DIBBS RFQ `set_aside`, and `Entity.exclusion_status_flag`.
+- **`notice_history[].index` is an `int`, and exclusion `delisted_at`, MAS SIN `expiration_date`, and entity `workforce.last_verified` are `date`s.** Each came back as the string the API sent.
+- **Every `datetime` is timezone-aware.** One the API sends without a UTC offset, such as subaward `action_date` or attachment `posted_date`, is read as UTC; 1.x returned it naive.
+- **A value in none of its type's forms raises `ModelInstantiationError` naming the field.** 1.x decoded an unreadable date or amount to `None`, and returned a value a parser rejected as sent.
+- **Objects inside a record decode to typed records.** An entity's `past_performance` and `federal_obligations`, budget-account `appendix` and `source_anomalies`, organization budget rollups, and a vehicle's `agency_details`, whose offices arrive as JSON text, were dicts of raw JSON.
 
 ### Fixed
 
@@ -82,8 +90,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal / Infra
 
-- **`scripts/probe_shape_types.py` types a string by its JSON type**, so a digit string such as `"057"` stays `str`, and `--from-samples DIR` reads recorded responses instead of calling the API. `contracts/observed_shape_types.json` and the overlay are regenerated from prod responses.
-- **CI fails when `tango/shapes/generated_overlay.py` is stale** (`generate_shape_overlay.py --check`), and `tests/test_contract_tree_decode.py` decodes a row built from each resource's contract tree with the type map's JSON types.
+- **The overlay's type map derives from the pinned prod observations.** `contracts/observed_types.json` is the four SDKs' shared record, pinned byte for byte, and `scripts/derive_shape_types.py` gives each path its concept's type, replacing `scripts/probe_shape_types.py`.
+- **CI fails when the type map or the overlay is stale** (`derive_shape_types.py --check`, `generate_shape_overlay.py --check`), and a test decodes each resource's rows in every JSON form the record names.
 - **The filter conformance check checks each typed filter's list encoding.** `contracts/or_filters.json`, pinned from tango's filter code, says which params the API reads as `|`-joined, comma-joined, or repeated values, and a typed argument that encodes otherwise, or takes a list for a single-value param, fails the check.
 - **The filter conformance check covers the IDV, contract, and entity sub-routes.** It skips path arguments such as `uei`, reads a helper keyword (`key=subgrant_key`) as the param it sends, and baselines `contracts_subawards`' `include_retired` and `key` as for `subawards`.
 

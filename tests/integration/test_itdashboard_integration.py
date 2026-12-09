@@ -73,8 +73,8 @@ def validate_investment_fields(investment, comprehensive: bool = False) -> None:
     if comprehensive:
         agency_code = _get(investment, "agency_code")
         if agency_code is not None:
-            assert isinstance(agency_code, int), (
-                f"Investment 'agency_code' must be int, got {type(agency_code)}"
+            assert isinstance(agency_code, str), (
+                f"Investment 'agency_code' must be str, got {type(agency_code)}"
             )
 
 

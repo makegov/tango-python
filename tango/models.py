@@ -348,7 +348,7 @@ class OrganizationOfficePayload:
     office_name: str | None = None
     agency_code: str | None = None
     agency_name: str | None = None
-    department_code: int | None = None
+    department_code: str | None = None
     department_name: str | None = None
 
 
@@ -368,7 +368,7 @@ class Contract:
     obligated: Decimal | None = None
     base_and_exercised_options_value: Decimal | None = None
     total_contract_value: Decimal | None = None
-    naics_code: int | None = None
+    naics_code: str | None = None
     psc_code: str | None = None
     set_aside: str | None = None
     solicitation_identifier: str | None = None
@@ -524,9 +524,9 @@ class ITDashboardInvestment:
     """
 
     uii: str
-    agency_code: int | None = None
+    agency_code: str | None = None
     agency_name: str | None = None
-    bureau_code: int | None = None
+    bureau_code: str | None = None
     bureau_name: str | None = None
     investment_title: str | None = None
     type_of_investment: str | None = None
@@ -555,7 +555,7 @@ class Vehicle:
     agency_id: str
     is_synthetic_solicitation: bool | None = None
     program_acronym: str | None = None
-    description: str | None = None
+    description: list[str] | None = None
     idv_count: int | None = None
     holder_count: int | None = None
     order_winner_count: int | None = None
@@ -572,18 +572,18 @@ class Vehicle:
 class VehicleMetrics:
     """Schema definition for the Vehicle `metrics(*)` expansion (not used for instances)"""
 
-    avg_offers_received: float | None = None
-    award_concentration_hhi: float | None = None
-    order_concentration_hhi: float | None = None
-    competed_rate: float | None = None
+    avg_offers_received: Decimal | None = None
+    award_concentration_hhi: Decimal | None = None
+    order_concentration_hhi: Decimal | None = None
+    competed_rate: Decimal | None = None
     using_agency_count: int | None = None
-    avg_order_value: float | None = None
-    max_order_value: float | None = None
-    top_recipient_share: float | None = None
-    recent_obligations_24mo: float | None = None
+    avg_order_value: Decimal | None = None
+    max_order_value: Decimal | None = None
+    top_recipient_share: Decimal | None = None
+    recent_obligations_24mo: Decimal | None = None
     recent_orders_24mo: int | None = None
     days_since_last_order: int | None = None
-    obligation_to_ceiling_ratio: float | None = None
+    obligation_to_ceiling_ratio: Decimal | None = None
 
 
 @dataclass
@@ -658,7 +658,7 @@ class Opportunity:
     award_number: str | None = None
     awarded: bool | None = None
     award_date: date | None = None
-    award_amount: str | None = None
+    award_amount: Decimal | None = None
     awardee: str | None = None
     awardee_uei: str | None = None
     award_count: int | None = None
@@ -688,7 +688,7 @@ class Notice:
     naics_code: str | None = None
     award_number: str | None = None
     award_date: date | None = None
-    award_amount: str | None = None
+    award_amount: Decimal | None = None
     awardee: str | None = None
     awardee_uei: str | None = None
     attachment_count: int | None = None
@@ -713,10 +713,10 @@ class Protest:
     protester: str | None = None
     solicitation_number: str | None = None
     case_type: str | None = None
-    filed_date: datetime | None = None
-    posted_date: datetime | None = None
-    decision_date: datetime | None = None
-    due_date: datetime | None = None
+    filed_date: date | None = None
+    posted_date: date | None = None
+    decision_date: date | None = None
+    due_date: date | None = None
     docket_url: str | None = None
     decision_url: str | None = None
     digest: str | None = None
@@ -1002,10 +1002,10 @@ class BudgetAccount:
     # Provenance + narrative
     appendix_pdf_url: str | None = None
     account_narrative_excerpt: str | None = None
-    top_contract_recipients: list[Any] | None = None
-    top_grant_recipients: list[Any] | None = None
-    created: str | None = None
-    modified: str | None = None
+    top_contract_recipients: list[str] | None = None
+    top_grant_recipients: list[str] | None = None
+    created: datetime | None = None
+    modified: datetime | None = None
 
 
 class DibbsRfq:

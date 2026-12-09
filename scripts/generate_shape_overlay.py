@@ -8,8 +8,8 @@ over the base so the SDK's typed shape API accepts everything the API returns.
 
 Inputs (both vendored — regenerates with no network/API key):
   contracts/filter_shape_contract.json   Tango's shape trees (names + nesting).
-  contracts/observed_shape_types.json    per-path types/list-ness sampled from the
-                                          live API by scripts/probe_shape_types.py.
+  contracts/observed_shape_types.json    per-path types/list-ness, derived from the
+                                          pinned prod observations by scripts/derive_shape_types.py.
 
 Reads the curated base directly from explicit_schemas.EXPLICIT_SCHEMAS — never
 through SchemaRegistry, which auto-merges this overlay (that would feed the
@@ -95,10 +95,38 @@ def resolve_scalar(res: str, path: str, name: str) -> tuple[str, bool]:
         if d and d.get("kind") == "scalar":
             # Only empty lists were observed: the list-ness is known, the element type falls back to the name.
             return d.get("type") or heuristic(name)[0], bool(d.get("is_list"))
-        # A field (not an expand) the API fills with an object, such as a contact or an address.
-        if d and d.get("kind") in ("object", "code_object"):
+        # A field (not an expand) the API fills with an object, such as a contact or an address, or with a map keyed by data.
+        if d and d.get("kind") in ("object", "code_object", "map"):
             return "dict", bool(d.get("is_list"))
     return heuristic(name)
+
+
+def observed_node(res: str, full: str) -> dict | None:
+    """A shape-tree node for an object field the type map knows the keys of, so it gets a schema like an expand; None when it knows none."""
+    paths = observed_paths(res)
+    if (paths.get(full) or {}).get("kind") not in ("object", "code_object"):
+        return None
+    children = sorted({p[len(full) + 1 :].split(".")[0] for p in paths if p.startswith(full + ".")})
+    if not children:
+        return None
+    node: dict = {"fields": [], "expands": {}}
+    for child in children:
+        sub = observed_node(res, f"{full}.{child}")
+        if sub is None:
+            node["fields"].append(child)
+        else:
+            node["expands"][child] = sub
+    return node
+
+
+def field_entry(res: str, path: str, name: str) -> dict:
+    """A plain field's schema entry: its scalar type, or a nested schema when the type map knows the object's keys."""
+    full = f"{path}.{name}" if path and path != "(root)" else name
+    node = observed_node(res, full)
+    if node is not None:
+        return expand_entry(res, path, name, node)
+    t, lst = resolve_scalar(res, path, name)
+    return entry(t, True, lst)
 
 
 def is_code_object(node: dict, res: str, path: str, name: str) -> bool:
@@ -156,8 +184,7 @@ def build_nested(res: str, path: str, name: str, node: dict) -> str:
     for f in node.get("fields", []) or []:
         if f == "*":
             continue
-        t, lst = resolve_scalar(res, npath, f)
-        schema[f] = entry(t, True, lst)
+        schema[f] = field_entry(res, npath, f)
     for cname, cnode in (node.get("expands") or {}).items():
         schema[cname] = expand_entry(res, npath, cname, cnode)
     return intern_nested(_title(name), schema)
@@ -198,9 +225,11 @@ def walk(res: str, path: str, node: dict, schema, container: str) -> None:
     if "*" not in fields:
         for f in fields:
             if f != "*" and f not in schema:
-                t, lst = resolve_scalar(res, path, f)
-                put(container, f, entry(t, True, lst))
-                report_rows.append(f"{res}:{path or '(root)'}.{f}  ->  {t}{'[]' if lst else ''}")
+                e = field_entry(res, path, f)
+                put(container, f, e)
+                report_rows.append(
+                    f"{res}:{path or '(root)'}.{f}  ->  {e['nested'] or e['type']}{'[]' if e['is_list'] else ''}"
+                )
     for ename, enode in (node.get("expands") or {}).items():
         fs = schema.get(ename)
         child_path = f"{path}.{ename}" if path and path != "(root)" else ename
@@ -226,8 +255,7 @@ for rkey, r in contract["resources"].items():
         for f in shape.get("fields", []) or []:
             if f == "*":
                 continue
-            t, lst = resolve_scalar(rkey, "", f)
-            s[f] = entry(t, True, lst)
+            s[f] = field_entry(rkey, "", f)
         for cname, cnode in (shape.get("expands") or {}).items():
             s[cname] = expand_entry(rkey, "", cname, cnode)
         if model_name:

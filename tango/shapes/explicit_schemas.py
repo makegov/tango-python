@@ -184,19 +184,6 @@ SUBAWARDS_SUMMARY_SCHEMA: dict[str, FieldSchema] = {
 }
 
 
-TRANSACTION_SCHEMA: dict[str, FieldSchema] = {
-    "action_type": FieldSchema(name="action_type", type=str, is_optional=False, is_list=False),
-    "description": FieldSchema(name="description", type=str, is_optional=False, is_list=False),
-    "modification_number": FieldSchema(
-        name="modification_number", type=str, is_optional=False, is_list=False
-    ),
-    "obligated": FieldSchema(name="obligated", type=Decimal, is_optional=False, is_list=False),
-    "transaction_date": FieldSchema(
-        name="transaction_date", type=date, is_optional=False, is_list=False
-    ),
-}
-
-
 FISCAL_YEAR_OBLIGATION_SCHEMA: dict[str, FieldSchema] = {
     "fiscal_year": FieldSchema(name="fiscal_year", type=int, is_optional=False, is_list=False),
     "obligated": FieldSchema(name="obligated", type=Decimal, is_optional=False, is_list=False),
@@ -205,7 +192,7 @@ FISCAL_YEAR_OBLIGATION_SCHEMA: dict[str, FieldSchema] = {
 
 DEPARTMENT_SCHEMA: dict[str, FieldSchema] = {
     "abbreviation": FieldSchema(name="abbreviation", type=str, is_optional=True, is_list=False),
-    "code": FieldSchema(name="code", type=int, is_optional=True, is_list=False),
+    "code": FieldSchema(name="code", type=str, is_optional=True, is_list=False),
     "name": FieldSchema(name="name", type=str, is_optional=False, is_list=False),
 }
 
@@ -252,7 +239,7 @@ CONTRACT_VEHICLE_SCHEMA: dict[str, FieldSchema] = {
     "last_date_to_order": FieldSchema(
         name="last_date_to_order", type=date, is_optional=True, is_list=False
     ),
-    "naics_code": FieldSchema(name="naics_code", type=int, is_optional=True, is_list=False),
+    "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
     "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
     "set_aside": FieldSchema(name="set_aside", type=str, is_optional=True, is_list=False),
     "solicitation_date": FieldSchema(
@@ -317,7 +304,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
         name="dod_acquisition_program", type=str, is_optional=True, is_list=False
     ),
     "dod_transaction_number": FieldSchema(
-        name="dod_transaction_number", type=int, is_optional=True, is_list=False
+        name="dod_transaction_number", type=str, is_optional=True, is_list=False
     ),
     "domestic_or_foreign_entity": FieldSchema(
         name="domestic_or_foreign_entity", type=dict, is_optional=False, is_list=False
@@ -340,7 +327,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
         name="funding_office", type=dict, is_optional=False, is_list=False, nested_model="Office"
     ),
     "government_furnished_property": FieldSchema(
-        name="government_furnished_property", type=str, is_optional=True, is_list=False
+        name="government_furnished_property", type=bool, is_optional=True, is_list=False
     ),
     "information_technology_commercial_item_category": FieldSchema(
         name="information_technology_commercial_item_category",
@@ -360,10 +347,10 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
         nested_model="LegislativeMandates",
     ),
     "local_area_set_aside": FieldSchema(
-        name="local_area_set_aside", type=str, is_optional=True, is_list=False
+        name="local_area_set_aside", type=bool, is_optional=True, is_list=False
     ),
     "major_program": FieldSchema(name="major_program", type=str, is_optional=True, is_list=False),
-    "naics_code": FieldSchema(name="naics_code", type=int, is_optional=True, is_list=False),
+    "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
     # Expand form: shape=naics(code,description). Server PR #2259 also accepts
     # naics_code(...) as an alias which the SDK parser normalizes to naics.
     "naics": FieldSchema(
@@ -371,7 +358,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
         type=dict,
         is_optional=True,
         is_list=False,
-        nested_model="NaicsCodeDescription",
+        nested_model="CodeDescription",
     ),
     "number_of_actions": FieldSchema(
         name="number_of_actions", type=int, is_optional=True, is_list=False
@@ -398,7 +385,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
         nested_model="PlaceOfPerformance",
     ),
     "price_evaluation_percent_difference": FieldSchema(
-        name="price_evaluation_percent_difference", type=str, is_optional=True, is_list=False
+        name="price_evaluation_percent_difference", type=Decimal, is_optional=True, is_list=False
     ),
     "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
     # Expand form: shape=psc(code,description). Server PR #2259 also accepts
@@ -407,7 +394,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
         name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
     ),
     "purchase_card_as_payment_method": FieldSchema(
-        name="purchase_card_as_payment_method", type=str, is_optional=True, is_list=False
+        name="purchase_card_as_payment_method", type=bool, is_optional=True, is_list=False
     ),
     "recipient": FieldSchema(
         name="recipient",
@@ -424,7 +411,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
     "set_aside": FieldSchema(name="set_aside", type=str, is_optional=False, is_list=False),
     "simplified_procedures_for_certain_commercial_items": FieldSchema(
         name="simplified_procedures_for_certain_commercial_items",
-        type=str,
+        type=bool,
         is_optional=True,
         is_list=False,
     ),
@@ -527,7 +514,7 @@ ENTITY_SCHEMA: dict[str, FieldSchema] = {
     "entity_url": FieldSchema(name="entity_url", type=str, is_optional=True, is_list=False),
     "evs_source": FieldSchema(name="evs_source", type=str, is_optional=True, is_list=False),
     "exclusion_status_flag": FieldSchema(
-        name="exclusion_status_flag", type=str, is_optional=True, is_list=False
+        name="exclusion_status_flag", type=bool, is_optional=True, is_list=False
     ),
     "exclusion_url": FieldSchema(name="exclusion_url", type=str, is_optional=True, is_list=False),
     "federal_obligations": FieldSchema(
@@ -638,7 +625,7 @@ FORECAST_SCHEMA: dict[str, FieldSchema] = {
         type=dict,
         is_optional=True,
         is_list=False,
-        nested_model="NaicsCodeDescription",
+        nested_model="CodeDescription",
     ),
     "place_of_performance": FieldSchema(
         name="place_of_performance", type=str, is_optional=False, is_list=False
@@ -678,7 +665,7 @@ OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
         name="last_notice_date", type=datetime, is_optional=False, is_list=False
     ),
     "meta": FieldSchema(name="meta", type=dict, is_optional=False, is_list=False),
-    "naics_code": FieldSchema(name="naics_code", type=int, is_optional=True, is_list=False),
+    "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
     # Expand form: shape=naics(code,description). Server PR #2259 also accepts
     # naics_code(...) as an alias which the SDK parser normalizes to naics.
     "naics": FieldSchema(
@@ -686,7 +673,7 @@ OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
         type=dict,
         is_optional=True,
         is_list=False,
-        nested_model="NaicsCodeDescription",
+        nested_model="CodeDescription",
     ),
     "notice_history": FieldSchema(
         name="notice_history",
@@ -743,7 +730,7 @@ NOTICE_SCHEMA: dict[str, FieldSchema] = {
         type=dict,
         is_optional=True,
         is_list=False,
-        nested_model="NaicsCodeDescription",
+        nested_model="CodeDescription",
     ),
     "notice_id": FieldSchema(name="notice_id", type=str, is_optional=False, is_list=False),
     "opportunity": FieldSchema(name="opportunity", type=dict, is_optional=False, is_list=False),
@@ -1115,12 +1102,6 @@ CODE_DESCRIPTION_SCHEMA: dict[str, FieldSchema] = {
     "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
 }
 
-# The `naics(...)` expand: the API's NAICS codes are integers.
-NAICS_CODE_DESCRIPTION_SCHEMA: dict[str, FieldSchema] = {
-    "code": FieldSchema(name="code", type=int, is_optional=True, is_list=False),
-    "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
-}
-
 GRANT_ATTACHMENT_SCHEMA: dict[str, FieldSchema] = {
     "attachment_id": FieldSchema(name="attachment_id", type=str, is_optional=True, is_list=False),
     "mime_type": FieldSchema(name="mime_type", type=str, is_optional=True, is_list=False),
@@ -1235,12 +1216,12 @@ VEHICLE_COMPETITION_DETAILS_SCHEMA: dict[str, FieldSchema] = {
         name="original_solicitation_date", type=date, is_optional=True, is_list=False
     ),
     "other_than_full_and_open_competition": FieldSchema(
-        name="other_than_full_and_open_competition", type=dict, is_optional=True, is_list=False
+        name="other_than_full_and_open_competition", type=str, is_optional=True, is_list=False
     ),
     "set_aside": FieldSchema(name="set_aside", type=str, is_optional=True, is_list=False),
     "simplified_procedures_for_certain_commercial_items": FieldSchema(
         name="simplified_procedures_for_certain_commercial_items",
-        type=str,
+        type=bool,
         is_optional=True,
         is_list=False,
     ),
@@ -1259,32 +1240,53 @@ VEHICLE_COMPETITION_DETAILS_SCHEMA: dict[str, FieldSchema] = {
 }
 
 
+# A vehicle's `agency_details`; the full shape sends each office as JSON text, which decodes to the same payload.
+VEHICLE_AGENCY_DETAILS_SCHEMA: dict[str, FieldSchema] = {
+    "awarding_office": FieldSchema(
+        name="awarding_office",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="OrganizationOffice",
+    ),
+    "funding_office": FieldSchema(
+        name="funding_office",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="OrganizationOffice",
+    ),
+}
+
+
 # Vehicles expose a "metrics(...)" expansion bundling computed metrics.
 VEHICLE_METRICS_SCHEMA: dict[str, FieldSchema] = {
     "avg_offers_received": FieldSchema(
-        name="avg_offers_received", type=float, is_optional=True, is_list=False
+        name="avg_offers_received", type=Decimal, is_optional=True, is_list=False
     ),
     "award_concentration_hhi": FieldSchema(
-        name="award_concentration_hhi", type=float, is_optional=True, is_list=False
+        name="award_concentration_hhi", type=Decimal, is_optional=True, is_list=False
     ),
     "order_concentration_hhi": FieldSchema(
-        name="order_concentration_hhi", type=float, is_optional=True, is_list=False
+        name="order_concentration_hhi", type=Decimal, is_optional=True, is_list=False
     ),
-    "competed_rate": FieldSchema(name="competed_rate", type=float, is_optional=True, is_list=False),
+    "competed_rate": FieldSchema(
+        name="competed_rate", type=Decimal, is_optional=True, is_list=False
+    ),
     "using_agency_count": FieldSchema(
         name="using_agency_count", type=int, is_optional=True, is_list=False
     ),
     "avg_order_value": FieldSchema(
-        name="avg_order_value", type=float, is_optional=True, is_list=False
+        name="avg_order_value", type=Decimal, is_optional=True, is_list=False
     ),
     "max_order_value": FieldSchema(
-        name="max_order_value", type=float, is_optional=True, is_list=False
+        name="max_order_value", type=Decimal, is_optional=True, is_list=False
     ),
     "top_recipient_share": FieldSchema(
-        name="top_recipient_share", type=float, is_optional=True, is_list=False
+        name="top_recipient_share", type=Decimal, is_optional=True, is_list=False
     ),
     "recent_obligations_24mo": FieldSchema(
-        name="recent_obligations_24mo", type=float, is_optional=True, is_list=False
+        name="recent_obligations_24mo", type=Decimal, is_optional=True, is_list=False
     ),
     "recent_orders_24mo": FieldSchema(
         name="recent_orders_24mo", type=int, is_optional=True, is_list=False
@@ -1293,7 +1295,7 @@ VEHICLE_METRICS_SCHEMA: dict[str, FieldSchema] = {
         name="days_since_last_order", type=int, is_optional=True, is_list=False
     ),
     "obligation_to_ceiling_ratio": FieldSchema(
-        name="obligation_to_ceiling_ratio", type=float, is_optional=True, is_list=False
+        name="obligation_to_ceiling_ratio", type=Decimal, is_optional=True, is_list=False
     ),
 }
 
@@ -1306,7 +1308,7 @@ IDV_SCHEMA: dict[str, FieldSchema] = {
     "piid": FieldSchema(name="piid", type=str, is_optional=True, is_list=False),
     # Core fields
     "award_date": FieldSchema(name="award_date", type=date, is_optional=True, is_list=False),
-    "naics_code": FieldSchema(name="naics_code", type=int, is_optional=True, is_list=False),
+    "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
     "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
     "total_contract_value": FieldSchema(
         name="total_contract_value", type=Decimal, is_optional=True, is_list=False
@@ -1383,7 +1385,7 @@ IDV_SCHEMA: dict[str, FieldSchema] = {
         type=dict,
         is_optional=True,
         is_list=True,
-        nested_model="Transaction",
+        nested_model="AwardTransaction",
     ),
     "subawards_summary": FieldSchema(
         name="subawards_summary",
@@ -1412,7 +1414,7 @@ IDV_SCHEMA: dict[str, FieldSchema] = {
         type=dict,
         is_optional=True,
         is_list=False,
-        nested_model="NaicsCodeDescription",
+        nested_model="CodeDescription",
     ),
     "psc": FieldSchema(
         name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
@@ -1468,7 +1470,11 @@ VEHICLE_SCHEMA: dict[str, FieldSchema] = {
     "contract_type": FieldSchema(name="contract_type", type=dict, is_optional=True, is_list=False),
     # Deprecated: recomputed from IDVs at request time. Upstream sends `Deprecation: true`.
     "agency_details": FieldSchema(
-        name="agency_details", type=dict, is_optional=True, is_list=False
+        name="agency_details",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="VehicleAgencyDetails",
     ),
     # The API sends the same list as `descriptions` here.
     "description": FieldSchema(name="description", type=str, is_optional=True, is_list=True),
@@ -1510,7 +1516,7 @@ VEHICLE_SCHEMA: dict[str, FieldSchema] = {
         name="solicitation_date", type=date, is_optional=True, is_list=False
     ),
     "opportunity_id": FieldSchema(name="opportunity_id", type=str, is_optional=True, is_list=False),
-    "naics_code": FieldSchema(name="naics_code", type=int, is_optional=True, is_list=False),
+    "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
     # Expand form: shape=naics(code,description). Server PR #2259 also accepts
     # naics_code(...) as an alias which the SDK parser normalizes to naics.
     "naics": FieldSchema(
@@ -1518,7 +1524,7 @@ VEHICLE_SCHEMA: dict[str, FieldSchema] = {
         type=dict,
         is_optional=True,
         is_list=False,
-        nested_model="NaicsCodeDescription",
+        nested_model="CodeDescription",
     ),
     "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
     # Expand form: shape=psc(code,description). Server PR #2259 also accepts
@@ -1594,6 +1600,13 @@ OTA_SCHEMA: dict[str, FieldSchema] = {
         is_list=True,
         nested_model="FiscalYearObligation",
     ),
+    "transactions": FieldSchema(
+        name="transactions",
+        type=dict,
+        is_optional=True,
+        is_list=True,
+        nested_model="AwardTransaction",
+    ),
 }
 
 # OTIDV (Other Transaction IDV) - IDV-like
@@ -1620,6 +1633,13 @@ OTIDV_SCHEMA: dict[str, FieldSchema] = {
         is_optional=True,
         is_list=True,
         nested_model="FiscalYearObligation",
+    ),
+    "transactions": FieldSchema(
+        name="transactions",
+        type=dict,
+        is_optional=True,
+        is_list=True,
+        nested_model="AwardTransaction",
     ),
 }
 
@@ -1914,9 +1934,9 @@ GSA_ELIBRARY_CONTRACT_SCHEMA: dict[str, FieldSchema] = {
 # IT Dashboard Investment
 ITDASHBOARD_INVESTMENT_SCHEMA: dict[str, FieldSchema] = {
     "uii": FieldSchema(name="uii", type=str, is_optional=False, is_list=False),
-    "agency_code": FieldSchema(name="agency_code", type=int, is_optional=True, is_list=False),
+    "agency_code": FieldSchema(name="agency_code", type=str, is_optional=True, is_list=False),
     "agency_name": FieldSchema(name="agency_name", type=str, is_optional=True, is_list=False),
-    "bureau_code": FieldSchema(name="bureau_code", type=int, is_optional=True, is_list=False),
+    "bureau_code": FieldSchema(name="bureau_code", type=str, is_optional=True, is_list=False),
     "bureau_name": FieldSchema(name="bureau_name", type=str, is_optional=True, is_list=False),
     "investment_title": FieldSchema(
         name="investment_title", type=str, is_optional=True, is_list=False
@@ -2316,6 +2336,26 @@ ASSISTANCE_AWARD_SCHEMA: dict[str, FieldSchema] = {
 # SCHEMA REGISTRY MAPPING
 # ============================================================================
 
+# One action on an award: its `action_type` is a code object from the `/transactions/` sub-routes and a bare code in the `transactions` expand.
+AWARD_TRANSACTION_SCHEMA: dict[str, FieldSchema] = {
+    "modification_number": FieldSchema(
+        name="modification_number", type=str, is_optional=True, is_list=False
+    ),
+    "transaction_date": FieldSchema(
+        name="transaction_date", type=date, is_optional=True, is_list=False
+    ),
+    "obligated": FieldSchema(name="obligated", type=Decimal, is_optional=True, is_list=False),
+    "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
+    "action_type": FieldSchema(
+        name="action_type",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
+    ),
+}
+
+
 EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "Office": OFFICE_SCHEMA,
     "AwardOffice": AWARD_OFFICE_SCHEMA,
@@ -2330,7 +2370,6 @@ EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "ParentAward": PARENT_AWARD_SCHEMA,
     "LegislativeMandates": LEGISLATIVE_MANDATES_SCHEMA,
     "SubawardsSummary": SUBAWARDS_SUMMARY_SCHEMA,
-    "Transaction": TRANSACTION_SCHEMA,
     "FiscalYearObligation": FISCAL_YEAR_OBLIGATION_SCHEMA,
     "Department": DEPARTMENT_SCHEMA,
     "Contact": CONTACT_SCHEMA,
@@ -2356,11 +2395,11 @@ EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "Vehicle": VEHICLE_SCHEMA,
     "IDV": IDV_SCHEMA,
     "VehicleCompetitionDetails": VEHICLE_COMPETITION_DETAILS_SCHEMA,
+    "VehicleAgencyDetails": VEHICLE_AGENCY_DETAILS_SCHEMA,
     "VehicleMetrics": VEHICLE_METRICS_SCHEMA,
     # Nested schemas for Grant fields
     "CFDANumber": CFDA_NUMBER_SCHEMA,
     "CodeDescription": CODE_DESCRIPTION_SCHEMA,
-    "NaicsCodeDescription": NAICS_CODE_DESCRIPTION_SCHEMA,
     "ContractVehicle": CONTRACT_VEHICLE_SCHEMA,
     "GrantAttachment": GRANT_ATTACHMENT_SCHEMA,
     # Additional list endpoints
@@ -2390,6 +2429,7 @@ EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "AssistancePeriodOfPerformance": ASSISTANCE_PERIOD_OF_PERFORMANCE_SCHEMA,
     "AssistanceAwardListing": ASSISTANCE_AWARD_LISTING_SCHEMA,
     "AssistanceTransaction": ASSISTANCE_TRANSACTION_SCHEMA,
+    "AwardTransaction": AWARD_TRANSACTION_SCHEMA,
 }
 
 

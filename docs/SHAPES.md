@@ -357,6 +357,159 @@ DASHBOARD_SHAPE = "key,piid,recipient(display_name),total_contract_value"
 contracts = client.list_contracts(shape=DASHBOARD_SHAPE, limit=50)
 ```
 
+## Field types
+
+Each field decodes to one type wherever it appears, whichever JSON form the API sends it in:
+
+- Codes and identifiers (NAICS, PSC, UEI, CAGE, agency and department codes, and `*_number` identifiers) are `str`. One the API sends as a JSON integer comes back as its decimal string, without the zero padding the integer already lost.
+- Counts, ranks, years, and indexes are `int`, read from a digit string too.
+- Amounts and ratios are `Decimal`, from a JSON number or a numeric string such as `"0.00"`.
+- `Y`/`N` flags such as `government_furnished_property` are `bool`.
+- Dates are `date`, from `2001-05-01` or `20010501`. Datetimes are timezone-aware `datetime`s, and one the API sends without a UTC offset is read as UTC.
+- A value in none of its type's forms raises `ModelInstantiationError` naming the field.
+
+### Changed in 2.0.0
+
+Each field whose decoded value changed since 1.21.0, at the model that owns it; a copy elsewhere, such as a vehicle's awardees and orders or an IDV's awards, changed the same way. A typed record is a `dict` with attribute access. Every `datetime` the API sends without a UTC offset is also read as UTC now, where 1.x returned it naive.
+
+| Model | Field | 1.21.0 returned | 2.0.0 returns |
+| --- | --- | --- | --- |
+| `AssistanceListing` | `number` | `Decimal` | `str` |
+| `BudgetAccount` | `actual_vs_requested_contract` | `float` | `Decimal` |
+| `BudgetAccount` | `actual_vs_requested_contract_capped` | `float` | `Decimal` |
+| `BudgetAccount` | `appendix.request` | `dict` | a typed record |
+| `BudgetAccount` | `apportioned` | `float` | `Decimal` |
+| `BudgetAccount` | `apportioned_to_enacted_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `apportioned_to_enacted_pct_capped` | `float` | `Decimal` |
+| `BudgetAccount` | `assistance_obligated` | `float` | `Decimal` |
+| `BudgetAccount` | `assistance_outlayed` | `float` | `Decimal` |
+| `BudgetAccount` | `assistance_share_of_obligated` | `float` | `Decimal` |
+| `BudgetAccount` | `assistance_share_of_obligated_capped` | `float` | `Decimal` |
+| `BudgetAccount` | `ba_growth_next_year` | `float` | `Decimal` |
+| `BudgetAccount` | `ba_growth_next_year_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `contract_obligated` | `float` | `Decimal` |
+| `BudgetAccount` | `contract_obligated_5yr_cagr` | `float` | `Decimal` |
+| `BudgetAccount` | `contract_obligated_estimated` | `float` | `Decimal` |
+| `BudgetAccount` | `contract_obligated_yoy_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `contract_outlayed` | `float` | `Decimal` |
+| `BudgetAccount` | `contract_share_of_obligated` | `float` | `Decimal` |
+| `BudgetAccount` | `contract_share_of_obligated_capped` | `float` | `Decimal` |
+| `BudgetAccount` | `enacted_ba` | `float` | `Decimal` |
+| `BudgetAccount` | `enacted_ba_5yr_cagr` | `float` | `Decimal` |
+| `BudgetAccount` | `enacted_ba_yoy_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `enacted_to_requested_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `enacted_to_requested_pct_capped` | `float` | `Decimal` |
+| `BudgetAccount` | `next_year_requested_ba` | `float` | `Decimal` |
+| `BudgetAccount` | `obligated_to_apportioned_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `obligated_to_apportioned_pct_capped` | `float` | `Decimal` |
+| `BudgetAccount` | `obligated_to_enacted_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `obligated_to_enacted_pct_capped` | `float` | `Decimal` |
+| `BudgetAccount` | `obligated_total` | `float` | `Decimal` |
+| `BudgetAccount` | `obligated_yoy_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `outlayed_to_obligated_pct` | `float` | `Decimal` |
+| `BudgetAccount` | `outlayed_to_obligated_pct_capped` | `float` | `Decimal` |
+| `BudgetAccount` | `outlayed_total` | `float` | `Decimal` |
+| `BudgetAccount` | `requested_ba` | `float` | `Decimal` |
+| `BudgetAccount` | `requested_contractual_services` | `float` | `Decimal` |
+| `BudgetAccount` | `requested_personnel_share` | `float` | `Decimal` |
+| `BudgetAccount` | `source_anomalies` | a list of `dict` | a list of typed records |
+| `BudgetAccount` | `unlinked_obligated` | the JSON value as sent | `Decimal` |
+| `BudgetAccount` | `unobligated_balance` | `float` | `Decimal` |
+| `BudgetAccount` | `unobligated_pct` | `float` | `Decimal` |
+| `Contract` | `government_furnished_property` | `str` | `bool` |
+| `Contract` | `local_area_set_aside` | `str` | `bool` |
+| `Contract` | `naics_code` | `int` | `str` |
+| `Contract` | `price_evaluation_percent_difference` | `str` | `Decimal` |
+| `Contract` | `purchase_card_as_payment_method` | `str` | `bool` |
+| `Contract` | `simplified_procedures_for_certain_commercial_items` | `str` | `bool` |
+| `Contract` | `transactions.action_type` | `dict` or `str` | a typed record, or the bare code where the API sends only that |
+| `Contract` | `vehicle.last_date_to_order` | `str` | `date` |
+| `Department` | `code` | `int` | `str` |
+| `DibbsRfq` | `set_aside` | `str` | `bool` |
+| `Entity` | `entity_start_date` | `str` | `date` |
+| `Entity` | `exclusion_status_flag` | `str` | `bool` |
+| `Entity` | `federal_obligations.active` | `dict` | a typed record |
+| `Entity` | `federal_obligations.total` | `dict` | a typed record |
+| `Entity` | `past_performance.summary` | `dict` | a typed record |
+| `Entity` | `past_performance.top_agencies` | a list of `dict` | a list of typed records |
+| `Entity` | `workforce.last_verified` | `str` | `date` |
+| `Exclusion` | `delisted_at` | `str` | `date` |
+| `Exclusion` | `termination_date` | `str` | `date` |
+| `Forecast` | `display.primary_contact` | `dict` | a typed record |
+| `Grant` | `funding_details.award_ceiling` | `int` | `Decimal` |
+| `Grant` | `funding_details.award_floor` | `int` | `Decimal` |
+| `Grant` | `funding_details.estimated_total_funding` | `int` | `Decimal` |
+| `IDV` | `fee_range_lower_value` | `int` | `Decimal` |
+| `IDV` | `fee_range_upper_value` | `int` | `Decimal` |
+| `IDV` | `government_furnished_property` | `str` | `bool` |
+| `IDV` | `local_area_set_aside` | `str` | `bool` |
+| `IDV` | `naics_code` | `int` | `str` |
+| `IDV` | `simplified_procedures_for_certain_commercial_items` | `str` | `bool` |
+| `IDV` | `subawards_summary.count` | the JSON value as sent | `int` |
+| `IDV` | `transactions.action_type` | `str` | a typed record, or the bare code where the API sends only that |
+| `ITDashboardInvestment` | `agency_code` | `int` | `str` |
+| `ITDashboardInvestment` | `bureau_code` | `int` | `str` |
+| `ITDashboardInvestment` | `details.national_security_system_identifier` | `int` | `str` |
+| `MasSin` | `expiration_date` | `str` | `date` |
+| `Naics` | `code` | `int` | `str` |
+| `Naics` | `federal_obligations.active` | `dict` | a typed record |
+| `Naics` | `federal_obligations.total` | `dict` | a typed record |
+| `Naics` | `size_standards.revenue_limit` | `int` | `Decimal` |
+| `Notice` | `attachments.posted_date` | `str` | `datetime` |
+| `Notice` | `award_amount` | `str` | `Decimal` |
+| `OTA` | `consortia` | `str` | `bool` |
+| `OTA` | `transactions.action_type` | `str` | a typed record, or the bare code where the API sends only that |
+| `OTA` | `transactions.obligated` | `float` | `Decimal` |
+| `OTIDV` | `consortia` | `str` | `bool` |
+| `OTIDV` | `transactions.action_type` | `str` | a typed record, or the bare code where the API sends only that |
+| `OTIDV` | `transactions.obligated` | `float` | `Decimal` |
+| `Opportunity` | `attachments.posted_date` | `date` | `datetime` |
+| `Opportunity` | `award_amount` | `str` | `Decimal` |
+| `Opportunity` | `awards.award_amount` | the JSON value as sent | `Decimal` |
+| `Opportunity` | `naics_code` | `int` | `str` |
+| `Opportunity` | `notice_history.index` | `str` | `int` |
+| `Opportunity` | `notice_history.posted_date` | `date` | `datetime` |
+| `Organization` | `budget_appropriation.summary` | `dict` | a typed record |
+| `Organization` | `budget_appropriation.top_accounts` | a list of `dict` | a list of typed records |
+| `Organization` | `budget_spending.summary` | `dict` | a typed record |
+| `Organization` | `budget_spending.top_accounts` | a list of `dict` | a list of typed records |
+| `Organization` | `end_date` | the JSON value as sent | `datetime` |
+| `Organization` | `obligation_rank` | the JSON value as sent | `int` |
+| `PSC` | `current.end_date` | the JSON value as sent | `date` |
+| `PSC` | `level_1_category_code` | `int` | `str` |
+| `PSC` | `level_2_category_code` | `Decimal` | `str` |
+| `Protest` | `decision_date` | `datetime` | `date` |
+| `Protest` | `dockets.decision_date` | `datetime` | `date` |
+| `Protest` | `dockets.due_date` | `datetime` | `date` |
+| `Protest` | `dockets.filed_date` | `datetime` | `date` |
+| `Protest` | `dockets.posted_date` | `datetime` | `date` |
+| `Protest` | `due_date` | `datetime` | `date` |
+| `Protest` | `filed_date` | `datetime` | `date` |
+| `Protest` | `posted_date` | `datetime` | `date` |
+| `SbirSolicitation` | `documents.n_chars` | the JSON value as sent | `int` |
+| `SbirSolicitation` | `documents.n_pages` | the JSON value as sent | `int` |
+| `SbirSolicitation` | `solicitation_number` | `Decimal` | `str` |
+| `SbirTopic` | `solicitation.out_of_cycle` | the JSON value as sent | `bool` |
+| `SbirTopic` | `solicitation.solicitation_number` | `Decimal` | `str` |
+| `SbirTopic` | `solicitation_number` | `Decimal` | `str` |
+| `SledOpportunity` | `category_codes` | a list of `dict` | a list of typed records |
+| `Subaward` | `fsrs_details.last_modified_date` | `date` | `datetime` |
+| `Subaward` | `subaward_details.action_date` | `date` | `datetime` |
+| `Subaward` | `subaward_details.amount` | `float` | `Decimal` |
+| `Vehicle` | `agency_details` | `dict` | a typed record |
+| `Vehicle` | `competition_details.simplified_procedures_for_certain_commercial_items` | `str` | `bool` |
+| `Vehicle` | `last_date_to_order` | `str` | `date` |
+| `Vehicle` | `metrics.avg_offers_received` | `float` | `Decimal` |
+| `Vehicle` | `metrics.avg_order_value` | `float` | `Decimal` |
+| `Vehicle` | `metrics.award_concentration_hhi` | `float` | `Decimal` |
+| `Vehicle` | `metrics.competed_rate` | `float` | `Decimal` |
+| `Vehicle` | `metrics.max_order_value` | `float` | `Decimal` |
+| `Vehicle` | `metrics.obligation_to_ceiling_ratio` | `float` | `Decimal` |
+| `Vehicle` | `metrics.order_concentration_hhi` | `float` | `Decimal` |
+| `Vehicle` | `metrics.recent_obligations_24mo` | `float` | `Decimal` |
+| `Vehicle` | `metrics.top_recipient_share` | `float` | `Decimal` |
+
+
 ## Field Reference
 
 ### Common Contract Fields
@@ -364,7 +517,6 @@ contracts = client.list_contracts(shape=DASHBOARD_SHAPE, limit=50)
 **Identifiers:**
 - `key` - Unique contract identifier
 - `piid` - Procurement Instrument Identifier
-- `award_id` - Award identifier
 
 **Basic Info:**
 - `description` - Contract description
@@ -374,12 +526,11 @@ contracts = client.list_contracts(shape=DASHBOARD_SHAPE, limit=50)
 **Financial:**
 - `total_contract_value` - Total contract value
 - `obligated` - Total obligated amount (note: field is `obligated`, not `total_obligated`)
-- `award_amount` - Initial award amount
 
 **Parties:**
 - `recipient(...)` - The vendor/recipient
-- `awarding_agency(...)` - The agency awarding the contract
-- `funding_agency(...)` - The agency funding the contract
+- `awarding_office(...)` - The office awarding the contract
+- `funding_office(...)` - The office funding the contract
 
 **Classification:**
 - `naics(code,description)` - Industry classification

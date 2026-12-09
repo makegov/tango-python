@@ -429,7 +429,7 @@ class TestTangoClient:
                     "description": "OTIDV",
                     "total_contract_value": "100000.00",
                     "obligated": "50000.00",
-                    "idv_type": {},
+                    "idv_type": "O",
                 }
             ],
         }
@@ -577,7 +577,7 @@ class TestTangoClient:
         assert call_args[1]["url"].endswith("/api/itdashboard/021-000000001/")
         assert call_args[1]["params"]["shape"] == ShapeConfig.ITDASHBOARD_INVESTMENTS_COMPREHENSIVE
         assert investment["uii"] == "021-000000001"
-        assert investment["agency_code"] == 21
+        assert investment["agency_code"] == "21"
 
     @patch("tango.client.httpx.Client.request")
     def test_list_itdashboard_investments_funding_expansion(self, mock_request):
@@ -862,7 +862,7 @@ class TestTangoClient:
                     "id": 7,
                     "attribution_status": "estimated",
                     "attribution_confidence": "low",
-                    "contract_obligated_estimated": "1250000.00",
+                    "contract_obligated_estimated": 1250000.5,
                 }
             ],
         }
@@ -880,7 +880,7 @@ class TestTangoClient:
             "contract_obligated_estimated",
         ]
         assert page.results[0]["attribution_status"] == "estimated"
-        assert page.results[0]["contract_obligated_estimated"] == "1250000.00"
+        assert page.results[0]["contract_obligated_estimated"] == Decimal("1250000.5")
 
     @pytest.mark.parametrize(
         ("method", "route", "filters"),
@@ -2462,10 +2462,8 @@ class TestParsers:
         assert result is None
 
     def test_parse_date_invalid(self):
-        """Test _parse_date with invalid format"""
-        client = TangoClient()
-        result = client._parse_date("invalid-date")
-        assert result is None
+        with pytest.raises(ValueError, match="'invalid-date'"):
+            TangoClient()._parse_date("invalid-date")
 
     def test_parse_datetime_iso(self):
         """Test _parse_datetime with ISO format"""
@@ -2481,10 +2479,8 @@ class TestParsers:
         assert result is None
 
     def test_parse_datetime_invalid(self):
-        """Test _parse_datetime with invalid format"""
-        client = TangoClient()
-        result = client._parse_datetime("invalid")
-        assert result is None
+        with pytest.raises(ValueError, match="'invalid'"):
+            TangoClient()._parse_datetime("invalid")
 
     def test_parse_decimal_valid(self):
         """Test _parse_decimal with valid value"""
@@ -2499,10 +2495,8 @@ class TestParsers:
         assert result is None
 
     def test_parse_decimal_invalid(self):
-        """Test _parse_decimal with invalid value"""
-        client = TangoClient()
-        result = client._parse_decimal("not-a-number")
-        assert result is None
+        with pytest.raises(ValueError, match="'not-a-number'"):
+            TangoClient()._parse_decimal("not-a-number")
 
     def test_parse_location_complete(self):
         """Test _parse_location with full data"""

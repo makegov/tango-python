@@ -13,6 +13,21 @@ from decimal import Decimal  # noqa: F401
 
 from tango.shapes.schema import FieldSchema
 
+ACTIVE_SCHEMA: dict[str, FieldSchema] = {
+    "awards_count": FieldSchema(name="awards_count", type=int, is_optional=True, is_list=False),
+    "awards_obligated": FieldSchema(
+        name="awards_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "idv_count": FieldSchema(name="idv_count", type=int, is_optional=True, is_list=False),
+}
+
+ACTIVE2_SCHEMA: dict[str, FieldSchema] = {
+    "awards_count": FieldSchema(name="awards_count", type=int, is_optional=True, is_list=False),
+    "awards_obligated": FieldSchema(
+        name="awards_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+}
+
 ADDITIONAL_INFO_SCHEMA: dict[str, FieldSchema] = {
     "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
     "link": FieldSchema(name="link", type=str, is_optional=True, is_list=False),
@@ -63,7 +78,9 @@ APPENDIX_SCHEMA: dict[str, FieldSchema] = {
         name="narrative_length", type=int, is_optional=True, is_list=False
     ),
     "on_off_budget": FieldSchema(name="on_off_budget", type=str, is_optional=True, is_list=False),
-    "request": FieldSchema(name="request", type=dict, is_optional=True, is_list=False),
+    "request": FieldSchema(
+        name="request", type=dict, is_optional=True, is_list=False, nested_model="Request"
+    ),
     "subfunction_code": FieldSchema(
         name="subfunction_code", type=str, is_optional=True, is_list=False
     ),
@@ -72,23 +89,6 @@ APPENDIX_SCHEMA: dict[str, FieldSchema] = {
 ARCHIVE_SCHEMA: dict[str, FieldSchema] = {
     "date": FieldSchema(name="date", type=date, is_optional=True, is_list=False),
     "type": FieldSchema(name="type", type=str, is_optional=True, is_list=False),
-}
-
-ATTACHMENTS_SCHEMA: dict[str, FieldSchema] = {
-    "attachment_id": FieldSchema(name="attachment_id", type=str, is_optional=True, is_list=False),
-    "doc_role": FieldSchema(name="doc_role", type=str, is_optional=True, is_list=False),
-    "doc_role_alt": FieldSchema(name="doc_role_alt", type=str, is_optional=True, is_list=False),
-    "extracted_text": FieldSchema(name="extracted_text", type=str, is_optional=True, is_list=False),
-    "extraction_status": FieldSchema(
-        name="extraction_status", type=str, is_optional=True, is_list=False
-    ),
-    "file_size": FieldSchema(name="file_size", type=int, is_optional=True, is_list=False),
-    "mime_type": FieldSchema(name="mime_type", type=str, is_optional=True, is_list=False),
-    "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
-    "posted_date": FieldSchema(name="posted_date", type=str, is_optional=True, is_list=False),
-    "resource_id": FieldSchema(name="resource_id", type=str, is_optional=True, is_list=False),
-    "type": FieldSchema(name="type", type=str, is_optional=True, is_list=False),
-    "url": FieldSchema(name="url", type=str, is_optional=True, is_list=False),
 }
 
 ATTACHMENTS2_SCHEMA: dict[str, FieldSchema] = {
@@ -157,8 +157,8 @@ AWARDING_OFFICE_SCHEMA: dict[str, FieldSchema] = {
     ),
 }
 
-AWARDS2_SCHEMA: dict[str, FieldSchema] = {
-    "award_amount": FieldSchema(name="award_amount", type=str, is_optional=True, is_list=False),
+AWARDS3_SCHEMA: dict[str, FieldSchema] = {
+    "award_amount": FieldSchema(name="award_amount", type=Decimal, is_optional=True, is_list=False),
     "award_date": FieldSchema(name="award_date", type=date, is_optional=True, is_list=False),
     "award_number": FieldSchema(name="award_number", type=str, is_optional=True, is_list=False),
     "awardee": FieldSchema(name="awardee", type=str, is_optional=True, is_list=False),
@@ -172,8 +172,12 @@ BUDGET_APPROPRIATION_SCHEMA: dict[str, FieldSchema] = {
     "fiscal_year": FieldSchema(name="fiscal_year", type=int, is_optional=True, is_list=False),
     "n_accounts": FieldSchema(name="n_accounts", type=int, is_optional=True, is_list=False),
     "scope": FieldSchema(name="scope", type=str, is_optional=True, is_list=False),
-    "summary": FieldSchema(name="summary", type=dict, is_optional=True, is_list=False),
-    "top_accounts": FieldSchema(name="top_accounts", type=dict, is_optional=True, is_list=True),
+    "summary": FieldSchema(
+        name="summary", type=dict, is_optional=True, is_list=False, nested_model="Summary2"
+    ),
+    "top_accounts": FieldSchema(
+        name="top_accounts", type=dict, is_optional=True, is_list=True, nested_model="TopAccounts"
+    ),
 }
 
 BUDGET_SPENDING_SCHEMA: dict[str, FieldSchema] = {
@@ -184,8 +188,17 @@ BUDGET_SPENDING_SCHEMA: dict[str, FieldSchema] = {
     "organization_id": FieldSchema(
         name="organization_id", type=str, is_optional=True, is_list=False
     ),
-    "summary": FieldSchema(name="summary", type=dict, is_optional=True, is_list=False),
-    "top_accounts": FieldSchema(name="top_accounts", type=dict, is_optional=True, is_list=True),
+    "summary": FieldSchema(
+        name="summary", type=dict, is_optional=True, is_list=False, nested_model="Summary3"
+    ),
+    "top_accounts": FieldSchema(
+        name="top_accounts", type=dict, is_optional=True, is_list=True, nested_model="TopAccounts2"
+    ),
+}
+
+CATEGORY_CODES_SCHEMA: dict[str, FieldSchema] = {
+    "code": FieldSchema(name="code", type=str, is_optional=True, is_list=False),
+    "scheme": FieldSchema(name="scheme", type=str, is_optional=True, is_list=False),
 }
 
 CHILDREN_SCHEMA: dict[str, FieldSchema] = {
@@ -203,14 +216,14 @@ CHILDREN_SCHEMA: dict[str, FieldSchema] = {
 CURRENT_SCHEMA: dict[str, FieldSchema] = {
     "active": FieldSchema(name="active", type=bool, is_optional=True, is_list=False),
     "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
-    "end_date": FieldSchema(name="end_date", type=str, is_optional=True, is_list=False),
+    "end_date": FieldSchema(name="end_date", type=date, is_optional=True, is_list=False),
     "excludes": FieldSchema(name="excludes", type=str, is_optional=True, is_list=False),
     "includes": FieldSchema(name="includes", type=str, is_optional=True, is_list=False),
     "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
     "start_date": FieldSchema(name="start_date", type=date, is_optional=True, is_list=False),
 }
 
-DECISIONS_SCHEMA: dict[str, FieldSchema] = {
+DECISIONS2_SCHEMA: dict[str, FieldSchema] = {
     "courtlistener_url": FieldSchema(
         name="courtlistener_url", type=str, is_optional=True, is_list=False
     ),
@@ -225,7 +238,7 @@ DECISIONS_SCHEMA: dict[str, FieldSchema] = {
 DEPARTMENT2_SCHEMA: dict[str, FieldSchema] = {
     "abbreviation": FieldSchema(name="abbreviation", type=str, is_optional=True, is_list=False),
     "cgac": FieldSchema(name="cgac", type=str, is_optional=True, is_list=False),
-    "code": FieldSchema(name="code", type=int, is_optional=True, is_list=False),
+    "code": FieldSchema(name="code", type=str, is_optional=True, is_list=False),
     "congressional_justification": FieldSchema(
         name="congressional_justification", type=str, is_optional=True, is_list=False
     ),
@@ -261,7 +274,7 @@ DETAILS_SCHEMA: dict[str, FieldSchema] = {
         name="mission_support_investment_categories", type=str, is_optional=True, is_list=False
     ),
     "national_security_system_identifier": FieldSchema(
-        name="national_security_system_identifier", type=int, is_optional=True, is_list=False
+        name="national_security_system_identifier", type=str, is_optional=True, is_list=False
     ),
     "previous_uii": FieldSchema(name="previous_uii", type=str, is_optional=True, is_list=False),
     "public_urls": FieldSchema(name="public_urls", type=str, is_optional=True, is_list=False),
@@ -269,7 +282,7 @@ DETAILS_SCHEMA: dict[str, FieldSchema] = {
         name="shared_services_category", type=str, is_optional=True, is_list=False
     ),
     "shared_services_identifier": FieldSchema(
-        name="shared_services_identifier", type=int, is_optional=True, is_list=False
+        name="shared_services_identifier", type=str, is_optional=True, is_list=False
     ),
 }
 
@@ -291,7 +304,11 @@ DISPLAY_SCHEMA: dict[str, FieldSchema] = {
         name="place_of_performance", type=str, is_optional=True, is_list=False
     ),
     "primary_contact": FieldSchema(
-        name="primary_contact", type=dict, is_optional=True, is_list=False
+        name="primary_contact",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="PrimaryContact",
     ),
     "set_aside": FieldSchema(name="set_aside", type=str, is_optional=True, is_list=False),
     "status": FieldSchema(name="status", type=str, is_optional=True, is_list=False),
@@ -306,8 +323,8 @@ DOCUMENTS_SCHEMA: dict[str, FieldSchema] = {
     ),
     "file_size": FieldSchema(name="file_size", type=int, is_optional=True, is_list=False),
     "filename": FieldSchema(name="filename", type=str, is_optional=True, is_list=False),
-    "n_chars": FieldSchema(name="n_chars", type=str, is_optional=True, is_list=False),
-    "n_pages": FieldSchema(name="n_pages", type=str, is_optional=True, is_list=False),
+    "n_chars": FieldSchema(name="n_chars", type=int, is_optional=True, is_list=False),
+    "n_pages": FieldSchema(name="n_pages", type=int, is_optional=True, is_list=False),
     "s3_key": FieldSchema(name="s3_key", type=str, is_optional=True, is_list=False),
 }
 
@@ -318,8 +335,21 @@ ESTIMATED_VALUE_SCHEMA: dict[str, FieldSchema] = {
 }
 
 FEDERAL_OBLIGATIONS_SCHEMA: dict[str, FieldSchema] = {
-    "active": FieldSchema(name="active", type=dict, is_optional=True, is_list=False),
-    "total": FieldSchema(name="total", type=dict, is_optional=True, is_list=False),
+    "active": FieldSchema(
+        name="active", type=dict, is_optional=True, is_list=False, nested_model="Active"
+    ),
+    "total": FieldSchema(
+        name="total", type=dict, is_optional=True, is_list=False, nested_model="Total"
+    ),
+}
+
+FEDERAL_OBLIGATIONS2_SCHEMA: dict[str, FieldSchema] = {
+    "active": FieldSchema(
+        name="active", type=dict, is_optional=True, is_list=False, nested_model="Active2"
+    ),
+    "total": FieldSchema(
+        name="total", type=dict, is_optional=True, is_list=False, nested_model="Active2"
+    ),
 }
 
 FUNDING_SCHEMA: dict[str, FieldSchema] = {
@@ -362,10 +392,12 @@ FUNDING_SCHEMA: dict[str, FieldSchema] = {
 }
 
 FUNDING_DETAILS_SCHEMA: dict[str, FieldSchema] = {
-    "award_ceiling": FieldSchema(name="award_ceiling", type=int, is_optional=True, is_list=False),
-    "award_floor": FieldSchema(name="award_floor", type=int, is_optional=True, is_list=False),
+    "award_ceiling": FieldSchema(
+        name="award_ceiling", type=Decimal, is_optional=True, is_list=False
+    ),
+    "award_floor": FieldSchema(name="award_floor", type=Decimal, is_optional=True, is_list=False),
     "estimated_total_funding": FieldSchema(
-        name="estimated_total_funding", type=int, is_optional=True, is_list=False
+        name="estimated_total_funding", type=Decimal, is_optional=True, is_list=False
     ),
     "expected_number_of_awards": FieldSchema(
         name="expected_number_of_awards", type=int, is_optional=True, is_list=False
@@ -373,7 +405,7 @@ FUNDING_DETAILS_SCHEMA: dict[str, FieldSchema] = {
 }
 
 GRANT2_SCHEMA: dict[str, FieldSchema] = {
-    "grant_id": FieldSchema(name="grant_id", type=str, is_optional=True, is_list=False),
+    "grant_id": FieldSchema(name="grant_id", type=int, is_optional=True, is_list=False),
     "opportunity_number": FieldSchema(
         name="opportunity_number", type=str, is_optional=True, is_list=False
     ),
@@ -401,19 +433,9 @@ GSA_ELIBRARY2_SCHEMA: dict[str, FieldSchema] = {
     "extracted_text": FieldSchema(name="extracted_text", type=str, is_optional=True, is_list=False),
     "file_urls": FieldSchema(name="file_urls", type=str, is_optional=True, is_list=True),
     "schedule": FieldSchema(name="schedule", type=str, is_optional=True, is_list=False),
-    "sins": FieldSchema(name="sins", type=int, is_optional=True, is_list=True),
+    "sins": FieldSchema(name="sins", type=str, is_optional=True, is_list=True),
     "source_data": FieldSchema(name="source_data", type=dict, is_optional=True, is_list=False),
     "uei": FieldSchema(name="uei", type=str, is_optional=True, is_list=False),
-}
-
-HISTORICAL_SCHEMA: dict[str, FieldSchema] = {
-    "active": FieldSchema(name="active", type=bool, is_optional=True, is_list=False),
-    "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
-    "end_date": FieldSchema(name="end_date", type=date, is_optional=True, is_list=False),
-    "excludes": FieldSchema(name="excludes", type=str, is_optional=True, is_list=False),
-    "includes": FieldSchema(name="includes", type=str, is_optional=True, is_list=False),
-    "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
-    "start_date": FieldSchema(name="start_date", type=date, is_optional=True, is_list=False),
 }
 
 IMPORTANT_DATES_SCHEMA: dict[str, FieldSchema] = {
@@ -549,7 +571,7 @@ NARRATIVES_SCHEMA: dict[str, FieldSchema] = {
 
 NOTICE_HISTORY_SCHEMA: dict[str, FieldSchema] = {
     "deleted": FieldSchema(name="deleted", type=bool, is_optional=True, is_list=False),
-    "index": FieldSchema(name="index", type=str, is_optional=True, is_list=False),
+    "index": FieldSchema(name="index", type=int, is_optional=True, is_list=False),
     "latest": FieldSchema(name="latest", type=bool, is_optional=True, is_list=False),
     "notice_id": FieldSchema(name="notice_id", type=str, is_optional=True, is_list=False),
     "notice_type_code": FieldSchema(
@@ -634,8 +656,12 @@ PARENT_AWARD2_SCHEMA: dict[str, FieldSchema] = {
 }
 
 PAST_PERFORMANCE_SCHEMA: dict[str, FieldSchema] = {
-    "summary": FieldSchema(name="summary", type=dict, is_optional=True, is_list=False),
-    "top_agencies": FieldSchema(name="top_agencies", type=dict, is_optional=True, is_list=True),
+    "summary": FieldSchema(
+        name="summary", type=dict, is_optional=True, is_list=False, nested_model="Summary"
+    ),
+    "top_agencies": FieldSchema(
+        name="top_agencies", type=dict, is_optional=True, is_list=True, nested_model="TopAgencies"
+    ),
 }
 
 PERIOD_OF_PERFORMANCE_SCHEMA: dict[str, FieldSchema] = {
@@ -667,6 +693,13 @@ PLACE_OF_PERFORMANCE4_SCHEMA: dict[str, FieldSchema] = {
 
 PRIMARY_CONTACT_SCHEMA: dict[str, FieldSchema] = {
     "email": FieldSchema(name="email", type=str, is_optional=True, is_list=False),
+    "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
+    "phone": FieldSchema(name="phone", type=str, is_optional=True, is_list=False),
+    "title": FieldSchema(name="title", type=str, is_optional=True, is_list=False),
+}
+
+PRIMARY_CONTACT2_SCHEMA: dict[str, FieldSchema] = {
+    "email": FieldSchema(name="email", type=str, is_optional=True, is_list=False),
     "fax": FieldSchema(name="fax", type=str, is_optional=True, is_list=False),
     "full_name": FieldSchema(name="full_name", type=str, is_optional=True, is_list=False),
     "phone": FieldSchema(name="phone", type=str, is_optional=True, is_list=False),
@@ -682,6 +715,60 @@ RELATIONSHIPS_SCHEMA: dict[str, FieldSchema] = {
     "uei": FieldSchema(name="uei", type=str, is_optional=True, is_list=False),
     "verification_method": FieldSchema(
         name="verification_method", type=str, is_optional=True, is_list=False
+    ),
+}
+
+REQUEST_SCHEMA: dict[str, FieldSchema] = {
+    "requested_contractual_services": FieldSchema(
+        name="requested_contractual_services", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_equipment": FieldSchema(
+        name="requested_equipment", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_grants_subsidies": FieldSchema(
+        name="requested_grants_subsidies", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_insurance_claims": FieldSchema(
+        name="requested_insurance_claims", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_interest_dividends": FieldSchema(
+        name="requested_interest_dividends", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_investments_loans": FieldSchema(
+        name="requested_investments_loans", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_land_structures": FieldSchema(
+        name="requested_land_structures", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_other_object_class": FieldSchema(
+        name="requested_other_object_class", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_personnel_benefits": FieldSchema(
+        name="requested_personnel_benefits", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_personnel_comp": FieldSchema(
+        name="requested_personnel_comp", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_printing": FieldSchema(
+        name="requested_printing", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_rent_communications_utilities": FieldSchema(
+        name="requested_rent_communications_utilities",
+        type=Decimal,
+        is_optional=True,
+        is_list=False,
+    ),
+    "requested_supplies_materials": FieldSchema(
+        name="requested_supplies_materials", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_total_from_object_class": FieldSchema(
+        name="requested_total_from_object_class", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_transportation": FieldSchema(
+        name="requested_transportation", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_travel": FieldSchema(
+        name="requested_travel", type=Decimal, is_optional=True, is_list=False
     ),
 }
 
@@ -722,14 +809,16 @@ SBA_BUSINESS_TYPES_SCHEMA: dict[str, FieldSchema] = {
 }
 
 SIZE_STANDARDS_SCHEMA: dict[str, FieldSchema] = {
-    "employee_limit": FieldSchema(name="employee_limit", type=str, is_optional=True, is_list=False),
-    "revenue_limit": FieldSchema(name="revenue_limit", type=int, is_optional=True, is_list=False),
+    "employee_limit": FieldSchema(name="employee_limit", type=int, is_optional=True, is_list=False),
+    "revenue_limit": FieldSchema(
+        name="revenue_limit", type=Decimal, is_optional=True, is_list=False
+    ),
 }
 
 SOLICITATION_SCHEMA: dict[str, FieldSchema] = {
     "cycle_name": FieldSchema(name="cycle_name", type=str, is_optional=True, is_list=False),
     "end_date": FieldSchema(name="end_date", type=date, is_optional=True, is_list=False),
-    "out_of_cycle": FieldSchema(name="out_of_cycle", type=str, is_optional=True, is_list=False),
+    "out_of_cycle": FieldSchema(name="out_of_cycle", type=bool, is_optional=True, is_list=False),
     "program": FieldSchema(name="program", type=str, is_optional=True, is_list=False),
     "solicitation_id": FieldSchema(
         name="solicitation_id", type=str, is_optional=True, is_list=False
@@ -745,6 +834,157 @@ SOLICITATION_SCHEMA: dict[str, FieldSchema] = {
     "year": FieldSchema(name="year", type=int, is_optional=True, is_list=False),
 }
 
+SOURCE_SCHEMA: dict[str, FieldSchema] = {
+    "dataset": FieldSchema(name="dataset", type=str, is_optional=True, is_list=False),
+    "fiscal_year": FieldSchema(name="fiscal_year", type=int, is_optional=True, is_list=False),
+}
+
+SOURCE_ANOMALIES_SCHEMA: dict[str, FieldSchema] = {
+    "action": FieldSchema(name="action", type=str, is_optional=True, is_list=False),
+    "affected_fields": FieldSchema(
+        name="affected_fields", type=str, is_optional=True, is_list=True
+    ),
+    "bound_field": FieldSchema(name="bound_field", type=str, is_optional=True, is_list=False),
+    "code": FieldSchema(name="code", type=str, is_optional=True, is_list=False),
+    "field": FieldSchema(name="field", type=str, is_optional=True, is_list=False),
+    "likely_cause": FieldSchema(name="likely_cause", type=str, is_optional=True, is_list=False),
+    "message": FieldSchema(name="message", type=str, is_optional=True, is_list=False),
+    "reported_value": FieldSchema(
+        name="reported_value", type=Decimal, is_optional=True, is_list=False
+    ),
+    "served_value": FieldSchema(name="served_value", type=Decimal, is_optional=True, is_list=False),
+    "source": FieldSchema(
+        name="source", type=dict, is_optional=True, is_list=False, nested_model="Source"
+    ),
+}
+
+SUMMARY_SCHEMA: dict[str, FieldSchema] = {
+    "agency_count": FieldSchema(name="agency_count", type=int, is_optional=True, is_list=False),
+    "naics_count": FieldSchema(name="naics_count", type=int, is_optional=True, is_list=False),
+    "psc_count": FieldSchema(name="psc_count", type=int, is_optional=True, is_list=False),
+    "total_awards": FieldSchema(name="total_awards", type=int, is_optional=True, is_list=False),
+    "total_obligated": FieldSchema(
+        name="total_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+}
+
+SUMMARY2_SCHEMA: dict[str, FieldSchema] = {
+    "apportioned": FieldSchema(name="apportioned", type=Decimal, is_optional=True, is_list=False),
+    "apportioned_to_enacted_pct": FieldSchema(
+        name="apportioned_to_enacted_pct", type=Decimal, is_optional=True, is_list=False
+    ),
+    "assistance_obligated": FieldSchema(
+        name="assistance_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "contract_obligated": FieldSchema(
+        name="contract_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "contract_share_of_obligated": FieldSchema(
+        name="contract_share_of_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "enacted_ba": FieldSchema(name="enacted_ba", type=Decimal, is_optional=True, is_list=False),
+    "enacted_to_requested_pct": FieldSchema(
+        name="enacted_to_requested_pct", type=Decimal, is_optional=True, is_list=False
+    ),
+    "obligated_to_apportioned_pct": FieldSchema(
+        name="obligated_to_apportioned_pct", type=Decimal, is_optional=True, is_list=False
+    ),
+    "obligated_to_enacted_pct": FieldSchema(
+        name="obligated_to_enacted_pct", type=Decimal, is_optional=True, is_list=False
+    ),
+    "obligated_total": FieldSchema(
+        name="obligated_total", type=Decimal, is_optional=True, is_list=False
+    ),
+    "outlayed_to_obligated_pct": FieldSchema(
+        name="outlayed_to_obligated_pct", type=Decimal, is_optional=True, is_list=False
+    ),
+    "outlayed_total": FieldSchema(
+        name="outlayed_total", type=Decimal, is_optional=True, is_list=False
+    ),
+    "requested_ba": FieldSchema(name="requested_ba", type=Decimal, is_optional=True, is_list=False),
+    "unobligated_balance": FieldSchema(
+        name="unobligated_balance", type=Decimal, is_optional=True, is_list=False
+    ),
+}
+
+SUMMARY3_SCHEMA: dict[str, FieldSchema] = {
+    "contract_obligated": FieldSchema(
+        name="contract_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "contract_outlayed": FieldSchema(
+        name="contract_outlayed", type=Decimal, is_optional=True, is_list=False
+    ),
+    "n_contracts": FieldSchema(name="n_contracts", type=int, is_optional=True, is_list=False),
+    "n_distinct_accounts": FieldSchema(
+        name="n_distinct_accounts", type=int, is_optional=True, is_list=False
+    ),
+    "n_distinct_funding_offices": FieldSchema(
+        name="n_distinct_funding_offices", type=int, is_optional=True, is_list=False
+    ),
+    "n_distinct_recipients": FieldSchema(
+        name="n_distinct_recipients", type=int, is_optional=True, is_list=False
+    ),
+}
+
+TOP_ACCOUNTS_SCHEMA: dict[str, FieldSchema] = {
+    "account_title": FieldSchema(name="account_title", type=str, is_optional=True, is_list=False),
+    "ba_growth_next_year_pct": FieldSchema(
+        name="ba_growth_next_year_pct", type=Decimal, is_optional=True, is_list=False
+    ),
+    "bea_category": FieldSchema(name="bea_category", type=str, is_optional=True, is_list=False),
+    "bureau_name": FieldSchema(name="bureau_name", type=str, is_optional=True, is_list=False),
+    "contract_obligated": FieldSchema(
+        name="contract_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "contract_share_of_obligated_capped": FieldSchema(
+        name="contract_share_of_obligated_capped", type=Decimal, is_optional=True, is_list=False
+    ),
+    "enacted_ba": FieldSchema(name="enacted_ba", type=Decimal, is_optional=True, is_list=False),
+    "federal_account_symbol": FieldSchema(
+        name="federal_account_symbol", type=str, is_optional=True, is_list=False
+    ),
+    "obligated_to_apportioned_pct_capped": FieldSchema(
+        name="obligated_to_apportioned_pct_capped", type=Decimal, is_optional=True, is_list=False
+    ),
+    "obligated_total": FieldSchema(
+        name="obligated_total", type=Decimal, is_optional=True, is_list=False
+    ),
+    "outlayed_total": FieldSchema(
+        name="outlayed_total", type=Decimal, is_optional=True, is_list=False
+    ),
+}
+
+TOP_ACCOUNTS2_SCHEMA: dict[str, FieldSchema] = {
+    "account_title": FieldSchema(name="account_title", type=str, is_optional=True, is_list=False),
+    "contract_obligated": FieldSchema(
+        name="contract_obligated", type=Decimal, is_optional=True, is_list=False
+    ),
+    "contract_outlayed": FieldSchema(
+        name="contract_outlayed", type=Decimal, is_optional=True, is_list=False
+    ),
+    "federal_account_symbol": FieldSchema(
+        name="federal_account_symbol", type=str, is_optional=True, is_list=False
+    ),
+    "n_distinct_recipients": FieldSchema(
+        name="n_distinct_recipients", type=int, is_optional=True, is_list=False
+    ),
+}
+
+TOP_AGENCIES_SCHEMA: dict[str, FieldSchema] = {
+    "agency_code": FieldSchema(name="agency_code", type=str, is_optional=True, is_list=False),
+    "agency_name": FieldSchema(name="agency_name", type=str, is_optional=True, is_list=False),
+    "awards_count": FieldSchema(name="awards_count", type=int, is_optional=True, is_list=False),
+    "department_code": FieldSchema(
+        name="department_code", type=str, is_optional=True, is_list=False
+    ),
+    "department_name": FieldSchema(
+        name="department_name", type=str, is_optional=True, is_list=False
+    ),
+    "obligations": FieldSchema(name="obligations", type=Decimal, is_optional=True, is_list=False),
+    "top_naics": FieldSchema(name="top_naics", type=str, is_optional=True, is_list=True),
+    "top_psc": FieldSchema(name="top_psc", type=str, is_optional=True, is_list=True),
+}
+
 TOPICS_SCHEMA: dict[str, FieldSchema] = {
     "agency": FieldSchema(name="agency", type=str, is_optional=True, is_list=False),
     "close_date": FieldSchema(name="close_date", type=date, is_optional=True, is_list=False),
@@ -754,57 +994,61 @@ TOPICS_SCHEMA: dict[str, FieldSchema] = {
     "topic_url": FieldSchema(name="topic_url", type=str, is_optional=True, is_list=False),
 }
 
-TRANSACTIONS2_SCHEMA: dict[str, FieldSchema] = {
-    "action_type": FieldSchema(name="action_type", type=str, is_optional=True, is_list=False),
-    "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
-    "modification_number": FieldSchema(
-        name="modification_number", type=str, is_optional=True, is_list=False
+TOTAL_SCHEMA: dict[str, FieldSchema] = {
+    "awards_count": FieldSchema(name="awards_count", type=int, is_optional=True, is_list=False),
+    "awards_obligated": FieldSchema(
+        name="awards_obligated", type=Decimal, is_optional=True, is_list=False
     ),
-    "obligated": FieldSchema(name="obligated", type=Decimal, is_optional=True, is_list=False),
-    "transaction_date": FieldSchema(
-        name="transaction_date", type=date, is_optional=True, is_list=False
+    "idv_count": FieldSchema(name="idv_count", type=int, is_optional=True, is_list=False),
+    "subawards_count": FieldSchema(
+        name="subawards_count", type=int, is_optional=True, is_list=False
+    ),
+    "subawards_obligated": FieldSchema(
+        name="subawards_obligated", type=Decimal, is_optional=True, is_list=False
     ),
 }
 
 WORKFORCE_SCHEMA: dict[str, FieldSchema] = {
-    "last_verified": FieldSchema(name="last_verified", type=str, is_optional=True, is_list=False),
+    "last_verified": FieldSchema(name="last_verified", type=date, is_optional=True, is_list=False),
     "location_count": FieldSchema(name="location_count", type=int, is_optional=True, is_list=False),
-    "locations": FieldSchema(name="locations", type=str, is_optional=True, is_list=False),
+    "locations": FieldSchema(name="locations", type=str, is_optional=True, is_list=True),
     "number_of_employees": FieldSchema(
-        name="number_of_employees", type=int, is_optional=True, is_list=False
+        name="number_of_employees", type=str, is_optional=True, is_list=False
     ),
 }
 
 GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
+    "Active": ACTIVE_SCHEMA,
+    "Active2": ACTIVE2_SCHEMA,
     "AdditionalInfo": ADDITIONAL_INFO_SCHEMA,
     "Address": ADDRESS_SCHEMA,
     "Agency2": AGENCY2_SCHEMA,
     "Ancestors": ANCESTORS_SCHEMA,
     "Appendix": APPENDIX_SCHEMA,
     "Archive": ARCHIVE_SCHEMA,
-    "Attachments": ATTACHMENTS_SCHEMA,
     "Attachments2": ATTACHMENTS2_SCHEMA,
     "Attachments3": ATTACHMENTS3_SCHEMA,
     "Awardee": AWARDEE_SCHEMA,
     "AwardingOffice": AWARDING_OFFICE_SCHEMA,
-    "Awards2": AWARDS2_SCHEMA,
+    "Awards3": AWARDS3_SCHEMA,
     "BudgetAppropriation": BUDGET_APPROPRIATION_SCHEMA,
     "BudgetSpending": BUDGET_SPENDING_SCHEMA,
+    "CategoryCodes": CATEGORY_CODES_SCHEMA,
     "Children": CHILDREN_SCHEMA,
     "Current": CURRENT_SCHEMA,
-    "Decisions": DECISIONS_SCHEMA,
+    "Decisions2": DECISIONS2_SCHEMA,
     "Department2": DEPARTMENT2_SCHEMA,
     "Details": DETAILS_SCHEMA,
     "Display": DISPLAY_SCHEMA,
     "Documents": DOCUMENTS_SCHEMA,
     "EstimatedValue": ESTIMATED_VALUE_SCHEMA,
     "FederalObligations": FEDERAL_OBLIGATIONS_SCHEMA,
+    "FederalObligations2": FEDERAL_OBLIGATIONS2_SCHEMA,
     "Funding": FUNDING_SCHEMA,
     "FundingDetails": FUNDING_DETAILS_SCHEMA,
     "Grant2": GRANT2_SCHEMA,
     "GrantorContact": GRANTOR_CONTACT_SCHEMA,
     "GsaElibrary2": GSA_ELIBRARY2_SCHEMA,
-    "Historical": HISTORICAL_SCHEMA,
     "ImportantDates": IMPORTANT_DATES_SCHEMA,
     "LatestNotice": LATEST_NOTICE_SCHEMA,
     "MailingAddress": MAILING_ADDRESS_SCHEMA,
@@ -825,15 +1069,25 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "PlaceOfPerformance2": PLACE_OF_PERFORMANCE2_SCHEMA,
     "PlaceOfPerformance4": PLACE_OF_PERFORMANCE4_SCHEMA,
     "PrimaryContact": PRIMARY_CONTACT_SCHEMA,
+    "PrimaryContact2": PRIMARY_CONTACT2_SCHEMA,
     "Relationships": RELATIONSHIPS_SCHEMA,
+    "Request": REQUEST_SCHEMA,
     "ResolvedAgency": RESOLVED_AGENCY_SCHEMA,
     "ResolvedProtester": RESOLVED_PROTESTER_SCHEMA,
     "Revisions": REVISIONS_SCHEMA,
     "SbaBusinessTypes": SBA_BUSINESS_TYPES_SCHEMA,
     "SizeStandards": SIZE_STANDARDS_SCHEMA,
     "Solicitation": SOLICITATION_SCHEMA,
+    "Source": SOURCE_SCHEMA,
+    "SourceAnomalies": SOURCE_ANOMALIES_SCHEMA,
+    "Summary": SUMMARY_SCHEMA,
+    "Summary2": SUMMARY2_SCHEMA,
+    "Summary3": SUMMARY3_SCHEMA,
+    "TopAccounts": TOP_ACCOUNTS_SCHEMA,
+    "TopAccounts2": TOP_ACCOUNTS2_SCHEMA,
+    "TopAgencies": TOP_AGENCIES_SCHEMA,
     "Topics": TOPICS_SCHEMA,
-    "Transactions2": TRANSACTIONS2_SCHEMA,
+    "Total": TOTAL_SCHEMA,
     "Workforce": WORKFORCE_SCHEMA,
 }
 
@@ -882,10 +1136,13 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="account_title", type=str, is_optional=True, is_list=False
         ),
         "actual_vs_requested_contract": FieldSchema(
-            name="actual_vs_requested_contract", type=str, is_optional=True, is_list=False
+            name="actual_vs_requested_contract", type=Decimal, is_optional=True, is_list=False
         ),
         "actual_vs_requested_contract_capped": FieldSchema(
-            name="actual_vs_requested_contract_capped", type=str, is_optional=True, is_list=False
+            name="actual_vs_requested_contract_capped",
+            type=Decimal,
+            is_optional=True,
+            is_list=False,
         ),
         "actual_vs_requested_contract_capped_flag": FieldSchema(
             name="actual_vs_requested_contract_capped_flag",
@@ -949,28 +1206,28 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "bea_category": FieldSchema(name="bea_category", type=str, is_optional=True, is_list=False),
         "bureau_name": FieldSchema(name="bureau_name", type=str, is_optional=True, is_list=False),
         "contract_obligated": FieldSchema(
-            name="contract_obligated", type=str, is_optional=True, is_list=False
+            name="contract_obligated", type=Decimal, is_optional=True, is_list=False
         ),
         "contract_obligated_5yr_cagr": FieldSchema(
-            name="contract_obligated_5yr_cagr", type=str, is_optional=True, is_list=False
+            name="contract_obligated_5yr_cagr", type=Decimal, is_optional=True, is_list=False
         ),
         "contract_obligated_estimated": FieldSchema(
-            name="contract_obligated_estimated", type=str, is_optional=True, is_list=False
+            name="contract_obligated_estimated", type=Decimal, is_optional=True, is_list=False
         ),
         "contract_obligated_yoy_pct": FieldSchema(
-            name="contract_obligated_yoy_pct", type=str, is_optional=True, is_list=False
+            name="contract_obligated_yoy_pct", type=Decimal, is_optional=True, is_list=False
         ),
         "contract_outlayed": FieldSchema(
-            name="contract_outlayed", type=str, is_optional=True, is_list=False
+            name="contract_outlayed", type=Decimal, is_optional=True, is_list=False
         ),
         "contract_share_capped_flag": FieldSchema(
             name="contract_share_capped_flag", type=bool, is_optional=True, is_list=False
         ),
         "contract_share_of_obligated": FieldSchema(
-            name="contract_share_of_obligated", type=str, is_optional=True, is_list=False
+            name="contract_share_of_obligated", type=Decimal, is_optional=True, is_list=False
         ),
         "contract_share_of_obligated_capped": FieldSchema(
-            name="contract_share_of_obligated_capped", type=str, is_optional=True, is_list=False
+            name="contract_share_of_obligated_capped", type=Decimal, is_optional=True, is_list=False
         ),
         "created": FieldSchema(name="created", type=datetime, is_optional=True, is_list=False),
         "data_through_period": FieldSchema(
@@ -998,13 +1255,13 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "fiscal_year": FieldSchema(name="fiscal_year", type=int, is_optional=True, is_list=False),
         "id": FieldSchema(name="id", type=int, is_optional=True, is_list=False),
         "modified": FieldSchema(name="modified", type=datetime, is_optional=True, is_list=False),
-        "n_contracts": FieldSchema(name="n_contracts", type=str, is_optional=True, is_list=False),
-        "n_grants": FieldSchema(name="n_grants", type=str, is_optional=True, is_list=False),
+        "n_contracts": FieldSchema(name="n_contracts", type=int, is_optional=True, is_list=False),
+        "n_grants": FieldSchema(name="n_grants", type=int, is_optional=True, is_list=False),
         "n_unique_contract_recipients": FieldSchema(
-            name="n_unique_contract_recipients", type=str, is_optional=True, is_list=False
+            name="n_unique_contract_recipients", type=int, is_optional=True, is_list=False
         ),
         "n_unique_grant_recipients": FieldSchema(
-            name="n_unique_grant_recipients", type=str, is_optional=True, is_list=False
+            name="n_unique_grant_recipients", type=int, is_optional=True, is_list=False
         ),
         "narratives": FieldSchema(
             name="narratives", type=dict, is_optional=True, is_list=True, nested_model="Narratives"
@@ -1077,7 +1334,11 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="requested_personnel_share", type=Decimal, is_optional=True, is_list=False
         ),
         "source_anomalies": FieldSchema(
-            name="source_anomalies", type=dict, is_optional=True, is_list=True
+            name="source_anomalies",
+            type=dict,
+            is_optional=True,
+            is_list=True,
+            nested_model="SourceAnomalies",
         ),
         "subfunction_code": FieldSchema(
             name="subfunction_code", type=str, is_optional=True, is_list=False
@@ -1089,7 +1350,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="top_grant_recipients", type=str, is_optional=True, is_list=True
         ),
         "unlinked_obligated": FieldSchema(
-            name="unlinked_obligated", type=str, is_optional=True, is_list=False
+            name="unlinked_obligated", type=Decimal, is_optional=True, is_list=False
         ),
         "unobligated_balance": FieldSchema(
             name="unobligated_balance", type=Decimal, is_optional=True, is_list=False
@@ -1274,13 +1535,6 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             is_list=False,
             nested_model="CodeDescription",
         ),
-        "transactions": FieldSchema(
-            name="transactions",
-            type=dict,
-            is_optional=True,
-            is_list=True,
-            nested_model="Transactions2",
-        ),
         "undefinitized_action": FieldSchema(
             name="undefinitized_action",
             type=dict,
@@ -1379,7 +1633,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "return_by_date": FieldSchema(
             name="return_by_date", type=date, is_optional=True, is_list=False
         ),
-        "set_aside": FieldSchema(name="set_aside", type=str, is_optional=True, is_list=False),
+        "set_aside": FieldSchema(name="set_aside", type=bool, is_optional=True, is_list=False),
         "solicitation": FieldSchema(name="solicitation", type=str, is_optional=True, is_list=False),
         "solicitation_formatted": FieldSchema(
             name="solicitation_formatted", type=str, is_optional=True, is_list=False
@@ -1465,7 +1719,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="naics_codes", type=dict, is_optional=True, is_list=True, nested_model="NaicsCodes"
         ),
         "naics_small_codes": FieldSchema(
-            name="naics_small_codes", type=int, is_optional=True, is_list=True
+            name="naics_small_codes", type=str, is_optional=True, is_list=True
         ),
         "non_fed_govt_certifications": FieldSchema(
             name="non_fed_govt_certifications", type=str, is_optional=True, is_list=False
@@ -1547,7 +1801,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         ),
         "create_date": FieldSchema(name="create_date", type=date, is_optional=True, is_list=False),
         "ct_code": FieldSchema(name="ct_code", type=str, is_optional=True, is_list=False),
-        "delisted_at": FieldSchema(name="delisted_at", type=str, is_optional=True, is_list=False),
+        "delisted_at": FieldSchema(name="delisted_at", type=date, is_optional=True, is_list=False),
         "display_name": FieldSchema(name="display_name", type=str, is_optional=True, is_list=False),
         "dnb_open_data": FieldSchema(
             name="dnb_open_data", type=str, is_optional=True, is_list=False
@@ -1582,7 +1836,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "last_name": FieldSchema(name="last_name", type=str, is_optional=True, is_list=False),
         "middle_name": FieldSchema(name="middle_name", type=str, is_optional=True, is_list=False),
         "more_locations": FieldSchema(
-            name="more_locations", type=str, is_optional=True, is_list=False
+            name="more_locations", type=dict, is_optional=True, is_list=False
         ),
         "npi": FieldSchema(name="npi", type=str, is_optional=True, is_list=False),
         "organization": FieldSchema(
@@ -1723,10 +1977,10 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         ),
         "fed_biz_opps": FieldSchema(name="fed_biz_opps", type=str, is_optional=True, is_list=False),
         "fee_range_lower_value": FieldSchema(
-            name="fee_range_lower_value", type=int, is_optional=True, is_list=False
+            name="fee_range_lower_value", type=Decimal, is_optional=True, is_list=False
         ),
         "fee_range_upper_value": FieldSchema(
-            name="fee_range_upper_value", type=int, is_optional=True, is_list=False
+            name="fee_range_upper_value", type=Decimal, is_optional=True, is_list=False
         ),
         "fixed_fee_value": FieldSchema(
             name="fixed_fee_value", type=Decimal, is_optional=True, is_list=False
@@ -1735,7 +1989,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="foreign_funding", type=str, is_optional=True, is_list=False
         ),
         "government_furnished_property": FieldSchema(
-            name="government_furnished_property", type=str, is_optional=True, is_list=False
+            name="government_furnished_property", type=bool, is_optional=True, is_list=False
         ),
         "gsa_elibrary": FieldSchema(
             name="gsa_elibrary",
@@ -1756,7 +2010,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="inherently_governmental_functions", type=str, is_optional=True, is_list=False
         ),
         "local_area_set_aside": FieldSchema(
-            name="local_area_set_aside", type=str, is_optional=True, is_list=False
+            name="local_area_set_aside", type=bool, is_optional=True, is_list=False
         ),
         "major_program": FieldSchema(
             name="major_program", type=str, is_optional=True, is_list=False
@@ -1769,7 +2023,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             nested_model="CodeDescription",
         ),
         "number_of_actions": FieldSchema(
-            name="number_of_actions", type=str, is_optional=True, is_list=False
+            name="number_of_actions", type=int, is_optional=True, is_list=False
         ),
         "number_of_offers_source": FieldSchema(
             name="number_of_offers_source", type=str, is_optional=True, is_list=False
@@ -1792,7 +2046,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         ),
         "simplified_procedures_for_certain_commercial_items": FieldSchema(
             name="simplified_procedures_for_certain_commercial_items",
-            type=str,
+            type=bool,
             is_optional=True,
             is_list=False,
         ),
@@ -1844,7 +2098,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
     "MasSin": {
         "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
         "expiration_date": FieldSchema(
-            name="expiration_date", type=str, is_optional=True, is_list=False
+            name="expiration_date", type=date, is_optional=True, is_list=False
         ),
         "large_category_code": FieldSchema(
             name="large_category_code", type=str, is_optional=True, is_list=False
@@ -1873,14 +2127,14 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "title": FieldSchema(name="title", type=str, is_optional=True, is_list=False),
     },
     "Naics": {
-        "code": FieldSchema(name="code", type=int, is_optional=True, is_list=False),
+        "code": FieldSchema(name="code", type=str, is_optional=True, is_list=False),
         "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
         "federal_obligations": FieldSchema(
             name="federal_obligations",
             type=dict,
             is_optional=True,
             is_list=False,
-            nested_model="FederalObligations",
+            nested_model="FederalObligations2",
         ),
         "size_standards": FieldSchema(
             name="size_standards",
@@ -1902,9 +2156,11 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             type=dict,
             is_optional=True,
             is_list=True,
-            nested_model="Attachments",
+            nested_model="Attachments2",
         ),
-        "award_amount": FieldSchema(name="award_amount", type=str, is_optional=True, is_list=False),
+        "award_amount": FieldSchema(
+            name="award_amount", type=Decimal, is_optional=True, is_list=False
+        ),
         "award_date": FieldSchema(name="award_date", type=date, is_optional=True, is_list=False),
         "awardee": FieldSchema(name="awardee", type=str, is_optional=True, is_list=False),
         "awardee_uei": FieldSchema(name="awardee_uei", type=str, is_optional=True, is_list=False),
@@ -1938,14 +2194,14 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             type=dict,
             is_optional=True,
             is_list=False,
-            nested_model="PrimaryContact",
+            nested_model="PrimaryContact2",
         ),
         "secondary_contact": FieldSchema(
             name="secondary_contact",
             type=dict,
             is_optional=True,
             is_list=False,
-            nested_model="PrimaryContact",
+            nested_model="PrimaryContact2",
         ),
         "set_aside": FieldSchema(
             name="set_aside",
@@ -1973,7 +2229,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "base_and_exercised_options_value": FieldSchema(
             name="base_and_exercised_options_value", type=Decimal, is_optional=True, is_list=False
         ),
-        "consortia": FieldSchema(name="consortia", type=str, is_optional=True, is_list=False),
+        "consortia": FieldSchema(name="consortia", type=bool, is_optional=True, is_list=False),
         "consortia_uei": FieldSchema(
             name="consortia_uei", type=str, is_optional=True, is_list=False
         ),
@@ -2012,7 +2268,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             nested_model="ParentAward2",
         ),
         "parent_award_modification_number": FieldSchema(
-            name="parent_award_modification_number", type=int, is_optional=True, is_list=False
+            name="parent_award_modification_number", type=str, is_optional=True, is_list=False
         ),
         "period_of_performance": FieldSchema(
             name="period_of_performance",
@@ -2032,13 +2288,6 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
         ),
         "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
-        "transactions": FieldSchema(
-            name="transactions",
-            type=dict,
-            is_optional=True,
-            is_list=True,
-            nested_model="Transactions2",
-        ),
         "type_of_ot_agreement": FieldSchema(
             name="type_of_ot_agreement",
             type=dict,
@@ -2058,7 +2307,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "base_and_exercised_options_value": FieldSchema(
             name="base_and_exercised_options_value", type=Decimal, is_optional=True, is_list=False
         ),
-        "consortia": FieldSchema(name="consortia", type=str, is_optional=True, is_list=False),
+        "consortia": FieldSchema(name="consortia", type=bool, is_optional=True, is_list=False),
         "consortia_uei": FieldSchema(
             name="consortia_uei", type=str, is_optional=True, is_list=False
         ),
@@ -2107,13 +2356,6 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
         ),
         "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
-        "transactions": FieldSchema(
-            name="transactions",
-            type=dict,
-            is_optional=True,
-            is_list=True,
-            nested_model="Transactions2",
-        ),
         "type_of_ot_agreement": FieldSchema(
             name="type_of_ot_agreement",
             type=dict,
@@ -2162,14 +2404,16 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             is_list=True,
             nested_model="Attachments2",
         ),
-        "award_amount": FieldSchema(name="award_amount", type=str, is_optional=True, is_list=False),
+        "award_amount": FieldSchema(
+            name="award_amount", type=Decimal, is_optional=True, is_list=False
+        ),
         "award_count": FieldSchema(name="award_count", type=int, is_optional=True, is_list=False),
         "award_date": FieldSchema(name="award_date", type=date, is_optional=True, is_list=False),
         "awarded": FieldSchema(name="awarded", type=bool, is_optional=True, is_list=False),
         "awardee": FieldSchema(name="awardee", type=str, is_optional=True, is_list=False),
         "awardee_uei": FieldSchema(name="awardee_uei", type=str, is_optional=True, is_list=False),
         "awards": FieldSchema(
-            name="awards", type=dict, is_optional=True, is_list=True, nested_model="Awards2"
+            name="awards", type=dict, is_optional=True, is_list=True, nested_model="Awards3"
         ),
         "department": FieldSchema(
             name="department",
@@ -2179,7 +2423,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             nested_model="Department2",
         ),
         "department_id": FieldSchema(
-            name="department_id", type=int, is_optional=True, is_list=False
+            name="department_id", type=str, is_optional=True, is_list=False
         ),
         "latest_notice": FieldSchema(
             name="latest_notice",
@@ -2214,7 +2458,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             type=dict,
             is_optional=True,
             is_list=False,
-            nested_model="PrimaryContact",
+            nested_model="PrimaryContact2",
         ),
         "set_aside": FieldSchema(
             name="set_aside",
@@ -2262,7 +2506,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="department", type=dict, is_optional=True, is_list=False, nested_model="Agency2"
         ),
         "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
-        "end_date": FieldSchema(name="end_date", type=str, is_optional=True, is_list=False),
+        "end_date": FieldSchema(name="end_date", type=datetime, is_optional=True, is_list=False),
         "fpds_code": FieldSchema(name="fpds_code", type=str, is_optional=True, is_list=False),
         "fpds_org_id": FieldSchema(name="fpds_org_id", type=str, is_optional=True, is_list=False),
         "full_parent_path_name": FieldSchema(
@@ -2280,7 +2524,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "logo": FieldSchema(name="logo", type=str, is_optional=True, is_list=False),
         "mod_status": FieldSchema(name="mod_status", type=str, is_optional=True, is_list=False),
         "obligation_rank": FieldSchema(
-            name="obligation_rank", type=str, is_optional=True, is_list=False
+            name="obligation_rank", type=int, is_optional=True, is_list=False
         ),
         "obligations": FieldSchema(
             name="obligations", type=Decimal, is_optional=True, is_list=False
@@ -2309,19 +2553,19 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="current", type=dict, is_optional=True, is_list=False, nested_model="Current"
         ),
         "historical": FieldSchema(
-            name="historical", type=dict, is_optional=True, is_list=True, nested_model="Historical"
+            name="historical", type=dict, is_optional=True, is_list=True, nested_model="Current"
         ),
         "level_1_category": FieldSchema(
             name="level_1_category", type=str, is_optional=True, is_list=False
         ),
         "level_1_category_code": FieldSchema(
-            name="level_1_category_code", type=int, is_optional=True, is_list=False
+            name="level_1_category_code", type=str, is_optional=True, is_list=False
         ),
         "level_2_category": FieldSchema(
             name="level_2_category", type=str, is_optional=True, is_list=False
         ),
         "level_2_category_code": FieldSchema(
-            name="level_2_category_code", type=Decimal, is_optional=True, is_list=False
+            name="level_2_category_code", type=str, is_optional=True, is_list=False
         ),
         "parent": FieldSchema(name="parent", type=str, is_optional=True, is_list=False),
     },
@@ -2333,7 +2577,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="decision_text", type=str, is_optional=True, is_list=False
         ),
         "decisions": FieldSchema(
-            name="decisions", type=dict, is_optional=True, is_list=True, nested_model="Decisions"
+            name="decisions", type=dict, is_optional=True, is_list=True, nested_model="Decisions2"
         ),
         "judge": FieldSchema(name="judge", type=str, is_optional=True, is_list=False),
         "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
@@ -2569,7 +2813,11 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="bid_opening_raw", type=str, is_optional=True, is_list=False
         ),
         "category_codes": FieldSchema(
-            name="category_codes", type=dict, is_optional=True, is_list=True
+            name="category_codes",
+            type=dict,
+            is_optional=True,
+            is_list=True,
+            nested_model="CategoryCodes",
         ),
         "contact": FieldSchema(
             name="contact",

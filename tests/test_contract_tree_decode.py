@@ -1,5 +1,6 @@
-"""Every typed model decodes a row built from the contract's shape tree, with each path's JSON type from the observed type map."""
+"""Every typed model decodes rows built from the contract's shape tree in each JSON form prod sends, to the one type the type map gives that path."""
 
+import importlib.util
 import json
 from datetime import date, datetime
 from decimal import Decimal
@@ -11,10 +12,18 @@ import pytest
 from tango import TangoClient
 from tango import models as tango_models
 from tango.shapes import ShapedModel
+from tango.shapes.schema import SchemaRegistry
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = json.loads((REPO_ROOT / "contracts" / "filter_shape_contract.json").read_text())
-OBSERVED = json.loads((REPO_ROOT / "contracts" / "observed_shape_types.json").read_text())
+TYPE_MAP = json.loads((REPO_ROOT / "contracts" / "observed_shape_types.json").read_text())
+
+_spec = importlib.util.spec_from_file_location(
+    "derive_shape_types", REPO_ROOT / "scripts" / "derive_shape_types.py"
+)
+derive = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(derive)
+OBSERVED = derive.observations(json.loads(derive.PINNED.read_text()))
 
 # Resources whose rows the SDK decodes against a model schema; the reference lists hand back the API's dicts.
 DECODED = {
@@ -52,58 +61,110 @@ DECODED = {
     "vehicles": "Vehicle",
 }
 
-SCALARS: dict[str, Any] = {
-    "str": "A1",
-    "int": 7,
-    "Decimal": 1250.5,
-    "bool": True,
+# One synthetic value per JSON form the record names; a string's form is its kind, read by the type the path decodes to.
+_STRING = {
     "date": "2026-03-15",
-    "datetime": "2026-03-15T12:30:00Z",
-    "dict": {"key": "value"},
+    "compact_date": "20260315",
+    "decimal": "1250.50",
+    "digits": "0571",
 }
+_OTHER = {"bool": "Y", "datetime": "2025-11-04T09:49:05.248+00", "str": "A1"}
 
 
-def _wrap(value: Any, observed: dict[str, Any]) -> Any:
-    return [value] if observed.get("is_list") else value
-
-
-def _leaf(resource: str, path: str) -> Any:
-    paths = OBSERVED[resource]["paths"]
-    observed = paths.get(path)
-    if observed is None:
-        return None
-    if observed["kind"] == "code_object":
-        code = paths.get(f"{path}.code", {})
-        if not code.get("checked"):
-            return None
-        return _wrap({"code": SCALARS[code["type"]], "description": "Alpha"}, observed)
-    if observed["kind"] == "object":
-        return _wrap({"key": "value"}, observed)
-    if "type" not in observed:
-        return []
-    # An unchecked type may be a digit string the old probe read as a number, so the path stays unsent.
-    if not observed.get("checked"):
-        return None
-    return _wrap(SCALARS[observed["type"]], observed)
-
-
-def _row(resource: str, node: dict[str, Any], prefix: str = "") -> dict[str, Any]:
-    expands = node.get("expands") or {}
-    row = {
-        name: _leaf(resource, prefix + name)
-        for name in node.get("fields") or []
-        if name != "*" and name not in expands
-    }
-    for name, child in expands.items():
-        observed = OBSERVED[resource]["paths"].get(prefix + name)
-        if not child.get("expands") and set(child.get("fields") or []) <= {"*"}:
-            row[name] = _leaf(resource, prefix + name)
-        elif observed is not None:
-            # The contract makes it an object; the type map says only whether it is a list.
-            row[name] = _wrap(_row(resource, child, f"{prefix}{name}."), observed)
+def _forms(entry: dict[str, Any], target: str | None) -> list[Any]:
+    types = [t for t in entry["types"] if t not in ("null", "array", "object")]
+    kinds = entry.get("string_kind") or []
+    kinds = [kinds] if isinstance(kinds, str) else kinds
+    zones = {"aware": ["+00:00"], "naive": [""], "mixed": ["+00:00", ""]}[
+        entry.get("datetime_tz", "aware")
+    ]
+    out: list[Any] = []
+    for json_type in types:
+        if json_type == "integer":
+            out.append(7)
+        elif json_type == "number":
+            out.append(1250.5)
+        elif json_type == "boolean":
+            out.append(True)
         else:
-            row[name] = None
-    return row
+            for kind in kinds:
+                if kind == "datetime":
+                    out += [f"2026-03-15T12:30:00{zone}" for zone in zones]
+                elif kind == "other":
+                    out.append(_OTHER.get(target or "str", "A1"))
+                else:
+                    out.append(_STRING[kind])
+    return out
+
+
+def _leaf_forms(resource: str, raw: str) -> list[Any]:
+    """Each value a leaf can take: its scalar forms, or an object for a freeform or code-object path."""
+    paths = OBSERVED[resource]
+    entry = paths.get(raw)
+    if entry is None or entry["non_null"] == 0:
+        return [None]
+    element = paths.get(f"{raw}[]") if "array" in entry["types"] else entry
+    if element is None or element["non_null"] == 0:
+        return [[]]
+    path = raw.replace("[]", "")
+    mapped = TYPE_MAP[resource]["paths"].get(path, {})
+    forms: list[Any] = _forms(element, mapped.get("type"))
+    if "object" in element["types"]:
+        if mapped.get("kind") == "code_object":
+            forms.append({"code": "A1", "description": "Alpha"})
+        else:
+            forms.append({"key": "value"})
+    if "array" in entry["types"]:
+        return [[form] for form in forms]
+    return forms
+
+
+def _known_object(resource: str, path: str) -> dict[str, Any] | None:
+    """A tree of the keys the type map knows for an object field, or None for a scalar, map, or code object."""
+    paths = TYPE_MAP[resource]["paths"]
+    if paths.get(path, {}).get("kind") != "object":
+        return None
+    keys = sorted({p[len(path) + 1 :].split(".")[0] for p in paths if p.startswith(path + ".")})
+    if not keys:
+        return None
+    node: dict[str, Any] = {"fields": [], "expands": {}}
+    for key in keys:
+        sub = _known_object(resource, f"{path}.{key}")
+        if sub is None:
+            node["fields"].append(key)
+        else:
+            node["expands"][key] = sub
+    return node
+
+
+def _rows(resource: str, node: dict[str, Any], prefix: str = "") -> list[dict[str, Any]]:
+    """Rows covering every form of every path: row `i` takes each path's `i`-th form, wrapping around."""
+    expands = dict(node.get("expands") or {})
+    columns: dict[str, list[Any]] = {}
+    for name in node.get("fields") or []:
+        if name == "*" or name in expands:
+            continue
+        known = _known_object(resource, (prefix + name).replace("[]", ""))
+        if known is None:
+            columns[name] = _leaf_forms(resource, prefix + name)
+        else:
+            expands[name] = known
+    for name, child in expands.items():
+        raw = prefix + name
+        entry = OBSERVED[resource].get(raw)
+        if not child.get("expands") and set(child.get("fields") or []) <= {"*"}:
+            columns[name] = _leaf_forms(resource, raw)
+        elif entry is None or entry["non_null"] == 0:
+            columns[name] = [None]
+        elif "array" in entry["types"]:
+            columns[name] = [[row] for row in _rows(resource, child, f"{raw}[].")]
+        else:
+            columns[name] = _rows(resource, child, f"{raw}.")
+            if "string" in entry["types"]:
+                # The same object sent as JSON text, as a vehicle's `agency_details` offices arrive.
+                columns[name] += [json.dumps(row) for row in columns[name]]
+    width = max(len(forms) for forms in columns.values())
+    return [{name: forms[i % len(forms)] for name, forms in columns.items()} for i in range(width)]
 
 
 def _full_shape(tree: dict[str, Any]) -> str:
@@ -112,76 +173,105 @@ def _full_shape(tree: dict[str, Any]) -> str:
     return ",".join(fields + [f"{name}(*)" for name in expands])
 
 
-def _holds(type_name: str, decoded: Any) -> bool:
-    return {
-        "str": lambda v: isinstance(v, str),
-        "int": lambda v: isinstance(v, int) and not isinstance(v, bool),
-        "bool": lambda v: isinstance(v, bool),
-        "float": lambda v: isinstance(v, int | float) and not isinstance(v, bool),
-        "Decimal": lambda v: isinstance(v, Decimal),
-        "date": lambda v: isinstance(v, date) and not isinstance(v, datetime),
-        "datetime": lambda v: isinstance(v, datetime),
-        "dict": lambda v: isinstance(v, dict),
-    }[type_name](decoded)
-
-
-# The schema types that can hold each JSON value the builder sends: an integral amount arrives as an int.
-HOLDS_JSON = {
-    "A1": {"str"},
-    7: {"int", "Decimal", "float"},
-    1250.5: {"Decimal", "float"},
-    True: {"bool"},
-    "2026-03-15": {"date"},
-    "2026-03-15T12:30:00Z": {"datetime"},
+HOLDS = {
+    "str": lambda v: isinstance(v, str),
+    "int": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "bool": lambda v: isinstance(v, bool),
+    "Decimal": lambda v: isinstance(v, Decimal),
+    "date": lambda v: isinstance(v, date) and not isinstance(v, datetime),
+    "datetime": lambda v: isinstance(v, datetime) and v.tzinfo is not None,
 }
 
 
-def _mismatches(row: dict, decoded: dict, schema: dict, registry: Any, path: str = "") -> list:
+def _mismatches(resource: str, decoded: Any, path: str = "") -> list[str]:
+    """Each decoded leaf whose value doesn't hold the type the type map gives its path."""
     found = []
-    for key, value in row.items():
+    for key, value in decoded.items():
         where = f"{path}{key}"
-        field = schema.get(key)
-        if field is None:
-            found.append(f"{where}: not in the schema")
+        mapped = TYPE_MAP[resource]["paths"].get(where)
+        if value is None or mapped is None:
             continue
-        if value is None or value == []:
-            continue
-        items = list(zip(value, decoded[key], strict=True)) if field.is_list else [(value, decoded[key])]
-        if field.is_list != isinstance(value, list):
-            found.append(f"{where}: schema is_list={field.is_list}, row sends {type(value).__name__}")
-            continue
-        for raw, out in items:
-            if field.nested_model:
-                if not isinstance(out, ShapedModel):
-                    found.append(f"{where}: not decoded as {field.nested_model}")
-                    continue
-                nested = registry.get_schema(field.nested_model)
-                found += _mismatches(raw, out, nested, registry, f"{where}.")
-            elif isinstance(raw, dict):
-                if field.type is not dict:
-                    found.append(f"{where}: schema {field.type.__name__}, row sends an object")
-            elif field.type.__name__ not in HOLDS_JSON[raw]:
-                found.append(f"{where}: schema {field.type.__name__}, row sends {raw!r}")
-            elif not _holds(field.type.__name__, out):
-                found.append(f"{where}: schema {field.type.__name__}, decoded {out!r}")
+        items = value if mapped["is_list"] and isinstance(value, list) else [value]
+        for item in items:
+            if isinstance(item, ShapedModel):
+                found += _mismatches(resource, item, f"{where}.")
+            elif mapped.get("type") and mapped["kind"] == "scalar":
+                if not HOLDS[mapped["type"]](item):
+                    found.append(f"{where}: {mapped['type']} expected, decoded {item!r}")
     return found
 
 
-def test_the_decode_set_covers_every_resource_the_type_map_observed():
-    observed_models = {r for r in OBSERVED if r in DECODED}
-
-    assert len(observed_models) == len(DECODED) == 32
-    assert {"contracts", "vehicles", "budget/accounts"} <= observed_models
+def test_the_decode_set_covers_every_resource_the_record_observed():
+    assert set(DECODED) <= set(OBSERVED)
+    assert len(DECODED) == 32
+    assert {"contracts", "vehicles", "budget/accounts"} <= set(DECODED)
 
 
 @pytest.mark.parametrize(("resource", "model"), sorted(DECODED.items()))
-def test_a_contract_tree_row_decodes_every_key_to_its_type(resource, model):
+def test_every_json_form_decodes_to_the_paths_one_type(resource, model):
     client = TangoClient(api_key="k")
     tree = CONTRACT["resources"][resource]["runtime"]["shape"]
-    row = _row(resource, tree)
+    rows = _rows(resource, tree)
 
-    decoded = client._parse_response_with_shape(row, _full_shape(tree), getattr(tango_models, model))
+    found = []
+    for row in rows:
+        decoded = client._parse_response_with_shape(
+            row, _full_shape(tree), getattr(tango_models, model)
+        )
+        assert set(decoded) >= set(row)
+        found += _mismatches(resource, decoded)
 
-    registry = client._model_factory.schema_registry
-    assert set(decoded) >= set(row)
-    assert _mismatches(row, decoded, registry.get_schema(getattr(tango_models, model)), registry) == []
+    assert found == []
+
+
+def test_the_rows_send_each_form_of_a_mixed_path():
+    tree = CONTRACT["resources"]["contracts"]["runtime"]["shape"]
+    rows = _rows("contracts", tree)
+    entity_rows = _rows("entities", CONTRACT["resources"]["entities"]["runtime"]["shape"])
+
+    assert {row["naics_code"] for row in rows} == {7}
+    assert {row["price_evaluation_percent_difference"] for row in rows} == {"1250.50", "0571"}
+    assert {row["entity_start_date"] for row in entity_rows} == {"2026-03-15", "20260315"}
+
+
+def _schema_field(registry: SchemaRegistry, model: str, path: str) -> Any:
+    schema = registry.get_schema(model)
+    field = None
+    for i, name in enumerate(path.split(".")):
+        field = schema.get(name) if schema else None
+        if field is None or (i < path.count(".") and not field.nested_model):
+            return None
+        schema = registry.get_schema(field.nested_model) if field.nested_model else None
+    return field
+
+
+@pytest.mark.parametrize(("resource", "model"), sorted(DECODED.items()))
+def test_each_typed_schema_field_takes_the_type_map_type(resource, model):
+    registry = SchemaRegistry()
+    found = []
+    checked = 0
+    for path, mapped in TYPE_MAP[resource]["paths"].items():
+        field = _schema_field(registry, model, path)
+        if field is None or (mapped["kind"] == "scalar" and "type" not in mapped):
+            continue
+        checked += 1
+        declared = "nested" if field.nested_model else field.type.__name__
+        if mapped["kind"] == "scalar":
+            matches = declared == mapped["type"]
+        elif mapped["kind"] == "map":
+            matches = declared == "dict"
+        else:
+            matches = declared in ("nested", "dict")
+        if not matches or field.is_list != mapped["is_list"]:
+            found.append(f"{path}: {declared} list={field.is_list}, type map {mapped}")
+
+    assert checked >= 3
+    assert found == []
+
+
+def test_the_schema_check_reaches_the_curated_and_generated_fields():
+    registry = SchemaRegistry()
+
+    assert _schema_field(registry, "Contract", "naics.code").type is str
+    assert _schema_field(registry, "Vehicle", "awardees.orders.naics_code").type is str
+    assert _schema_field(registry, "Contract", "government_furnished_property").type is bool
