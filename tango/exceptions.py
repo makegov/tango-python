@@ -41,7 +41,9 @@ class TangoAPIError(Exception):
     def issues(self) -> list[dict[str, Any]]:
         """Structured issues from the API response, one per rejected parameter or shape path; `[]` when the body has none.
 
-        Today only a shape error sends them, each as `{"path": "recipient.uie", "reason": "unknown_field"}`; later API releases add `location` and `suggestion` and send them for rejected query parameters too.
+        Today only a shape error sends them, each as `{"path": "recipient.uie", "reason": "unknown_field"}`.
+
+        Later API releases add `location` and `suggestion`, and send them for rejected query parameters too.
         """
         val = self.response_data.get("issues")
         if not isinstance(val, list):

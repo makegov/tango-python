@@ -93,7 +93,7 @@ _DEFAULT_BASE_URL = "https://tango.makegov.com"
 # The API's flattening separator. `joiner` goes out only when the caller picks another.
 _DEFAULT_JOINER = "."
 
-# Field names are letters, digits, and single underscores: Django forbids `__` in a field name, so a joiner made of these characters is ambiguous unless it holds `__`.
+# Field names are letters, digits, and single underscores (Django forbids `__`), so a joiner of only these is ambiguous unless it holds `__`.
 _FIELD_NAME_CHARS = re.compile(r"[A-Za-z0-9_]+")
 
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
@@ -144,7 +144,8 @@ def _passthrough(
 ) -> dict[str, str | int | float | bool | list[str]]:
     """Check and encode a method's passthrough query params.
 
-    A paging or shaping param raises, naming the argument that owns it, so a passthrough can't override the page an iterator asks for; a list raises unless wrapped in `PipeJoined`, `CommaJoined`, or `RepeatedKey`.
+    A paging or shaping param raises, so a passthrough can't override the page an iterator asks for.
+    A list raises unless wrapped in `PipeJoined`, `CommaJoined`, or `RepeatedKey`.
     """
     params: dict[str, str | int | float | bool | list[str]] = {}
     for key, value in extra.items():
@@ -832,7 +833,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List all agencies (`/api/agencies/`).
 
-        With `shape` omitted the API applies its own default and rows are `Agency` instances; with any `shape`, `""` included, rows are the dicts the API sent, unflattened when `flat` is True.
+        Rows are `Agency` instances, or, given any `shape` (`""` included), the dicts the API sent, unflattened when `flat` is True.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         if search:
@@ -1526,7 +1527,8 @@ class TangoClient:
 
         This endpoint behaves like `/api/contracts/`, but scoped to a specific IDV.
 
-        Every filter is a keyword-only argument under its API name, except `award_key`, the child award key, which goes out as `key`, and `solicitation_identifier`, which the API is renaming and which goes through the passthrough until then.
+        Every filter is a keyword-only argument under its API name, except `award_key`, the child award key, which goes out as `key`.
+        `solicitation_identifier`, which the API is renaming, goes through the passthrough until then.
 
         `filters` and extra keyword arguments still pass through as in `list_contracts()`; a named argument wins on a clash.
         """
@@ -2270,7 +2272,8 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants under one grant or cooperative agreement (`/api/assistance/grants/{key}/subgrants/`).
 
-        `key` is the prime assistance award key; a retired key still resolves. Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID (OR several with `|`), which is sent as `key`, since `key` here names the prime.
+        `key` is the prime assistance award key; a retired key still resolves.
+        Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID, which is sent as `key`.
         """
         if not key:
             raise TangoValidationError("Award key is required")
@@ -2325,7 +2328,8 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants under one loan (`/api/assistance/loans/{key}/subgrants/`).
 
-        `key` is the prime assistance award key; a retired key still resolves. Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID (OR several with `|`), which is sent as `key`, since `key` here names the prime.
+        `key` is the prime assistance award key; a retired key still resolves.
+        Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID, which is sent as `key`.
         """
         if not key:
             raise TangoValidationError("Award key is required")
@@ -2380,7 +2384,8 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants under one direct payment (`/api/assistance/direct_payments/{key}/subgrants/`).
 
-        `key` is the prime assistance award key; a retired key still resolves. Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID (OR several with `|`), which is sent as `key`, since `key` here names the prime.
+        `key` is the prime assistance award key; a retired key still resolves.
+        Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID, which is sent as `key`.
         """
         if not key:
             raise TangoValidationError("Award key is required")
@@ -2437,7 +2442,8 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants under one other assistance award (`/api/assistance/other/{key}/subgrants/`).
 
-        `key` is the prime assistance award key; a retired key still resolves. Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID (OR several with `|`), which is sent as `key`, since `key` here names the prime.
+        `key` is the prime assistance award key; a retired key still resolves.
+        Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID, which is sent as `key`.
         """
         if not key:
             raise TangoValidationError("Award key is required")
@@ -2790,7 +2796,7 @@ class TangoClient:
     ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/grants/{key}/transactions/`).
 
-        Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 500. Accepts a retired key; a key that names no award returns an empty page.
         Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
@@ -2804,7 +2810,7 @@ class TangoClient:
     ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/grants/{key}/listings/`).
 
-        Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 100. Accepts a retired key; a key that names no award returns an empty page.
         Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
@@ -2926,7 +2932,7 @@ class TangoClient:
     ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/loans/{key}/transactions/`).
 
-        Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 500. Accepts a retired key; a key that names no award returns an empty page.
         Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
@@ -2940,7 +2946,7 @@ class TangoClient:
     ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/loans/{key}/listings/`).
 
-        Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 100. Accepts a retired key; a key that names no award returns an empty page.
         Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
@@ -3062,7 +3068,7 @@ class TangoClient:
     ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/direct_payments/{key}/transactions/`).
 
-        Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 500. Accepts a retired key; a key that names no award returns an empty page.
         Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
@@ -3078,7 +3084,7 @@ class TangoClient:
     ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/direct_payments/{key}/listings/`).
 
-        Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 100. Accepts a retired key; a key that names no award returns an empty page.
         Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
@@ -3202,7 +3208,7 @@ class TangoClient:
     ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/other/{key}/transactions/`).
 
-        Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 500. Accepts a retired key; a key that names no award returns an empty page.
         Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
@@ -3216,7 +3222,7 @@ class TangoClient:
     ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/other/{key}/listings/`).
 
-        Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 100. Accepts a retired key; a key that names no award returns an empty page.
         Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
@@ -3660,7 +3666,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List business types.
 
-        With `shape` omitted the API applies its own default (`name,code`) and rows are `BusinessType` instances; with any `shape`, `""` included, rows are the dicts the API sent.
+        Rows are `BusinessType` instances, or, given any `shape` (`""` included), the dicts the API sent.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)

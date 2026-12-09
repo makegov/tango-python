@@ -1469,7 +1469,8 @@ class AssistanceTransaction(ShapedModel):
     """One action on an assistance award: a row of the `/transactions/` sub-route, a dict with typed attribute access.
 
     Every key the API sends is kept; the ones named here are parsed (`Decimal` amounts, `date` and `datetime` values) and read `None` when absent.
-    It is also the schema of the `transactions` expansion on `AssistanceAward`.
+
+    Also the schema of the `transactions` expansion on `AssistanceAward`.
     """
 
     key: str | None
@@ -1496,7 +1497,8 @@ class AssistanceAwardListing(ShapedModel):
     """An assistance award's money under one assistance listing (CFDA) program: a row of the `/listings/` sub-route, a dict with typed attribute access.
 
     Every key the API sends is kept; the ones named here are parsed (`Decimal` amounts, `date` values) and read `None` when absent.
-    It is also the schema of the `listings` expansion on `AssistanceAward`.
+
+    Also the schema of the `listings` expansion on `AssistanceAward`.
     """
 
     cfda_number: str | None
