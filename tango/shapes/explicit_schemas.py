@@ -2336,7 +2336,7 @@ ASSISTANCE_AWARD_SCHEMA: dict[str, FieldSchema] = {
 # SCHEMA REGISTRY MAPPING
 # ============================================================================
 
-# One action on an award: its `action_type` is a code object from the `/transactions/` sub-routes and a bare code in the `transactions` expand.
+# One action on an award: its `action_type` is a code object from the `/transactions/` sub-routes and a bare code in the `transactions` expand, and a bare `transactions` leaf sends the stored snapshot with the fields after `action_type` too.
 AWARD_TRANSACTION_SCHEMA: dict[str, FieldSchema] = {
     "modification_number": FieldSchema(
         name="modification_number", type=str, is_optional=True, is_list=False
@@ -2353,6 +2353,59 @@ AWARD_TRANSACTION_SCHEMA: dict[str, FieldSchema] = {
         is_list=False,
         nested_model="CodeDescription",
     ),
+    "transaction_number": FieldSchema(
+        name="transaction_number", type=str, is_optional=True, is_list=False
+    ),
+    "created_by": FieldSchema(name="created_by", type=str, is_optional=True, is_list=False),
+    "created_date": FieldSchema(name="created_date", type=date, is_optional=True, is_list=False),
+    "last_modified_by": FieldSchema(
+        name="last_modified_by", type=str, is_optional=True, is_list=False
+    ),
+    "last_modified_date": FieldSchema(
+        name="last_modified_date", type=datetime, is_optional=True, is_list=False
+    ),
+    "current_completion_date": FieldSchema(
+        name="current_completion_date", type=date, is_optional=True, is_list=False
+    ),
+    "ultimate_completion_date": FieldSchema(
+        name="ultimate_completion_date", type=date, is_optional=True, is_list=False
+    ),
+    "last_date_to_order": FieldSchema(
+        name="last_date_to_order", type=date, is_optional=True, is_list=False
+    ),
+    "base_and_all_options_value": FieldSchema(
+        name="base_and_all_options_value", type=Decimal, is_optional=True, is_list=False
+    ),
+    "base_and_exercised_options_value": FieldSchema(
+        name="base_and_exercised_options_value", type=Decimal, is_optional=True, is_list=False
+    ),
+    "total_estimated_order_value": FieldSchema(
+        name="total_estimated_order_value", type=Decimal, is_optional=True, is_list=False
+    ),
+    "non_governmental_dollars": FieldSchema(
+        name="non_governmental_dollars", type=Decimal, is_optional=True, is_list=False
+    ),
+    "undefinitized_action": FieldSchema(
+        name="undefinitized_action", type=str, is_optional=True, is_list=False
+    ),
+    "contingency_humanitarian_or_peacekeeping_operation": FieldSchema(
+        name="contingency_humanitarian_or_peacekeeping_operation",
+        type=str,
+        is_optional=True,
+        is_list=False,
+    ),
+    "purchase_card_as_payment_method": FieldSchema(
+        name="purchase_card_as_payment_method", type=bool, is_optional=True, is_list=False
+    ),
+    "domestic_or_foreign_entity": FieldSchema(
+        name="domestic_or_foreign_entity", type=str, is_optional=True, is_list=False
+    ),
+    "approved_by": FieldSchema(name="approved_by", type=str, is_optional=True, is_list=False),
+    "approval_date": FieldSchema(name="approval_date", type=date, is_optional=True, is_list=False),
+    "status": FieldSchema(name="status", type=str, is_optional=True, is_list=False),
+    "closed_status": FieldSchema(name="closed_status", type=bool, is_optional=True, is_list=False),
+    "closed_by": FieldSchema(name="closed_by", type=str, is_optional=True, is_list=False),
+    "closed_date": FieldSchema(name="closed_date", type=date, is_optional=True, is_list=False),
 }
 
 

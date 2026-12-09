@@ -50,14 +50,17 @@ SAME_ROWS = {
     "entities_subgrants": "assistance/subgrants",
     "assistance_direct_payments_subgrants": "assistance/subgrants",
 }
-# Rows nested in another resource's, as (prefix, resource, prefix there): a vehicle's awardees are IDV rows, their orders contract rows, and its opportunity an opportunity row; every award type's transactions, and both transaction sub-routes, are contract transaction rows.
+# Rows nested in another resource's, as (prefix, resource, prefix there): an IDV's awards and a vehicle's awardees' orders are contract rows, its awardees IDV rows, and its opportunity an opportunity row; every award type's transactions, and both transaction sub-routes, are contract transaction rows.
 NESTED_ROWS = {
+    "idvs": (
+        ("awards[].", "contracts", ""),
+        ("transactions[].", "contracts", "transactions[]."),
+    ),
     "vehicles": (
         ("awardees[].orders[].", "contracts", ""),
         ("awardees[].", "idvs", ""),
         ("opportunity.", "opportunities", ""),
     ),
-    "idvs": (("transactions[].", "contracts", "transactions[]."),),
     "otas": (("transactions[].", "contracts", "transactions[]."),),
     "otidvs": (("transactions[].", "contracts", "transactions[]."),),
     "contracts_transactions": (("", "contracts", "transactions[]."),),
@@ -102,6 +105,33 @@ UNOBSERVED = {
     ("sbir/solicitations", "documents.n_pages"): "int",  # IntegerField
     ("sbir/topics", "solicitation.out_of_cycle"): "bool",  # BooleanField
 }
+
+# The stored transaction snapshot a bare `transactions` leaf sends, beyond the five fields the expand names: tango's model column types where it has one, else the concept prod's snapshot rows show (dates `YYYY-MM-DD`, `last_modified_date` a naive datetime, `Y`/`N` flags).
+SNAPSHOT_FIELDS = {
+    "transaction_number": "str",
+    "created_by": "str",
+    "created_date": "date",
+    "last_modified_by": "str",
+    "last_modified_date": "datetime",
+    "current_completion_date": "date",
+    "ultimate_completion_date": "date",
+    "last_date_to_order": "date",
+    "base_and_all_options_value": "Decimal",
+    "base_and_exercised_options_value": "Decimal",
+    "total_estimated_order_value": "Decimal",
+    "non_governmental_dollars": "Decimal",
+    "undefinitized_action": "str",
+    "contingency_humanitarian_or_peacekeeping_operation": "str",
+    "purchase_card_as_payment_method": "bool",
+    "domestic_or_foreign_entity": "str",
+    "approved_by": "str",
+    "approval_date": "date",
+    "status": "str",
+    "closed_status": "bool",
+    "closed_by": "str",
+    "closed_date": "date",
+}
+UNOBSERVED |= {("contracts", f"transactions.{key}"): kind for key, kind in SNAPSHOT_FIELDS.items()}
 
 _CODE = re.compile(
     r"(^|_)(code|codes|naics|psc|uei|cage|cgac)$|_number$|^top_naics$|identifier$|^department_id$"

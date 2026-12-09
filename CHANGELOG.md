@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The other routes the API doesn't shape return typed records**: budget-account quarters and recipients, entity budget flows, the three metrics methods (`MetricsResponse`), `get_version()`, `get_sled_coverage()`, and SLED revisions, where 1.x returned dicts of raw JSON.
 - **Webhook and API key timestamps are `datetime`s**: a `WebhookEndpoint`'s `created_at` and `updated_at`, a `WebhookAlert`'s `created_at` and `last_checked_at`, and a sample delivery's `timestamp` were strings, and `list_api_keys()` returns `ApiKey`s whose `created` is a `datetime`.
 - **Removed `WebhookTestDeliveryResult.response_body`.** The API withholds the receiver's response body, so it was always `None`.
+- **A bare `transactions` leaf's snapshot fields are typed.** The stored transactions, which an IDV's `awards(key,transactions)` now sends too, decode their dates to `date`, `last_modified_date` to `datetime`, amounts to `Decimal`, and two `Y`/`N` flags to `bool`.
 
 ### Fixed
 

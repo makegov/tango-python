@@ -1493,16 +1493,40 @@ class AssistanceAwardListing(ShapedModel):
 
 
 class AwardTransaction(ShapedModel):
-    """One action on a contract or IDV: a row of its `/transactions/` sub-route, a dict with typed attribute access.
+    """One action on an award, a dict with typed attribute access: a row of a contract's or IDV's `/transactions/` sub-route, or of an award's `transactions`.
 
-    `action_type` is the action's `{code, description}`. Every key the API sends is kept.
+    `action_type` is the action's `{code, description}`, or its bare code where the API sends only that.
+    A bare `transactions` leaf, such as an IDV's `awards(key,transactions)`, sends the stored snapshot, which also fills the fields after `action_type`; the sub-routes and the `transactions(...)` expand send only the first five.
+    Every key the API sends is kept.
     """
 
     modification_number: str | None
     transaction_date: date | None
     obligated: Decimal | None
     description: str | None
-    action_type: ShapedModel | None
+    action_type: ShapedModel | str | None
+    transaction_number: str | None
+    created_by: str | None
+    created_date: date | None
+    last_modified_by: str | None
+    last_modified_date: datetime | None
+    current_completion_date: date | None
+    ultimate_completion_date: date | None
+    last_date_to_order: date | None
+    base_and_all_options_value: Decimal | None
+    base_and_exercised_options_value: Decimal | None
+    total_estimated_order_value: Decimal | None
+    non_governmental_dollars: Decimal | None
+    undefinitized_action: str | None
+    contingency_humanitarian_or_peacekeeping_operation: str | None
+    purchase_card_as_payment_method: bool | None
+    domestic_or_foreign_entity: str | None
+    approved_by: str | None
+    approval_date: date | None
+    status: str | None
+    closed_status: bool | None
+    closed_by: str | None
+    closed_date: date | None
 
 
 class BudgetAccountQuarter(ShapedModel):

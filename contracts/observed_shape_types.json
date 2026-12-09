@@ -5428,17 +5428,112 @@
         "is_list": false,
         "kind": "object"
       },
+      "transactions.approval_date": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "date"
+      },
+      "transactions.approved_by": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "transactions.base_and_all_options_value": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "transactions.base_and_exercised_options_value": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "transactions.closed_by": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "transactions.closed_date": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "date"
+      },
+      "transactions.closed_status": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "bool"
+      },
+      "transactions.contingency_humanitarian_or_peacekeeping_operation": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "transactions.created_by": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "transactions.created_date": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "date"
+      },
+      "transactions.current_completion_date": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "date"
+      },
       "transactions.description": {
         "is_list": false,
         "kind": "scalar",
         "type": "str"
+      },
+      "transactions.domestic_or_foreign_entity": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "transactions.last_date_to_order": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "date"
+      },
+      "transactions.last_modified_by": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "transactions.last_modified_date": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "datetime"
       },
       "transactions.modification_number": {
         "is_list": false,
         "kind": "scalar",
         "type": "str"
       },
+      "transactions.non_governmental_dollars": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
       "transactions.obligated": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "transactions.purchase_card_as_payment_method": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "bool"
+      },
+      "transactions.status": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "transactions.total_estimated_order_value": {
         "is_list": false,
         "kind": "scalar",
         "type": "Decimal"
@@ -5447,6 +5542,21 @@
         "is_list": false,
         "kind": "scalar",
         "type": "date"
+      },
+      "transactions.transaction_number": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "transactions.ultimate_completion_date": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "date"
+      },
+      "transactions.undefinitized_action": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
       },
       "type_of_set_aside_source": {
         "is_list": false,
@@ -11302,6 +11412,10 @@
         "kind": "scalar",
         "type": "Decimal"
       },
+      "awards.transactions": {
+        "is_list": true,
+        "kind": "object"
+      },
       "commercial_item_acquisition_procedures": {
         "is_list": false,
         "kind": "scalar",
@@ -12981,6 +13095,10 @@
         "is_list": false,
         "kind": "scalar",
         "type": "Decimal"
+      },
+      "awards.transactions": {
+        "is_list": true,
+        "kind": "object"
       },
       "commercial_item_acquisition_procedures": {
         "is_list": false,
@@ -18888,6 +19006,10 @@
         "is_list": false,
         "kind": "scalar",
         "type": "Decimal"
+      },
+      "awardees.awards.transactions": {
+        "is_list": true,
+        "kind": "object"
       },
       "awardees.commercial_item_acquisition_procedures": {
         "is_list": false,
