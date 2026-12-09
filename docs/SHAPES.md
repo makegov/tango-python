@@ -259,6 +259,8 @@ for contract in contracts.results:
     # Has all fields: display_name, uei, cage_code, legal_business_name, etc.
 ```
 
+Every key the API sends under `name(*)` is kept, and the ones the SDK's schema knows decode to their types (`Decimal`, `date`, `datetime`, and nested objects), as with a named selection such as `recipient(uei,display_name)`. `name(*)` must name a field that holds an object; anything else raises `ShapeValidationError`.
+
 ### Flattening Responses
 
 Convert nested structures to flat keys with dot notation:

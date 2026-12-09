@@ -17,7 +17,7 @@ import pytest
 
 from tango import ShapeConfig, TangoClient
 from tango.exceptions import ShapeParseError, ShapeValidationError
-from tango.models import Agency, Contract, Entity, Location
+from tango.models import Agency, Contract, Entity, Forecast, Location
 from tango.shapes import (
     FieldSchema,
     FieldSpec,
@@ -1219,11 +1219,9 @@ class TestTypeGeneratorWildcard:
         shaped_type = generator.generate_type(spec, MockModel)
 
         annotations = shaped_type.__annotations__
-        assert "key" in annotations
-        assert "recipient" in annotations
-
-        recipient_type = annotations["recipient"]
-        assert recipient_type is not None
+        assert set(annotations) == {"key", "recipient"}
+        recipient_type = annotations["recipient"].__args__[0]
+        assert set(recipient_type.__annotations__) == {"display_name", "uei", "code", "amount"}
 
     def test_generate_type_wildcard_with_other_fields(self):
         """Test wildcard combined with specific fields"""
@@ -1843,6 +1841,42 @@ class TestUnflattenResponse:
         assert result["key"] == "123"
         assert result["recipient"]["name"] == "Acme"
         assert result["recipient"]["uei"] == "ABC123"
+
+
+class TestWholeFieldExpand:
+    def _decode(self, row, shape, model=Contract):
+        return TangoClient(api_key="k")._parse_response_with_shape(row, shape, model)
+
+    def test_every_key_of_a_star_expand_is_decoded_to_its_type(self):
+        contract = self._decode(
+            {
+                "key": "CONT_AWD_1",
+                "obligations_by_fiscal_year": [{"fiscal_year": 2026, "obligated": 1250.5}],
+                "vehicle": {"award_date": "2006-06-01", "description": ["A", "B"], "fleet": "x"},
+            },
+            "key,obligations_by_fiscal_year(*),vehicle(*)",
+        )
+
+        assert set(contract) == {"key", "obligations_by_fiscal_year", "vehicle"}
+        assert contract["obligations_by_fiscal_year"][0]["obligated"] == Decimal("1250.5")
+        assert contract["vehicle"]["award_date"] == date(2006, 6, 1)
+        assert contract["vehicle"]["description"] == ["A", "B"]
+        assert contract["vehicle"]["fleet"] == "x"
+
+    def test_a_freeform_field_comes_back_as_sent(self):
+        forecast = self._decode(
+            {"id": 1, "raw_data": {"Point Of Contact Name": "x"}}, "id,raw_data(*)", Forecast
+        )
+
+        assert forecast["raw_data"] == {"Point Of Contact Name": "x"}
+
+    @pytest.mark.parametrize(
+        ("shape", "message"),
+        [("key,nope(*)", "does not exist"), ("key,piid(*)", "not a nested object")],
+    )
+    def test_a_star_expand_must_name_an_object_field(self, shape, message):
+        with pytest.raises(ShapeValidationError, match=message):
+            self._decode({"key": "CONT_AWD_1"}, shape)
 
 
 class TestParseDate:

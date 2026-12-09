@@ -468,7 +468,15 @@ class ModelFactory:
                 # Determine the field name in the result (use alias if provided)
                 result_field_name = field_spec.alias or field_spec.name
 
-                # Handle wildcard - include all fields from data
+                # `name(*)` expands one field with every key it has; a bare `*` takes this object's own fields.
+                if field_spec.is_wildcard and field_spec.name != "*":
+                    result[result_field_name] = self._decode_whole(
+                        field_spec.name,
+                        data.get(field_spec.name),
+                        model_schema.get(field_spec.name),
+                    )
+                    continue
+
                 if field_spec.is_wildcard:
                     # Add all fields from data that exist in the model schema
                     for data_key, data_value in data.items():
@@ -612,6 +620,25 @@ class ModelFactory:
             else:
                 result[key] = self._parse_field(key, value, field_schema.type, field_schema)
         return row_type(result, base_model.__name__)
+
+    def _decode_whole(self, name: str, value: Any, field_schema: Any) -> Any:
+        """Decode a field the shape took whole (`name(*)`): every key of a nested object is kept, and those in its schema are parsed to their types."""
+        if value is None or field_schema is None:
+            return value
+        if not field_schema.nested_model:
+            return self._parse_field(name, value, field_schema.type, field_schema)
+        model = self._resolve_nested_model(field_schema.nested_model)
+        schema = self.schema_registry.get_schema(model)
+
+        def decode(item: Any) -> Any:
+            if not isinstance(item, dict):
+                return item
+            return ShapedModel(
+                {key: self._decode_whole(key, val, schema.get(key)) for key, val in item.items()},
+                f"{model.__name__}Shaped",
+            )
+
+        return [decode(item) for item in value] if isinstance(value, list) else decode(value)
 
     def _resolve_nested_model(self, nested_model: type | str) -> type:
         """Resolve a nested model reference to an actual model class

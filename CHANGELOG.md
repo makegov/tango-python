@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A passthrough filter can't carry a paging or shaping param.** `page`, `cursor`, `limit`, `shape`, `flat`, `flat_lists`, or `joiner` in extra keyword arguments or a `filters` dict raises `TangoValidationError`; `list_contracts()` and `list_idv_awards()` dropped them silently.
 - **`list_contracts()` takes its page size from `filters` only when `limit` isn't passed.** It read `SearchFilters.limit` only when `limit` was 25 and dropped it otherwise; two different values now raise, and `SearchFilters.limit` defaults to `None`.
 - **A passthrough number goes out in plain decimal.** A float in extra keyword arguments or a `filters` dict went out in exponent form when very large or small (`1e-07`); it now sends `0.0000001`, a NaN or infinity raises `TangoValidationError`, and a bool still sends `true` or `false`.
+- **A `name(*)` expand decodes its fields to their types.** Its values came back as raw JSON (floats, date strings) and an expand the schema lacked was dropped; every key is now kept and parsed where the schema knows it, and `name(*)` on a non-object field raises `ShapeValidationError`.
 - **Shaped fields decode to the types the API sends, checked against prod responses.** SBIR `solicitation_number` (which parsed to `None`) and code fields such as `cgac` and `fh_key` stay strings, `naics(*)` codes are integers, budget-account amounts parse to `Decimal`, and protest dates to `date`.
 - **A generated schema no longer retypes a curated model.** Schemas the overlay built for nested expands could share a model's name, such as `Vehicle` or `Organization`, and replace its field types, so a vehicle's `last_date_to_order` came back as a string.
 - **Subaward shapes take `amount_suspect`, `retired_at`, and the other fields the API added.** A shape naming one raised `ShapeValidationError`.
@@ -82,7 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Internal / Infra
 
 - **`scripts/probe_shape_types.py` types a string by its JSON type**, so a digit string such as `"057"` stays `str`, and `--from-samples DIR` reads recorded responses instead of calling the API. `contracts/observed_shape_types.json` and the overlay are regenerated from prod responses.
-- **CI fails when `tango/shapes/generated_overlay.py` is stale** (`generate_shape_overlay.py --check`).
+- **CI fails when `tango/shapes/generated_overlay.py` is stale** (`generate_shape_overlay.py --check`), and `tests/test_contract_tree_decode.py` decodes a row built from each resource's contract tree with the type map's JSON types.
 - **The filter conformance check checks each typed filter's list encoding.** `contracts/or_filters.json`, pinned from tango's filter code, says which params the API reads as `|`-joined, comma-joined, or repeated values, and a typed argument that encodes otherwise, or takes a list for a single-value param, fails the check.
 - **The filter conformance check covers the IDV, contract, and entity sub-routes.** It skips path arguments such as `uei`, reads a helper keyword (`key=subgrant_key`) as the param it sends, and baselines `contracts_subawards`' `include_retired` and `key` as for `subawards`.
 

@@ -603,8 +603,8 @@ class TestTangoClient:
                     "uii": "021-X",
                     "agency_name": "DOT",
                     "funding": {
-                        "fy2024_internal_funding": "1000000.00",
-                        "fy2024_contribution": "50000.00",
+                        "fy2024_internal_funding": 1000000.0,
+                        "fy2024_contribution": 50000.0,
                     },
                     "cio_evaluation": [{"cioRating": "3 - Medium Risk", "latestIndicator": "Y"}],
                 }
@@ -620,7 +620,7 @@ class TestTangoClient:
 
         result = investments.results[0]
         assert result["uii"] == "021-X"
-        assert result["funding"]["fy2024_internal_funding"] == "1000000.00"
+        assert result["funding"]["fy2024_internal_funding"] == Decimal("1000000.0")
         assert result["cio_evaluation"][0]["latestIndicator"] == "Y"
 
     @patch("tango.client.httpx.Client.request")
