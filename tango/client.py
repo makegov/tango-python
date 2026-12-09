@@ -175,7 +175,7 @@ def _retry_delay(response: httpx.Response, attempt: int) -> float | None:
     Retries 408 and 5xx with backoff, honoring a `Retry-After` of up to 10 s, and a 429 only when the server's wait is 10 s or less.
     """
     status = response.status_code
-    if response.is_success or not isinstance(status, int):
+    if response.is_success:
         return None
     retry_after = _seconds(response.headers.get("Retry-After"))
     if status == 429:
