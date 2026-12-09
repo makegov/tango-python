@@ -838,7 +838,7 @@ class TangoClient:
 
         Args:
             code: Agency code
-            shape: Response shape. Omitted, the API default applies and the result is an `Agency`; given, the result is the dict the API sent
+            shape: Response shape. Omitted, the API default applies and the result is an `Agency`; given, `""` included, the result is the dict the API sent
             flat: If True, flatten nested objects in the shaped response; the result is unflattened back into a nested dict
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -851,7 +851,7 @@ class TangoClient:
         data = self._get(f"/api/agencies/{code}/", params)
         if flat:
             data = self._unflatten_response(data, joiner=joiner)
-        if shape:
+        if shape is not None:
             return data
         agency = self._parse_agency(data)
         if agency is None:
@@ -3678,16 +3678,15 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List business types.
 
-        When ``shape`` is omitted the API applies its own default
-        (``name,code``) and results are returned as :class:`BusinessType`
-        instances. When ``shape`` is provided, raw dicts are returned so the
-        caller can rely on the exact shape requested.
+        With `shape` omitted the API applies its own default (`name,code`) and rows are `BusinessType` instances; with any `shape`, `""` included, rows are the dicts the API sent.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/business_types/", params)
         results: list[Any] = (
-            list(data["results"]) if shape else [BusinessType(**btype) for btype in data["results"]]
+            list(data["results"])
+            if shape is not None
+            else [BusinessType(**btype) for btype in data["results"]]
         )
         return PaginatedResponse(
             count=data["count"],

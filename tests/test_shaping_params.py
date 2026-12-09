@@ -250,6 +250,28 @@ class TestShapingOnUnshapedMethods:
         }
 
 
+    @patch("tango.client.httpx.Client.request")
+    def test_get_agency_returns_the_api_default_dict_with_an_empty_shape(self, mock_request):
+        _mock(mock_request, "get_agency")
+        body = {"code": "4700", "name": "General Services Administration", "abbreviation": "GSA"}
+        mock_request.return_value.json.return_value = body
+
+        agency = TangoClient(api_key="k").get_agency("4700", shape="")
+
+        assert mock_request.call_args.kwargs["params"] == {}
+        assert agency == body
+
+    @patch("tango.client.httpx.Client.request")
+    def test_business_types_are_dicts_with_an_empty_shape(self, mock_request):
+        _mock(mock_request, "list_business_types")
+        row = {"name": "Woman Owned Small Business", "code": "A2"}
+        mock_request.return_value.json.return_value = {**LIST_PAGE, "count": 1, "results": [row]}
+
+        page = TangoClient(api_key="k").list_business_types(shape="")
+
+        assert page.results == [row]
+
+
 _OMITTED = object()
 
 MODE_ROUTES = [
