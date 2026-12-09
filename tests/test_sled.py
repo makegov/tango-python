@@ -16,7 +16,6 @@ from tango.models import (
     ShapeConfig,
     SledForecast,
     SledOpportunity,
-    SledOpportunityRevision,
 )
 from tango.shapes.parser import ShapeParser
 
@@ -252,11 +251,11 @@ class TestSledRevisions:
         assert rows[1]["kind"] == "enrichment"
         assert rows[1]["changes"] is None
 
-    def test_default_shape_omits_the_plan_gated_changes_leaf(self):
-        """`changes` needs a Small plan, so naming it by default would 403 a Free caller."""
-        assert "changed_fields" in ShapeConfig.SLED_REVISIONS_MINIMAL
-        assert "changes," not in ShapeConfig.SLED_REVISIONS_MINIMAL
-        assert not ShapeConfig.SLED_REVISIONS_MINIMAL.endswith("changes")
+    def test_the_old_default_shape_constant_warns_and_keeps_its_value(self):
+        with pytest.warns(DeprecationWarning, match="SLED_REVISIONS_MINIMAL is deprecated"):
+            shape = ShapeConfig.SLED_REVISIONS_MINIMAL
+
+        assert shape == "observed_at,sequence,kind,changed_fields,source_declared"
 
     @patch("tango.client.httpx.Client.request")
     def test_enrichment_is_reachable_here(self, mock_request):
@@ -323,7 +322,6 @@ class TestSledShapes:
         [
             (ShapeConfig.SLED_OPPORTUNITIES_MINIMAL, SledOpportunity),
             (ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE, SledOpportunity),
-            (ShapeConfig.SLED_REVISIONS_MINIMAL, SledOpportunityRevision),
             (ShapeConfig.SLED_FORECASTS_MINIMAL, SledForecast),
             (ShapeConfig.SLED_FORECASTS_COMPREHENSIVE, SledForecast),
         ],

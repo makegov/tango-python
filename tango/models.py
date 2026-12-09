@@ -10,6 +10,7 @@ Note: The minimal class definitions below (Contract, Entity, etc.) are kept ONLY
 registry purposes and are NOT used for creating instances. All instances are created dynamically.
 """
 
+import warnings
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from decimal import Decimal
@@ -1849,7 +1850,21 @@ class PaginatedResponse[T]:
         return matched
 
 
-class ShapeConfig:
+class _ShapeConfigMeta(type):
+    """Serves the deprecated `ShapeConfig` constants, warning on each read."""
+
+    @property
+    def SLED_REVISIONS_MINIMAL(cls) -> str:
+        """Deprecated: the SLED revisions endpoint is not shaped, so nothing sends this."""
+        warnings.warn(
+            "ShapeConfig.SLED_REVISIONS_MINIMAL is deprecated: the SLED revisions endpoint is not shaped, so list_sled_opportunity_revisions() no longer sends it.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return "observed_at,sequence,kind,changed_fields,source_declared"
+
+
+class ShapeConfig(metaclass=_ShapeConfigMeta):
     """Predefined response shape configurations used as defaults for API methods
 
     These shapes are used as defaults when no shape parameter is provided.
@@ -2013,10 +2028,6 @@ class ShapeConfig:
         "first_seen_at,last_seen_at,last_change_seen_at,"
         "organization(*),contact(*),meta(*),attachments(*),revisions(*)"
     )
-
-    # Default for list_sled_opportunity_revisions(). `changes` is omitted because
-    # it needs a Small plan; name it explicitly when the caller has one.
-    SLED_REVISIONS_MINIMAL: Final = "observed_at,sequence,kind,changed_fields,source_declared"
 
     # Default for list_sled_forecasts()
     SLED_FORECASTS_MINIMAL: Final = (

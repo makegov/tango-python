@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Deprecated
 
 - **`cursor` on `get_contract_transactions()` and `list_idv_transactions()`, and `ordering` on `get_contract_transactions()`.** The transactions endpoints read neither: the API ignored them, so these methods only ever returned page 1, and it will answer them with a 400 once list endpoints reject parameters they do not read. Both are still accepted but no longer sent, and passing one emits a `DeprecationWarning`; use `page=` instead.
+- **`ShapeConfig.SLED_REVISIONS_MINIMAL`.** The SLED revisions endpoint is not shaped, so no method sends it; reading it emits a `DeprecationWarning` and still returns the old value. It will be removed in the next major version.
 
 ### Fixed
 
