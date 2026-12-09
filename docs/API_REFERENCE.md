@@ -2331,7 +2331,7 @@ quarters = client.get_budget_account_quarters(12345, limit=25)
 - `limit` (int): Results per page (max 100).
 - `page` (int, keyword-only, optional): Page number, starting at 1; omitted, the API returns page 1.
 
-**Returns:** [PaginatedResponse](#paginatedresponse) of `BudgetAccountQuarter` rows, amounts as `Decimal`.
+**Returns:** A `BudgetAccountPage` of `BudgetAccountQuarter` rows, amounts as `Decimal`: a [PaginatedResponse](#paginatedresponse) that also carries the account-year's `federal_account_symbol` and `fiscal_year`.
 
 ### get_budget_account_recipients()
 
@@ -2351,7 +2351,7 @@ recipients = client.get_budget_account_recipients(
 - `limit` (int): Results per page (max 100).
 - `page` (int, keyword-only, optional): Page number, starting at 1; omitted, the API returns page 1.
 
-**Returns:** [PaginatedResponse](#paginatedresponse) of `BudgetAccountRecipient` rows; each one's `contracts` are `BudgetFlowContract`s.
+**Returns:** A `BudgetAccountPage` of `BudgetAccountRecipient` rows, with the account-year's `federal_account_symbol` and `fiscal_year`; each row's `contracts` are `BudgetFlowContract`s.
 
 ---
 
@@ -2652,7 +2652,7 @@ more = client.get_entity_budget_flows("ABCDEF123456", page=2, fiscal_year=2024)
 - `limit` (int): Results per page. Default 25, max 100.
 - `fiscal_year` (int | None): Optional fiscal year filter.
 
-**Returns:** `PaginatedResponse[EntityBudgetFlow]` — standard `count / next / previous / results`. Each row carries the account's context in `account` and the contracts behind it in `contracts`; the route is not shaped.
+**Returns:** An `EntityBudgetFlowPage` — standard `count / next / previous / results`, plus the `uei` and the `fiscal_year` filter (`None` without one). Each row carries the account's context in `account` and the contracts behind it in `contracts`; the route is not shaped.
 
 ---
 

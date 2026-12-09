@@ -36,6 +36,7 @@ from tango.models import (
     AwardAnnouncement,
     AwardTransaction,
     BudgetAccount,
+    BudgetAccountPage,
     BudgetAccountQuarter,
     BudgetAccountRecipient,
     BusinessType,
@@ -50,6 +51,7 @@ from tango.models import (
     EbuyRequest,
     Entity,
     EntityBudgetFlow,
+    EntityBudgetFlowPage,
     Exclusion,
     FederalRegisterDocument,
     Forecast,
@@ -95,7 +97,7 @@ from tango.shapes import (
     TypeGenerator,
     build_parser_registry_from_client,
 )
-from tango.shapes.factory import parse_date, parse_datetime, parse_decimal
+from tango.shapes.factory import parse_date, parse_datetime, parse_decimal, parse_int
 
 _DEFAULT_BASE_URL = "https://tango.makegov.com"
 
@@ -3848,7 +3850,7 @@ class TangoClient:
         page: int = 1,
         limit: int = 25,
         fiscal_year: int | None = None,
-    ) -> PaginatedResponse[EntityBudgetFlow]:
+    ) -> EntityBudgetFlowPage:
         """Get budget flows for an entity (`/api/entities/{uei}/budget-flows/`).
 
         Standard page/limit pagination (default 25, max 100). Each row is an `EntityBudgetFlow`; the route is not shaped.
@@ -3865,13 +3867,17 @@ class TangoClient:
         if fiscal_year is not None:
             params["fiscal_year"] = fiscal_year
         data = self._get(f"/api/entities/{uei}/budget-flows/", params)
-        return PaginatedResponse(
+        return EntityBudgetFlowPage(
             count=int(data.get("count", 0)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
             results=self._unshaped_rows(data, EntityBudgetFlow),
             meta=data.get("meta"),
+            uei=data.get("uei"),
+            fiscal_year=parse_int(data["fiscal_year"])
+            if data.get("fiscal_year") is not None
+            else None,
         )
 
     iterate_entity_budget_flows = _iterator(get_entity_budget_flows, "page")
@@ -6666,7 +6672,7 @@ class TangoClient:
         limit: int = 25,
         *,
         page: int | None = None,
-    ) -> PaginatedResponse[BudgetAccountQuarter]:
+    ) -> BudgetAccountPage[BudgetAccountQuarter]:
         """Get quarterly TAS-grain flow for a budget account, each row a `BudgetAccountQuarter`.
 
         (`/api/budget/accounts/{id}/quarters/`). FY21+ only.
@@ -6684,13 +6690,17 @@ class TangoClient:
             params["tas"] = tas
         data = self._get(f"/api/budget/accounts/{id}/quarters/", params)
         results = self._unshaped_rows(data, BudgetAccountQuarter)
-        return PaginatedResponse(
+        return BudgetAccountPage(
             count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
             results=results,
             meta=data.get("meta"),
+            federal_account_symbol=data.get("federal_account_symbol"),
+            fiscal_year=parse_int(data["fiscal_year"])
+            if data.get("fiscal_year") is not None
+            else None,
         )
 
     iterate_budget_account_quarters = _iterator(get_budget_account_quarters, "page")
@@ -6702,7 +6712,7 @@ class TangoClient:
         limit: int = 25,
         *,
         page: int | None = None,
-    ) -> PaginatedResponse[BudgetAccountRecipient]:
+    ) -> BudgetAccountPage[BudgetAccountRecipient]:
         """Get funding-office x recipient contract-flow detail for a budget account, each row a `BudgetAccountRecipient`.
 
         (`/api/budget/accounts/{id}/recipients/`).
@@ -6721,13 +6731,17 @@ class TangoClient:
             params["funding_organization_id"] = funding_organization_id
         data = self._get(f"/api/budget/accounts/{id}/recipients/", params)
         results = self._unshaped_rows(data, BudgetAccountRecipient)
-        return PaginatedResponse(
+        return BudgetAccountPage(
             count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
             results=results,
             meta=data.get("meta"),
+            federal_account_symbol=data.get("federal_account_symbol"),
+            fiscal_year=parse_int(data["fiscal_year"])
+            if data.get("fiscal_year") is not None
+            else None,
         )
 
     iterate_budget_account_recipients = _iterator(get_budget_account_recipients, "page")

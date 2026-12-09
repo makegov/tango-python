@@ -9,10 +9,12 @@ import pytest
 
 from tango import (
     AwardTransaction,
+    BudgetAccountPage,
     BudgetAccountQuarter,
     BudgetAccountRecipient,
     BudgetFlowContract,
     EntityBudgetFlow,
+    EntityBudgetFlowPage,
     MetricsResponse,
     MetricsRow,
     SledCoverage,
@@ -45,8 +47,8 @@ OFFICE = {
 }
 
 
-def _page(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"count": len(rows), "next": None, "previous": None, "results": rows}
+def _page(rows: list[dict[str, Any]], **beside: Any) -> dict[str, Any]:
+    return {"count": len(rows), "next": None, "previous": None, "results": rows, **beside}
 
 
 def _respond(mock_request: Mock, payload: Any) -> None:
@@ -102,12 +104,17 @@ class TestUnshapedRoutes:
                         "outlayed_cumulative": 1800,
                         "quarterly_source": "sf133",
                     }
-                ]
+                ],
+                federal_account_symbol="047-4534",
+                fiscal_year=2025,
             ),
         )
 
-        row = TangoClient(api_key="k").get_budget_account_quarters(12).results[0]
+        page = TangoClient(api_key="k").get_budget_account_quarters(12)
+        row = page.results[0]
 
+        assert isinstance(page, BudgetAccountPage)
+        assert (page.federal_account_symbol, page.fiscal_year) == ("047-4534", 2025)
         assert isinstance(row, BudgetAccountQuarter)
         assert (row.quarter, row.outlayed_quarterly) == (2, Decimal("900"))
 
@@ -131,12 +138,16 @@ class TestUnshapedRoutes:
                         "contracts": [CONTRACT],
                         "contracts_truncated": False,
                     }
-                ]
+                ],
+                federal_account_symbol="047-4534",
+                fiscal_year=2025,
             ),
         )
 
-        row = TangoClient(api_key="k").get_budget_account_recipients(12).results[0]
+        page = TangoClient(api_key="k").get_budget_account_recipients(12)
+        row = page.results[0]
 
+        assert (page.federal_account_symbol, page.fiscal_year) == ("047-4534", 2025)
         assert isinstance(row, BudgetAccountRecipient)
         assert isinstance(row.contracts[0], BudgetFlowContract)
         assert row.contracts[0].naics_code == "541511"
@@ -170,12 +181,17 @@ class TestUnshapedRoutes:
                         "contracts": [CONTRACT],
                         "contracts_truncated": False,
                     }
-                ]
+                ],
+                uei="ABCDEF123456",
+                fiscal_year=None,
             ),
         )
 
-        row = TangoClient(api_key="k").get_entity_budget_flows("ABCDEF123456").results[0]
+        page = TangoClient(api_key="k").get_entity_budget_flows("ABCDEF123456")
+        row = page.results[0]
 
+        assert isinstance(page, EntityBudgetFlowPage)
+        assert (page.uei, page.fiscal_year) == ("ABCDEF123456", None)
         assert isinstance(row, EntityBudgetFlow)
         assert row.account.contract_share_of_obligated_capped == Decimal("0.42")
         assert row.contracts[0].obligated == Decimal("125000.5")

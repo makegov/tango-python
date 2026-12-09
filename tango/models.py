@@ -2060,6 +2060,22 @@ class PaginatedResponse[T]:
         return matched
 
 
+@dataclass
+class BudgetAccountPage[T](PaginatedResponse[T]):
+    """A page of a budget account's quarters or recipients, with the account-year the API names beside the rows."""
+
+    federal_account_symbol: str | None = None
+    fiscal_year: int | None = None
+
+
+@dataclass
+class EntityBudgetFlowPage(PaginatedResponse[EntityBudgetFlow]):
+    """A page of an entity's budget flows, with the `uei` and the `fiscal_year` filter (`None` without one) the API names beside the rows."""
+
+    uei: str | None = None
+    fiscal_year: int | None = None
+
+
 class ShapeConfig:
     """Predefined response shape configurations used as defaults for API methods
 

@@ -19,7 +19,8 @@ def _paged_lists():
             continue
         signature = inspect.signature(method)
         returned = signature.return_annotation
-        if (typing.get_origin(returned) or returned) is PaginatedResponse:
+        base = typing.get_origin(returned) or returned
+        if isinstance(base, type) and issubclass(base, PaginatedResponse):
             found.append((name, "cursor" if "cursor" in signature.parameters else "page"))
     return found
 
