@@ -278,30 +278,6 @@ def _error_reason(error_data: dict[str, Any]) -> str | None:
     return None
 
 
-def _warn_deprecated_param(
-    method: str, name: str, reason: str, instead: str = "", *, stacklevel: int = 3
-) -> None:
-    """Warn that a 1.x argument is accepted but not sent, and goes away in 2.0.0; `stacklevel` points the warning at the public method's caller."""
-    warnings.warn(
-        f"`{name}` on {method}() is deprecated and ignored: {reason}. It is removed in 2.0.0.{instead}",
-        DeprecationWarning,
-        stacklevel=stacklevel,
-    )
-
-
-def _warn_ignored_transaction_params(method: str, **deprecated: str | None) -> None:
-    """Warn about the transaction-list args the SDK accepts but no longer sends: the endpoint pages by number and has no ordering, so the API answers either with a 400."""
-    for name, value in deprecated.items():
-        if value is not None:
-            _warn_deprecated_param(
-                method,
-                name,
-                "the transactions endpoint does not accept it",
-                " Pass `page=` instead." if name == "cursor" else "",
-                stacklevel=4,
-            )
-
-
 def _upstream_warnings(data: dict[str, Any]) -> list[str] | None:
     """A list response's top-level `upstream_warnings`, or `None` when it sends none."""
     warnings = data.get("upstream_warnings")
@@ -1340,8 +1316,6 @@ class TangoClient:
         self,
         key: str,
         limit: int = 100,
-        cursor: str | None = None,
-        ordering: str | None = None,
         *,
         page: int | None = None,
     ) -> PaginatedResponse:
@@ -1350,13 +1324,8 @@ class TangoClient:
         Args:
             key: Contract key
             limit: Results per page (max 500)
-            cursor: Deprecated and ignored, since transactions page by number; pass `page` instead. Removed in 2.0.0
-            ordering: Deprecated and ignored, since transactions come in the API's own order; removed in 2.0.0
             page: Page number, starting at 1; omitted, the API returns page 1
         """
-        _warn_ignored_transaction_params(
-            "get_contract_transactions", cursor=cursor, ordering=ordering
-        )
         params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
@@ -1746,17 +1715,15 @@ class TangoClient:
     iterate_idv_child_idvs = _iterator(list_idv_child_idvs, "cursor")
 
     def list_idv_transactions(
-        self, key: str, limit: int = 100, cursor: str | None = None, *, page: int | None = None
+        self, key: str, limit: int = 100, *, page: int | None = None
     ) -> PaginatedResponse:
         """List transactions for an IDV (`/api/idvs/{key}/transactions/`).
 
         Args:
             key: IDV key
             limit: Results per page (max 500)
-            cursor: Deprecated and ignored, since transactions page by number; pass `page` instead. Removed in 2.0.0
             page: Page number, starting at 1; omitted, the API returns page 1
         """
-        _warn_ignored_transaction_params("list_idv_transactions", cursor=cursor)
         params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
@@ -6069,9 +6036,7 @@ class TangoClient:
         opportunity_id: str,
         page: int = 1,
         limit: int = 25,
-        shape: str | None = None,
-        flat: bool = False,
-        flat_lists: bool = False,
+        *,
         kind: str | Sequence[str] | None = None,
         source_declared: bool | None = None,
         observed_after: str | None = None,
@@ -6097,9 +6062,6 @@ class TangoClient:
             opportunity_id: Solicitation UUID
             page: Page number
             limit: Results per page (max 100)
-            shape: Deprecated and ignored, since the route is not shaped; removed in 2.0.0
-            flat: Deprecated and ignored, since the route is not shaped; removed in 2.0.0
-            flat_lists: Deprecated and ignored, since the route is not shaped; removed in 2.0.0
             kind: Revision kind, plus ``enrichment``. Multi-value: use ``|``
             source_declared: Whether the portal's own amendment marker moved at
                 this emission. True on about 5% of revisions; everything else is
@@ -6107,15 +6069,6 @@ class TangoClient:
             observed_after: Observed on or after (YYYY-MM-DD)
             observed_before: Observed on or before (YYYY-MM-DD)
         """
-        for name, passed in (
-            ("shape", shape is not None),
-            ("flat", flat),
-            ("flat_lists", flat_lists),
-        ):
-            if passed:
-                _warn_deprecated_param(
-                    "list_sled_opportunity_revisions", name, "the revisions endpoint is not shaped"
-                )
         params: dict[str, Any] = {"page": page, "limit": limit}
 
         for key, val in (
@@ -8100,32 +8053,8 @@ class TangoClient:
     iterate_agency_funding_contracts = _iterator(list_agency_funding_contracts, "cursor")
 
     # ============================================================================
-    # Opportunity attachment search & misc
+    # Misc
     # ============================================================================
-
-    def search_opportunity_attachments(
-        self,
-        q: str,
-        top_k: int | None = None,
-        include_extracted_text: bool | None = None,
-    ) -> dict[str, Any]:
-        """Deprecated: the API retired attachment search, which answers 404; this method is removed in 2.0.0.
-
-        Sends only `q`; `top_k` and `include_extracted_text` are ignored with a `DeprecationWarning` each, since the route reads neither.
-        """
-        warnings.warn(
-            "search_opportunity_attachments() is deprecated: the API retired attachment search and answers 404. It is removed in 2.0.0.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        for name, value in (("top_k", top_k), ("include_extracted_text", include_extracted_text)):
-            if value is not None:
-                _warn_deprecated_param(
-                    "search_opportunity_attachments", name, "attachment search reads only `q`"
-                )
-        if not q:
-            raise TangoValidationError("search_opportunity_attachments(): q is required")
-        return self._get("/api/opportunities/attachment-search/", {"q": q})
 
     def get_version(self) -> dict[str, Any]:
         """Get the Tango API version info (`/api/version/`)."""

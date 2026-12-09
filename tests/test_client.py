@@ -326,44 +326,34 @@ class TestTangoClient:
         assert page.cursor == "next-page-token"
 
     @pytest.mark.parametrize(
-        ("method", "args", "deprecated", "path"),
+        ("method", "args", "path"),
         [
-            (
-                "get_contract_transactions",
-                ("C-1",),
-                {"cursor": "abc", "ordering": "-action_date"},
-                "/api/contracts/C-1/transactions/",
-            ),
-            (
-                "list_idv_transactions",
-                ("IDV-1",),
-                {"cursor": "abc"},
-                "/api/idvs/IDV-1/transactions/",
-            ),
+            ("get_contract_transactions", ("C-1",), "/api/contracts/C-1/transactions/"),
+            ("list_idv_transactions", ("IDV-1",), "/api/idvs/IDV-1/transactions/"),
         ],
     )
     @patch("tango.client.httpx.Client.request")
-    def test_transactions_page_by_number_and_drop_deprecated_args(
-        self, mock_request, method, args, deprecated, path
-    ):
+    def test_transactions_page_by_number(self, mock_request, method, args, path):
         _stub_empty_page(mock_request)
 
-        with pytest.warns(DeprecationWarning) as record:
-            getattr(TangoClient(api_key="test-key"), method)(*args, page=3, **deprecated)
+        getattr(TangoClient(api_key="test-key"), method)(*args, page=3)
 
         assert mock_request.call_args[1]["url"].endswith(path)
         assert mock_request.call_args[1]["params"] == {"limit": 100, "page": 3}
-        warned = [str(w.message).split("`")[1] for w in record]
-        assert sorted(warned) == sorted(deprecated)
 
-    @patch("tango.client.httpx.Client.request")
-    def test_transactions_positional_cursor_still_accepted(self, mock_request):
-        _stub_empty_page(mock_request)
-
-        with pytest.warns(DeprecationWarning, match="Pass `page=` instead"):
-            TangoClient(api_key="test-key").get_contract_transactions("C-1", 50, "abc")
-
-        assert mock_request.call_args[1]["params"] == {"limit": 50}
+    @pytest.mark.parametrize(
+        ("method", "args", "kwargs"),
+        [
+            ("get_contract_transactions", ("C-1", 50, "abc"), {}),
+            ("get_contract_transactions", ("C-1",), {"cursor": "abc"}),
+            ("get_contract_transactions", ("C-1",), {"ordering": "-action_date"}),
+            ("list_idv_transactions", ("IDV-1", 50, "abc"), {}),
+            ("list_idv_transactions", ("IDV-1",), {"cursor": "abc"}),
+        ],
+    )
+    def test_transactions_refuse_the_removed_cursor_and_ordering(self, method, args, kwargs):
+        with pytest.raises(TypeError):
+            getattr(TangoClient(api_key="test-key"), method)(*args, **kwargs)
 
     @pytest.mark.parametrize(
         ("method", "args"),
@@ -2860,57 +2850,20 @@ class TestAgencyFilterDiagnostics:
         assert "HUDD" in str(excinfo.value)
 
 
-class TestDeprecatedParams:
+class TestRemovedInTwo:
     @pytest.mark.parametrize(
-        ("method", "args", "kwargs", "name"),
+        ("args", "kwargs"),
         [
-            ("get_contract_transactions", ("C-1",), {"cursor": "abc"}, "cursor"),
-            ("get_contract_transactions", ("C-1",), {"ordering": "-action_date"}, "ordering"),
-            ("list_idv_transactions", ("IDV-1",), {"cursor": "abc"}, "cursor"),
-            ("list_sled_opportunity_revisions", ("O1",), {"shape": ""}, "shape"),
-            ("list_sled_opportunity_revisions", ("O1",), {"flat": True}, "flat"),
-            ("list_sled_opportunity_revisions", ("O1",), {"flat_lists": True}, "flat_lists"),
-            ("search_opportunity_attachments", ("cyber",), {"top_k": 5}, "top_k"),
-            (
-                "search_opportunity_attachments",
-                ("cyber",),
-                {"include_extracted_text": False},
-                "include_extracted_text",
-            ),
+            (("O1",), {"shape": ""}),
+            (("O1",), {"flat": True}),
+            (("O1",), {"flat_lists": True}),
+            (("O1", 1, 25, "observed_at"), {}),
         ],
     )
-    @patch("tango.client.httpx.Client.request")
-    def test_each_warns_by_name_with_its_removal_version(
-        self, mock_request, method, args, kwargs, name
-    ):
-        _stub_empty_page(mock_request)
+    def test_a_removed_revisions_argument_raises(self, args, kwargs):
+        with pytest.raises(TypeError):
+            TangoClient(api_key="k").list_sled_opportunity_revisions(*args, **kwargs)
 
-        with pytest.warns(DeprecationWarning) as record:
-            getattr(TangoClient(api_key="k"), method)(*args, **kwargs)
-
-        named = [str(w.message) for w in record if str(w.message).startswith(f"`{name}`")]
-        assert len(named) == 1
-        assert f"`{name}` on {method}() is deprecated and ignored" in named[0]
-        assert "removed in 2.0.0" in named[0]
-        assert record[0].filename == __file__
-        assert name not in mock_request.call_args.kwargs["params"]
-
-    @pytest.mark.parametrize(
-        ("method", "args"),
-        [
-            ("get_contract_transactions", ("C-1",)),
-            ("list_idv_transactions", ("IDV-1",)),
-            ("list_sled_opportunity_revisions", ("O1",)),
-        ],
-    )
-    @patch("tango.client.httpx.Client.request")
-    def test_no_warning_when_none_is_passed(self, mock_request, method, args):
-        _stub_empty_page(mock_request)
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            getattr(TangoClient(api_key="k"), method)(*args)
-
-    def test_the_retired_method_and_constant_name_2_0_0(self):
-        with pytest.warns(DeprecationWarning, match=r"removed in 2\.0\.0"):
-            _ = ShapeConfig.SLED_REVISIONS_MINIMAL
+    def test_the_retired_method_and_constant_are_gone(self):
+        assert not hasattr(TangoClient, "search_opportunity_attachments")
+        assert not hasattr(ShapeConfig, "SLED_REVISIONS_MINIMAL")

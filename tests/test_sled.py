@@ -216,18 +216,6 @@ class TestSledRevisions:
             "source_declared": True,
         }
 
-    @pytest.mark.parametrize(
-        "kwargs",
-        [{"shape": "observed_at,changes"}, {"flat": True}, {"flat_lists": True}],
-    )
-    @patch("tango.client.httpx.Client.request")
-    def test_shaping_args_warn_and_are_not_sent(self, mock_request, kwargs):
-        _mock(mock_request)
-        with pytest.warns(DeprecationWarning, match="not shaped"):
-            TangoClient(api_key="k").list_sled_opportunity_revisions("abc", **kwargs)
-
-        assert _call_params(mock_request) == {"page": 1, "limit": 25}
-
     def test_the_revision_fixture_covers_every_field_the_contract_names(self):
         contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
         tree = contract["resources"]["sled/opportunities"]["runtime"]["shape"]["expands"]
@@ -260,12 +248,6 @@ class TestSledRevisions:
         assert rows[0] == {**REVISION_ROW, "portal_revision_id": "rev-88"}
         assert rows[0].kind == "deadline_change"
         assert rows[1]["changes"] is None
-
-    def test_the_old_default_shape_constant_warns_and_keeps_its_value(self):
-        with pytest.warns(DeprecationWarning, match="SLED_REVISIONS_MINIMAL is deprecated"):
-            shape = ShapeConfig.SLED_REVISIONS_MINIMAL
-
-        assert shape == "observed_at,sequence,kind,changed_fields,source_declared"
 
     @patch("tango.client.httpx.Client.request")
     def test_enrichment_is_reachable_here(self, mock_request):

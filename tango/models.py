@@ -10,7 +10,6 @@ Note: The minimal class definitions below (Contract, Entity, etc.) are kept ONLY
 registry purposes and are NOT used for creating instances. All instances are created dynamically.
 """
 
-import warnings
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from decimal import Decimal
@@ -381,22 +380,6 @@ class Contract:
     legislative_mandates: LegislativeMandates | None = None
     place_of_performance: PlaceOfPerformance | None = None
     subawards_summary: SubawardsSummary | None = None
-
-    # --- Deprecated fields (never returned by the API; removed in 2.0.0) ---
-    # Declared with None defaults so existing consumers reading these do not
-    # raise AttributeError; they always resolve to None.
-    id: str | None = None
-    """.. deprecated:: Never returned by the API. Removed in 2.0.0."""
-    award_id: str | None = None
-    """.. deprecated:: Never returned by the API. Removed in 2.0.0."""
-    recipient_name: str | None = None
-    """.. deprecated:: Use ``recipient.display_name``. Removed in 2.0.0."""
-    award_amount: Decimal | None = None
-    """.. deprecated:: Use ``obligated`` / ``total_contract_value``. Removed in 2.0.0."""
-    awarding_agency: Agency | None = None
-    """.. deprecated:: Use ``awarding_office``. Removed in 2.0.0."""
-    funding_agency: Agency | None = None
-    """.. deprecated:: Use ``funding_office``. Removed in 2.0.0."""
 
 
 @dataclass
@@ -1934,24 +1917,6 @@ class PaginatedResponse[T]:
         return matched
 
 
-class _DeprecatedShape:
-    """A `ShapeConfig` constant that still returns its value but warns on every read."""
-
-    def __init__(self, value: str, reason: str) -> None:
-        self._value = value
-        self._reason = reason
-        self._name = "ShapeConfig constant"
-
-    def __set_name__(self, owner: type, name: str) -> None:
-        self._name = f"{owner.__name__}.{name}"
-
-    def __get__(self, instance: object, owner: type | None = None) -> str:
-        warnings.warn(
-            f"{self._name} is deprecated: {self._reason}", DeprecationWarning, stacklevel=2
-        )
-        return self._value
-
-
 class ShapeConfig:
     """Predefined response shape configurations used as defaults for API methods
 
@@ -2115,12 +2080,6 @@ class ShapeConfig:
         "bid_opening_date,bid_opening_raw,category_codes,has_documents,"
         "first_seen_at,last_seen_at,last_change_seen_at,"
         "organization(*),contact(*),meta(*),attachments(*),revisions(*)"
-    )
-
-    # Not shaped by the API, so no method sends it.
-    SLED_REVISIONS_MINIMAL = _DeprecatedShape(
-        "observed_at,sequence,kind,changed_fields,source_declared",
-        "the SLED revisions endpoint is not shaped, so list_sled_opportunity_revisions() no longer sends it. It is removed in 2.0.0.",
     )
 
     # Default for list_sled_forecasts()
