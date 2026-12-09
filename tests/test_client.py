@@ -2252,7 +2252,7 @@ class TestAdditionalEndpoints:
 
     @patch("tango.client.httpx.Client.request")
     def test_get_entity_budget_flows_with_params(self, mock_request):
-        """page, limit, and fiscal_year flow through; limit caps at 100."""
+        """page, limit, and fiscal_year flow through; the server clamps limit, not the SDK."""
         mock_response = Mock()
         mock_response.is_success = True
         mock_response.content = b'{"count": 0}'
@@ -2268,7 +2268,7 @@ class TestAdditionalEndpoints:
         flows = client.get_entity_budget_flows("ABC123", page=2, limit=500, fiscal_year=2024)
 
         params = mock_request.call_args[1]["params"]
-        assert params == {"page": 2, "limit": 100, "fiscal_year": 2024}
+        assert params == {"page": 2, "limit": 500, "fiscal_year": 2024}
         assert flows.next == "https://example/next"
 
     def test_get_entity_budget_flows_requires_uei(self):

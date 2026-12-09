@@ -568,7 +568,7 @@ class TangoClient:
         self, page: int = 1, limit: int = 25, search: str | None = None
     ) -> PaginatedResponse:
         """List all agencies"""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if search:
             params["search"] = search
         data = self._get("/api/agencies/", params)
@@ -604,7 +604,7 @@ class TangoClient:
         search: str | None = None,
     ) -> PaginatedResponse:
         """List offices (`/api/offices/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if search is not None:
             params["search"] = search
         data = self._get("/api/offices/", params)
@@ -639,7 +639,7 @@ class TangoClient:
 
         `type` takes one organization type (`"DEPARTMENT"`, `"AGENCY"`, `"MAJOR COMMAND"`, `"SUB COMMAND"`, or `"OFFICE"`) or a list of them, sent as repeated `type` keys. The API ignores a value it doesn't recognize, so `"AGENCY|OFFICE"` matches nothing.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
             shape = ShapeConfig.ORGANIZATIONS_MINIMAL
         if shape:
@@ -788,7 +788,7 @@ class TangoClient:
             ... )
             >>> contracts = client.list_contracts(keyword="software development")
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
         # /api/contracts/ is cursor-only (KeysetPagination). When no cursor is
@@ -804,7 +804,7 @@ class TangoClient:
                 filter_dict = dict(filters)
 
             if limit == 25 and "limit" in filter_dict:
-                params["limit"] = min(filter_dict.pop("limit", 25), 100)
+                params["limit"] = filter_dict.pop("limit", 25)
 
         if shape is None:
             shape = ShapeConfig.CONTRACTS_MINIMAL
@@ -932,7 +932,7 @@ class TangoClient:
         ordering: str | None = None,
     ) -> PaginatedResponse:
         """List subawards under a contract (`/api/contracts/{key}/subawards/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
             shape = ShapeConfig.SUBAWARDS_MINIMAL
         if shape:
@@ -980,7 +980,7 @@ class TangoClient:
         _warn_ignored_transaction_params(
             "get_contract_transactions", cursor=cursor, ordering=ordering
         )
-        params: dict[str, Any] = {"limit": min(limit, 500)}
+        params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
         data = self._get(f"/api/contracts/{key}/transactions/", params)
@@ -1044,7 +1044,7 @@ class TangoClient:
 
         Pass `exact=True` for an exact `count`: a filtered list past 10,000 matches otherwise reports an estimate (`count_type == "approximate"`) that is only a lower bound.
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
 
@@ -1152,7 +1152,7 @@ class TangoClient:
         This endpoint behaves like `/api/contracts/`, but scoped to a specific IDV.
         """
         # Reuse list_contracts mapping and behavior by calling the endpoint directly.
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
 
@@ -1226,7 +1226,7 @@ class TangoClient:
         **filters: Any,
     ) -> PaginatedResponse:
         """List child IDVs under an IDV (`/api/idvs/{key}/idvs/`)."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
 
@@ -1273,7 +1273,7 @@ class TangoClient:
             page: Page number, starting at 1; omitted, the API returns page 1
         """
         _warn_ignored_transaction_params("list_idv_transactions", cursor=cursor)
-        params: dict[str, Any] = {"limit": min(limit, 500)}
+        params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
         data = self._get(f"/api/idvs/{key}/transactions/", params)
@@ -1318,7 +1318,7 @@ class TangoClient:
         uei: str | None = None,
     ) -> PaginatedResponse:
         """List OTAs (Other Transaction Agreements) (`/api/otas/`). Keyset pagination."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
         if shape is None:
@@ -1425,7 +1425,7 @@ class TangoClient:
         uei: str | None = None,
     ) -> PaginatedResponse:
         """List OTIDVs (Other Transaction IDVs) (`/api/otidvs/`). Keyset pagination."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
         if shape is None:
@@ -1525,7 +1525,7 @@ class TangoClient:
             joiner: Separator used when flattening.
             ordering: Server-side sort (prefix with '-' for descending).
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
         if shape is None:
@@ -1576,7 +1576,7 @@ class TangoClient:
         sub_uei: str | None = None,
     ) -> PaginatedResponse:
         """List subawards (`/api/subawards/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
             shape = ShapeConfig.SUBAWARDS_MINIMAL
         if shape:
@@ -1656,7 +1656,7 @@ class TangoClient:
         **filters: Any,
     ) -> PaginatedResponse:
         """Shared body of the four `list_assistance_*` methods, which differ only in the route."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
         if shape is None:
@@ -1894,7 +1894,7 @@ class TangoClient:
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
         """
         return self._list_assistance_award_rows(
-            "grants", key, "transactions", page=page, limit=min(limit, 500)
+            "grants", key, "transactions", page=page, limit=limit
         )
 
     def list_assistance_grant_listings(
@@ -1904,9 +1904,7 @@ class TangoClient:
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
         """
-        return self._list_assistance_award_rows(
-            "grants", key, "listings", page=page, limit=min(limit, 100)
-        )
+        return self._list_assistance_award_rows("grants", key, "listings", page=page, limit=limit)
 
     def list_assistance_loans(
         self,
@@ -2022,7 +2020,7 @@ class TangoClient:
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
         """
         return self._list_assistance_award_rows(
-            "loans", key, "transactions", page=page, limit=min(limit, 500)
+            "loans", key, "transactions", page=page, limit=limit
         )
 
     def list_assistance_loan_listings(
@@ -2032,9 +2030,7 @@ class TangoClient:
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
         """
-        return self._list_assistance_award_rows(
-            "loans", key, "listings", page=page, limit=min(limit, 100)
-        )
+        return self._list_assistance_award_rows("loans", key, "listings", page=page, limit=limit)
 
     def list_assistance_direct_payments(
         self,
@@ -2150,7 +2146,7 @@ class TangoClient:
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
         """
         return self._list_assistance_award_rows(
-            "direct_payments", key, "transactions", page=page, limit=min(limit, 500)
+            "direct_payments", key, "transactions", page=page, limit=limit
         )
 
     def list_assistance_direct_payment_listings(
@@ -2161,7 +2157,7 @@ class TangoClient:
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
         """
         return self._list_assistance_award_rows(
-            "direct_payments", key, "listings", page=page, limit=min(limit, 100)
+            "direct_payments", key, "listings", page=page, limit=limit
         )
 
     def list_assistance_other(
@@ -2278,7 +2274,7 @@ class TangoClient:
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
         """
         return self._list_assistance_award_rows(
-            "other", key, "transactions", page=page, limit=min(limit, 500)
+            "other", key, "transactions", page=page, limit=limit
         )
 
     def list_assistance_other_listings(
@@ -2288,9 +2284,7 @@ class TangoClient:
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
         """
-        return self._list_assistance_award_rows(
-            "other", key, "listings", page=page, limit=min(limit, 100)
-        )
+        return self._list_assistance_award_rows("other", key, "listings", page=page, limit=limit)
 
     # ============================================================================
     # GSA eLibrary Contracts
@@ -2314,7 +2308,7 @@ class TangoClient:
         uei: str | None = None,
     ) -> PaginatedResponse:
         """List GSA eLibrary contracts (`/api/gsa_elibrary_contracts/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
             shape = ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL
         if shape:
@@ -2418,7 +2412,7 @@ class TangoClient:
         CIO ratings: 1=High Risk, 2=Moderately High, 3=Medium, 4=Moderately Low, 5=Low.
         ``performance_risk=True`` returns investments with at least one NOT MET metric.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
             shape = ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL
         if shape:
@@ -2572,7 +2566,7 @@ class TangoClient:
         ``fiscal_year``, ``idv_count``, ``order_count``. Prefix with ``-`` for
         descending.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.VEHICLES_MINIMAL
@@ -2688,7 +2682,7 @@ class TangoClient:
         (PIID, key, solicitation_identifier, NAICS, PSC, idv_type,
         fiscal_year) and recipient entity details (name, address).
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.VEHICLE_AWARDEES_MINIMAL
@@ -2738,7 +2732,7 @@ class TangoClient:
                 ``obligated``, ``total_contract_value``. Prefix with ``-`` for
                 descending.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.VEHICLE_ORDERS_MINIMAL
@@ -2786,7 +2780,7 @@ class TangoClient:
         instances. When ``shape`` is provided, raw dicts are returned so the
         caller can rely on the exact shape requested.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape:
             params["shape"] = shape
             if flat:
@@ -2828,7 +2822,7 @@ class TangoClient:
         to widen the default shape to include ``size_standards`` and
         ``federal_obligations``.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if employee_limit is not None:
             params["employee_limit"] = employee_limit
         if employee_limit_gte is not None:
@@ -2902,7 +2896,7 @@ class TangoClient:
             uei: Unique Entity Identifier
             zip_code: ZIP code filter
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.ENTITIES_MINIMAL
@@ -2992,7 +2986,7 @@ class TangoClient:
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if fiscal_year is not None:
             params["fiscal_year"] = fiscal_year
         data = self._get(f"/api/entities/{uei}/budget-flows/", params)
@@ -3052,7 +3046,7 @@ class TangoClient:
             source_system: Source system filter
             status: Status filter
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.FORECASTS_MINIMAL
@@ -3187,7 +3181,7 @@ class TangoClient:
         Returns:
             A `PaginatedResponse` whose `results` hold one entry per row: a shaped opportunity for a row from the default SAM.gov listing, an `EbuyOpportunity` for a row from the eBuy listing (`domain` includes `"ebuy"`), and, when a combined listing returns SAM.gov rows, the plain dict the API sent, because the API doesn't apply `shape` to those. `upstream_warnings` lists the parts of a combined listing the API couldn't include in this page, such as `"ebuy: unavailable"`.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.OPPORTUNITIES_MINIMAL
@@ -3322,7 +3316,7 @@ class TangoClient:
             solicitation_number: Solicitation number filter
             exact: If True, ask the API for an exact count. A filtered list past 10,000 matches otherwise reports an estimate (``count_type == "approximate"``) that is only a lower bound. Requires Tango API 5.11.1
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.NOTICES_MINIMAL
@@ -3447,7 +3441,7 @@ class TangoClient:
             naics_code: Filter by the NAICS code at issue in an SBA OHA size or NAICS appeal (e.g. 541519); GAO and COFC protests carry no NAICS code and never match
             search: Full-text search over protest searchable fields
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.PROTESTS_MINIMAL
@@ -3588,7 +3582,7 @@ class TangoClient:
                 ``-decision_date``), ``appellant``, ``first_listed_at`` or
                 ``rank``. ``rank`` requires a non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.CONTRACT_APPEALS_MINIMAL
@@ -3720,7 +3714,7 @@ class TangoClient:
             executive_order_number: Exact executive order number
             ordering: Sort field — ``publication_date`` (the default, as ``-publication_date``), ``effective_on``, ``comments_close_on``, ``document_number`` or ``rank``. ``rank`` requires a non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.FEDERAL_REGISTER_MINIMAL
@@ -3875,7 +3869,7 @@ class TangoClient:
             include_withdrawn: Include announcements DoD later withdrew
             ordering: Sort field — ``published_date``, ``amount`` or ``rank``, with a leading ``-`` for descending. Defaults to ``-published_date``, or to ``-rank`` under ``search``. ``rank`` requires a non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.AWARD_ANNOUNCEMENTS_MINIMAL
@@ -4020,7 +4014,7 @@ class TangoClient:
             close_date_before: Closes on or before (YYYY-MM-DD)
             ordering: Sort field — ``issue_date`` (the default, as ``-issue_date``), ``close_date``, ``last_seen`` or ``modified``. Prefix ``-`` for descending
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.EBUY_REQUESTS_MINIMAL
@@ -4230,7 +4224,7 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (issue_date, return_by_date, quantity, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.DIBBS_RFQS_MINIMAL
@@ -4358,7 +4352,7 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (issued_date, closes_date, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.DIBBS_RFPS_MINIMAL
@@ -4495,7 +4489,7 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (award_date, posted_date, total_contract_price, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.DIBBS_AWARDS_MINIMAL
@@ -4643,7 +4637,7 @@ class TangoClient:
             ordering: Sort field (activate_date, termination_date, create_date,
                 update_date, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.EXCLUSIONS_MINIMAL
@@ -4780,7 +4774,7 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (open_date, close_date, release_date, year, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.SBIR_TOPICS_MINIMAL
@@ -4904,7 +4898,7 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (start_date, end_date, year, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.SBIR_SOLICITATIONS_MINIMAL
@@ -5098,7 +5092,7 @@ class TangoClient:
                 ``last_change_seen_at``, ``modified``. ``rank`` requires a
                 non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.SLED_OPPORTUNITIES_MINIMAL
@@ -5242,7 +5236,7 @@ class TangoClient:
                     DeprecationWarning,
                     stacklevel=2,
                 )
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         for key, val in (
             ("kind", kind),
@@ -5348,7 +5342,7 @@ class TangoClient:
                 ``first_seen_at``, ``last_seen_at``, ``modified``. ``rank``
                 requires a non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.SLED_FORECASTS_MINIMAL
@@ -5611,7 +5605,7 @@ class TangoClient:
                 first, then largest ``enacted_ba`` first, with accounts that
                 have no ``enacted_ba`` sorted last.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
             shape = ShapeConfig.BUDGET_ACCOUNTS_MINIMAL
         if shape:
@@ -5839,7 +5833,7 @@ class TangoClient:
             limit: Results per page (max 100).
             page: Page number, starting at 1; omitted, the API returns page 1.
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
         if tas:
@@ -5873,7 +5867,7 @@ class TangoClient:
             limit: Results per page (max 100).
             page: Page number, starting at 1; omitted, the API returns page 1.
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
         if funding_organization_id:
@@ -5936,7 +5930,7 @@ class TangoClient:
             search: Search query
             status: Status filter
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         if shape is None:
             shape = ShapeConfig.GRANTS_MINIMAL
@@ -6051,7 +6045,7 @@ class TangoClient:
         - In typical production usage, MakeGov provisions the initial endpoint for you.
         - The API is opinionated: endpoints are "owned" by you (name == username/email).
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         data = self._get("/api/webhooks/endpoints/", params)
 
         results = [
@@ -6472,7 +6466,7 @@ class TangoClient:
 
     def list_departments(self, page: int = 1, limit: int = 25) -> PaginatedResponse[dict[str, Any]]:
         """List departments (`/api/departments/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         data = self._get("/api/departments/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
@@ -6503,7 +6497,7 @@ class TangoClient:
         Args:
             has_awards: When True, return only codes with contract award history.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape:
             params["shape"] = shape
             if flat:
@@ -6651,7 +6645,7 @@ class TangoClient:
         flat_lists: bool = False,
     ) -> PaginatedResponse[dict[str, Any]]:
         """List Assistance Listings (CFDA programs) (`/api/assistance_listings/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape:
             params["shape"] = shape
             if flat:
@@ -6697,7 +6691,7 @@ class TangoClient:
         flat_lists: bool = False,
     ) -> PaginatedResponse[dict[str, Any]]:
         """List GSA MAS SINs (`/api/mas_sins/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if search is not None:
             params["search"] = search
         if shape:
@@ -6754,7 +6748,7 @@ class TangoClient:
         **filters: Any,
     ) -> PaginatedResponse:
         """Shared helper for /api/entities/{uei}/{contracts,idvs,otas,otidvs}/."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
         if shape is None:
@@ -6936,7 +6930,7 @@ class TangoClient:
         """List subawards for an entity (`/api/entities/{uei}/subawards/`)."""
         if not uei:
             raise TangoValidationError("UEI is required")
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
             shape = ShapeConfig.SUBAWARDS_MINIMAL
         if shape:
@@ -6978,7 +6972,7 @@ class TangoClient:
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if ordering:
             params["ordering"] = ordering
         if search is not None:
@@ -7033,7 +7027,7 @@ class TangoClient:
         """List Labor Categories under an IDV (`/api/idvs/{key}/lcats/`)."""
         if not key:
             raise TangoValidationError("IDV key is required")
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if ordering:
             params["ordering"] = ordering
         if search is not None:
@@ -7074,7 +7068,7 @@ class TangoClient:
             raise TangoValidationError("Agency code is required")
         if which not in ("awarding", "funding"):
             raise TangoValidationError("Agency contracts which= must be 'awarding' or 'funding'")
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
         if shape is None:

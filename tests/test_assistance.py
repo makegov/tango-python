@@ -230,7 +230,7 @@ class TestListAssistanceAwards:
             exact=True,
         )
         assert _call_params(mock_request) == {
-            "limit": 100,
+            "limit": 500,
             "cursor": "WyIyMDI2LTEwLTE2Il0",
             "shape": "key,recipient(uei)",
             "flat": "true",
@@ -363,14 +363,13 @@ class TestAssistanceAwardSubRoutes:
         assert _call_params(mock_request) == {"page": 1, "limit": default_limit}
 
     @pytest.mark.parametrize(
-        ("method", "cap"),
-        [("list_assistance_grant_transactions", 500), ("list_assistance_grant_listings", 100)],
+        "method", ["list_assistance_grant_transactions", "list_assistance_grant_listings"]
     )
-    def test_limit_is_capped_at_the_route_maximum(self, method, cap):
+    def test_limit_passes_through_for_the_server_to_clamp(self, method):
         with patch("tango.client.httpx.Client.request") as mock_request:
             _mock(mock_request)
             getattr(TangoClient(api_key="k"), method)(AWARD_KEY, page=3, limit=10_000)
-        assert _call_params(mock_request) == {"page": 3, "limit": cap}
+        assert _call_params(mock_request) == {"page": 3, "limit": 10_000}
 
     @patch("tango.client.httpx.Client.request")
     def test_rows_come_back_as_dicts(self, mock_request):

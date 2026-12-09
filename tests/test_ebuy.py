@@ -132,10 +132,10 @@ class TestListEbuyRequests:
         assert set(_call_params(mock_request)) == {"page", "limit", "shape"}
 
     @patch("tango.client.httpx.Client.request")
-    def test_limit_is_capped_at_the_api_maximum(self, mock_request):
+    def test_limit_passes_through_for_the_server_to_clamp(self, mock_request):
         _mock(mock_request)
         TangoClient(api_key="k").list_ebuy_requests(limit=500)
-        assert _call_params(mock_request)["limit"] == 100
+        assert _call_params(mock_request)["limit"] == 500
 
     @patch("tango.client.httpx.Client.request")
     def test_results_are_parsed(self, mock_request):

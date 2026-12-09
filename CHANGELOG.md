@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`alerts.award_announcement.match` is an alertable event type** (Tango API 5.14.0). `create_webhook_alert(query_type="award_announcement", ...)` works.
 - **`timeout=` on `TangoClient`.** Seconds to wait on each request, or an `httpx.Timeout` for per-phase limits. Keyword-only and defaults to 30, the value the client always used.
 
+### Changed
+
+- **`limit` is sent as given.** List methods clamped it to 100 (500 on transactions) before sending; the API clamps to each endpoint's own maximum instead, which is higher on some routes and tiers. A `limit` above the maximum still returns the maximum.
+
 ### Deprecated
 
 - **`cursor` on `get_contract_transactions()` and `list_idv_transactions()`, and `ordering` on `get_contract_transactions()`.** The transactions endpoints read neither: the API ignored them, so these methods only ever returned page 1, and it will answer them with a 400 once list endpoints reject parameters they do not read. Both are still accepted but no longer sent, and passing one emits a `DeprecationWarning`; use `page=` instead.

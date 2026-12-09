@@ -29,3 +29,23 @@ class TestTimeout:
         expected = timeout if isinstance(timeout, httpx.Timeout) else httpx.Timeout(timeout)
 
         assert TangoClient(api_key="k", timeout=timeout).client.timeout == expected
+
+
+class TestLimit:
+    @pytest.mark.parametrize(
+        ("method", "args"),
+        [
+            ("list_agencies", ()),
+            ("list_contracts", ()),
+            ("list_entities", ()),
+            ("get_contract_transactions", ("CONT_AWD_1",)),
+            ("list_assistance_grant_listings", ("ASST_NON_1",)),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_limit_goes_out_unclamped(self, mock_request, method, args):
+        mock_request.return_value = _ok()
+
+        getattr(TangoClient(api_key="k"), method)(*args, limit=5000)
+
+        assert mock_request.call_args.kwargs["params"]["limit"] == 5000
