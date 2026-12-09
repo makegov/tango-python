@@ -16,6 +16,14 @@ except ImportError:
     pass
 
 
+@pytest.fixture(autouse=True)
+def retry_sleep(monkeypatch):
+    """Records the client's retry waits instead of sleeping through them."""
+    sleep = Mock()
+    monkeypatch.setattr("tango.client._sleep", sleep)
+    return sleep
+
+
 @pytest.fixture
 def clear_env_api_key():
     """Clear TANGO_API_KEY environment variable for tests that need it"""

@@ -1,9 +1,11 @@
 """Tango API Client"""
 
 import os
+import time
 import warnings
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from email.utils import parsedate_to_datetime
 from typing import Any, Literal, cast
 from urllib.parse import quote, urljoin
 
@@ -107,6 +109,60 @@ def _encode_query(params: dict[str, Any] | None) -> dict[str, Any] | None:
     return encoded
 
 
+_RETRYABLE_METHODS = frozenset({"GET", "HEAD"})
+# Failures after the request may have left: a timeout, a dropped or refused connection, a malformed response.
+_RETRYABLE_ERRORS = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
+_BACKOFF_BASE_SECONDS = 0.25
+_MAX_RETRY_WAIT_SECONDS = 10.0
+_sleep = time.sleep
+
+
+def _backoff(attempt: int) -> float:
+    """Exponential backoff before retry `attempt` (0-based): 0.25 s, 0.5 s, 1 s, …, capped at 10 s."""
+    return min(_BACKOFF_BASE_SECONDS * 2.0**attempt, _MAX_RETRY_WAIT_SECONDS)
+
+
+def _seconds(value: Any) -> float | None:
+    """A non-negative wait in seconds from a body number or a `Retry-After` header (seconds or an HTTP date), else `None`."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int | float):
+        return float(value) if value >= 0 else None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        seconds = (when - datetime.now(UTC)).total_seconds()
+    return max(seconds, 0.0)
+
+
+def _retry_delay(response: httpx.Response, attempt: int) -> float | None:
+    """How long to wait before retrying a GET that got `response`, or `None` when it shouldn't be retried.
+
+    Retries 408 and 5xx with backoff, honoring a `Retry-After` of up to 10 s, and a 429 only when the server's wait is 10 s or less.
+    """
+    status = response.status_code
+    if response.is_success or not isinstance(status, int):
+        return None
+    retry_after = _seconds(response.headers.get("Retry-After"))
+    if status == 429:
+        wait = _seconds(_error_body(response).get("wait_in_seconds"))
+        wait = retry_after if wait is None else wait
+        return wait if wait is not None and wait <= _MAX_RETRY_WAIT_SECONDS else None
+    if status == 408 or status >= 500:
+        if retry_after is not None and retry_after <= _MAX_RETRY_WAIT_SECONDS:
+            return retry_after
+        return _backoff(attempt)
+    return None
+
+
 def _transport_error(error: httpx.HTTPError) -> TangoAPIError:
     """The SDK error for a request that got no HTTP response."""
     if isinstance(error, httpx.TimeoutException):
@@ -174,6 +230,7 @@ class TangoClient:
         extra_headers: dict[str, str] | None = None,
         *,
         timeout: float | httpx.Timeout = 30.0,
+        retries: int = 3,
     ):
         """
         Initialize the Tango API client
@@ -185,7 +242,11 @@ class TangoClient:
             user_agent: Custom User-Agent header value.
             extra_headers: Additional headers to include in every request.
             timeout: Seconds to wait on each request before giving up, or an `httpx.Timeout` for per-phase limits. Defaults to 30.
+            retries: How many times to retry a GET after a timeout, a connection error, a 408, a 5xx, or a 429 whose wait is 10 seconds or less. 0 disables retries. Defaults to 3.
         """
+        if retries < 0:
+            raise ValueError("retries must be 0 or more")
+        self.retries = retries
         # Load API key from environment if not provided
         self.api_key = api_key or os.getenv("TANGO_API_KEY")
         self.base_url = (base_url or os.getenv("TANGO_BASE_URL") or _DEFAULT_BASE_URL).rstrip("/")
@@ -266,24 +327,38 @@ class TangoClient:
     ) -> dict[str, Any]:
         """Make an API request"""
         url = urljoin(f"{self.base_url}/", endpoint.lstrip("/"))
+        response = self._send(method, url, params=_encode_query(params), json=json_data)
+        self._last_response_headers = response.headers
+        self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
 
-        try:
-            response = self.client.request(
-                method=method, url=url, params=_encode_query(params), json=json_data
+        self._raise_for_status(response)
+
+        data = response.json() if response.content else {}
+        count_type = response.headers.get("X-Results-CountType")
+        if isinstance(count_type, str) and isinstance(data, dict) and "count" in data:
+            data[_COUNT_TYPE_KEY] = count_type.lower()
+        return data
+
+    def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        """Send one request, retrying a GET per the client's retry policy; a transport failure that outlasts it raises the SDK error."""
+        retryable = method.upper() in _RETRYABLE_METHODS
+        attempt = 0
+        while True:
+            try:
+                response = self.client.request(method=method, url=url, **kwargs)
+            except httpx.HTTPError as e:
+                if retryable and attempt < self.retries and isinstance(e, _RETRYABLE_ERRORS):
+                    _sleep(_backoff(attempt))
+                    attempt += 1
+                    continue
+                raise _transport_error(e) from e
+            delay = (
+                _retry_delay(response, attempt) if retryable and attempt < self.retries else None
             )
-            self._last_response_headers = response.headers
-            self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
-
-            self._raise_for_status(response)
-
-            data = response.json() if response.content else {}
-            count_type = response.headers.get("X-Results-CountType")
-            if isinstance(count_type, str) and isinstance(data, dict) and "count" in data:
-                data[_COUNT_TYPE_KEY] = count_type.lower()
-            return data
-
-        except httpx.HTTPError as e:
-            raise _transport_error(e) from e
+            if delay is None:
+                return response
+            _sleep(delay)
+            attempt += 1
 
     def _raise_for_status(self, response: httpx.Response) -> None:
         """Raise the SDK exception matching a non-success response; return quietly on success."""
@@ -4142,10 +4217,7 @@ class TangoClient:
         )
         url = urljoin(f"{self.base_url}/", endpoint.lstrip("/"))
 
-        try:
-            response = self.client.request(method="GET", url=url, follow_redirects=False)
-        except httpx.HTTPError as e:
-            raise _transport_error(e) from e
+        response = self._send("GET", url, follow_redirects=False)
         self._last_response_headers = response.headers
         self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
 

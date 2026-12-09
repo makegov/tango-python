@@ -58,6 +58,7 @@ client = TangoClient(api_key="your-api-key", base_url="https://custom.api.url")
 - `api_key` (str, optional): Your Tango API key. If not provided, will load from `TANGO_API_KEY` environment variable.
 - `base_url` (str, optional): Base URL for the API. If not provided, reads the `TANGO_BASE_URL` environment variable, then defaults to `https://tango.makegov.com`.
 - `timeout` (float | httpx.Timeout, keyword-only): Seconds to wait on each request. Defaults to 30.
+- `retries` (int, keyword-only): How many times to retry a GET after a timeout, a connection error, a 408, a 5xx, or a 429 whose wait is 10 seconds or less. Writes are never retried; `0` disables retries. Defaults to 3. See [Retry Semantics](CLIENT.md#retry-semantics).
 
 Any filter that takes several values also accepts a Python list; see [List parameters](CLIENT.md#list-parameters) for how each is encoded.
 

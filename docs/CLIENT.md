@@ -15,6 +15,7 @@ client = TangoClient(
     user_agent="my-app/1.0",          # optional custom User-Agent
     extra_headers={"X-Custom": "val"},  # optional additional headers
     timeout=30.0,                     # seconds per request (keyword-only)
+    retries=3,                        # GET retries; 0 disables (keyword-only)
 )
 ```
 
@@ -25,6 +26,7 @@ client = TangoClient(
 | `user_agent` | `str \| None` | `None` | Custom User-Agent string appended to the default. |
 | `extra_headers` | `dict[str, str] \| None` | `None` | Additional HTTP headers sent with every request. |
 | `timeout` | `float \| httpx.Timeout` | `30.0` | Keyword-only. Seconds to wait on each request, or an `httpx.Timeout` for separate connect, read, write, and pool limits. |
+| `retries` | `int` | `3` | Keyword-only. How many times to retry a GET; `0` disables retries. See [Retry Semantics](#retry-semantics). |
 
 The client uses [httpx](https://www.python-httpx.org/) under the hood. The API key is sent as an `X-API-KEY` header on every request.
 
@@ -82,6 +84,14 @@ print(headers["content-type"])
 
 ## Retry Semantics
 
-The SDK does **not** include built-in retry or backoff. Each method call maps to exactly one HTTP request. If you need retry-on-429 or retry-on-transient-error behavior, wrap your calls (or catch [`TangoRateLimitError`](ERRORS.md#tangoratelimiterror-429) and use `wait_in_seconds`).
+The client retries a GET up to `retries` times (3 by default) when it:
 
-See the [Rate Limits guide](https://docs.makegov.com/guides/patterns/rate-limits/) for recommended strategies.
+- times out, can't connect, or loses the connection mid-response;
+- gets a 408 or any 5xx; or
+- gets a 429 whose wait (`wait_in_seconds` in the body, else `Retry-After`) is 10 seconds or less.
+
+Between attempts it waits 0.25 s, then 0.5 s, then 1 s, doubling up to a 10-second cap. A `Retry-After` of 10 seconds or less replaces the backoff for that attempt, and a short 429 waits exactly what the server asked.
+
+It never retries a POST, PATCH, or DELETE, a 4xx other than 408 and 429, or a 429 whose wait is longer than 10 seconds or unknown: that raises [`TangoRateLimitError`](ERRORS.md#tangoratelimiterror-429) at once, with the full wait on `wait_in_seconds`. Pass `retries=0` to turn retries off.
+
+See the [Rate Limits guide](https://docs.makegov.com/guides/patterns/rate-limits/) for strategies past the client's own retries.

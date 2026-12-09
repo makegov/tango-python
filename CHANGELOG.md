@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **`limit` is sent as given.** List methods clamped it to 100 (500 on transactions) before sending; the API clamps to each endpoint's own maximum instead, which is higher on some routes and tiers. A `limit` above the maximum still returns the maximum.
+- **GET requests retry transient failures (`retries=`, default 3).** A timeout, connection error, 408, 5xx, or a 429 whose wait is 10 seconds or less is retried with 0.25 s exponential backoff capped at 10 s; writes are never retried, and `retries=0` restores one request per call (see `docs/CLIENT.md#retry-semantics`).
 
 ### Deprecated
 

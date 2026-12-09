@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
-from tango import TangoAPIError, TangoClient, TangoTimeoutError
+from tango import TangoAPIError, TangoClient, TangoRateLimitError, TangoTimeoutError
 
 
 def _ok(payload=None):
@@ -143,3 +143,211 @@ class TestListEncoding:
         TangoClient(api_key="k").list_idvs(shape="", naics=["541511", "541512"])
 
         assert mock_request.call_args.kwargs["params"]["naics"] == "541511|541512"
+
+
+def _status(status, body=None, headers=None):
+    response = Mock()
+    response.is_success = 200 <= status < 300
+    response.status_code = status
+    response.headers = httpx.Headers(headers or {})
+    response.json.return_value = body or {}
+    response.content = b"{}" if body else b""
+    return response
+
+
+class TestRetries:
+    @patch("tango.client.httpx.Client.request")
+    def test_a_get_retries_a_5xx_with_exponential_backoff(self, mock_request, retry_sleep):
+        mock_request.side_effect = [_status(503), _status(502), _ok({"count": 1, "results": []})]
+
+        TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_count == 3
+        assert [c.args[0] for c in retry_sleep.call_args_list] == [0.25, 0.5]
+
+    @patch("tango.client.httpx.Client.request")
+    def test_gives_up_after_three_retries(self, mock_request, retry_sleep):
+        mock_request.return_value = _status(500)
+
+        with pytest.raises(TangoAPIError) as exc_info:
+            TangoClient(api_key="k").list_agencies()
+
+        assert exc_info.value.status_code == 500
+        assert mock_request.call_count == 4
+        assert [c.args[0] for c in retry_sleep.call_args_list] == [0.25, 0.5, 1.0]
+
+    @patch("tango.client.httpx.Client.request")
+    def test_backoff_is_capped_at_ten_seconds(self, mock_request, retry_sleep):
+        mock_request.return_value = _status(500)
+
+        with pytest.raises(TangoAPIError):
+            TangoClient(api_key="k", retries=8).list_agencies()
+
+        assert [c.args[0] for c in retry_sleep.call_args_list] == [
+            0.25,
+            0.5,
+            1.0,
+            2.0,
+            4.0,
+            8.0,
+            10.0,
+            10.0,
+        ]
+
+    @pytest.mark.parametrize("status", [408, 504])
+    @patch("tango.client.httpx.Client.request")
+    def test_honors_a_short_retry_after(self, mock_request, retry_sleep, status):
+        mock_request.side_effect = [_status(status, headers={"Retry-After": "2"}), _ok()]
+
+        TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_count == 2
+        retry_sleep.assert_called_once_with(2.0)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_a_long_retry_after_on_a_5xx_falls_back_to_backoff(self, mock_request, retry_sleep):
+        mock_request.side_effect = [_status(503, headers={"Retry-After": "120"}), _ok()]
+
+        TangoClient(api_key="k").list_agencies()
+
+        retry_sleep.assert_called_once_with(0.25)
+
+    @pytest.mark.parametrize(
+        ("body", "headers", "wait"),
+        [
+            ({"detail": "Rate limit exceeded for burst.", "wait_in_seconds": 3}, {}, 3.0),
+            ({}, {"Retry-After": "7"}, 7.0),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_retries_a_429_whose_wait_is_short(
+        self, mock_request, retry_sleep, body, headers, wait
+    ):
+        mock_request.side_effect = [_status(429, body, headers), _ok()]
+
+        TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_count == 2
+        retry_sleep.assert_called_once_with(wait)
+
+    @pytest.mark.parametrize(
+        ("body", "headers"),
+        [
+            ({"detail": "Rate limit exceeded for daily.", "wait_in_seconds": 3600}, {}),
+            ({}, {"Retry-After": "11"}),
+            ({}, {}),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_raises_a_429_at_once_when_the_wait_is_long_or_unknown(
+        self, mock_request, retry_sleep, body, headers
+    ):
+        mock_request.return_value = _status(429, body, headers)
+
+        with pytest.raises(TangoRateLimitError) as exc_info:
+            TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_count == 1
+        assert exc_info.value.wait_in_seconds == body.get("wait_in_seconds")
+        retry_sleep.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            httpx.ConnectError("refused"),
+            httpx.ReadTimeout("slow"),
+            httpx.RemoteProtocolError("dropped"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_retries_a_get_after_a_transport_failure(self, mock_request, retry_sleep, error):
+        mock_request.side_effect = [error, _ok()]
+
+        TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_count == 2
+        retry_sleep.assert_called_once_with(0.25)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_a_timeout_that_outlasts_the_retries_raises_tango_timeout_error(
+        self, mock_request, retry_sleep
+    ):
+        mock_request.side_effect = httpx.ReadTimeout("slow")
+
+        with pytest.raises(TangoTimeoutError):
+            TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_count == 4
+
+    @patch("tango.client.httpx.Client.request")
+    def test_an_error_raised_before_sending_is_not_retried(self, mock_request, retry_sleep):
+        mock_request.side_effect = httpx.UnsupportedProtocol("no scheme")
+
+        with pytest.raises(TangoAPIError):
+            TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_count == 1
+        retry_sleep.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("call", "method"),
+        [
+            (lambda c: c.create_webhook_endpoint("https://example.com/hook", name="ci"), "POST"),
+            (lambda c: c.update_webhook_alert("a-1", name="renamed"), "PATCH"),
+            (lambda c: c.delete_webhook_endpoint("e-1"), "DELETE"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_writes_are_never_retried(self, mock_request, retry_sleep, call, method):
+        mock_request.return_value = _status(503)
+
+        with pytest.raises(TangoAPIError):
+            call(TangoClient(api_key="k"))
+
+        assert mock_request.call_count == 1
+        assert mock_request.call_args.kwargs["method"] == method
+        retry_sleep.assert_not_called()
+
+    @patch("tango.client.httpx.Client.request")
+    def test_a_write_transport_failure_is_not_retried(self, mock_request, retry_sleep):
+        mock_request.side_effect = httpx.ConnectError("refused")
+
+        with pytest.raises(TangoAPIError):
+            TangoClient(api_key="k").create_webhook_endpoint("https://example.com/h", name="ci")
+
+        assert mock_request.call_count == 1
+
+    @pytest.mark.parametrize("status", [400, 401, 403, 404])
+    @patch("tango.client.httpx.Client.request")
+    def test_client_errors_are_not_retried(self, mock_request, retry_sleep, status):
+        mock_request.return_value = _status(status)
+
+        with pytest.raises(TangoAPIError):
+            TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_count == 1
+
+    @patch("tango.client.httpx.Client.request")
+    def test_zero_retries_disables_them(self, mock_request, retry_sleep):
+        mock_request.return_value = _status(503)
+
+        with pytest.raises(TangoAPIError):
+            TangoClient(api_key="k", retries=0).list_agencies()
+
+        assert mock_request.call_count == 1
+        retry_sleep.assert_not_called()
+
+    def test_negative_retries_are_rejected(self):
+        with pytest.raises(ValueError, match="retries"):
+            TangoClient(api_key="k", retries=-1)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_the_attachment_download_retries_too(self, mock_request, retry_sleep):
+        redirect = _status(302, headers={"Location": "https://files.example.com/a.pdf"})
+        redirect.is_redirect = True
+        mock_request.side_effect = [_status(503), redirect]
+
+        url = TangoClient(api_key="k").get_ebuy_attachment_url("RFQ1", 1)
+
+        assert url == "https://files.example.com/a.pdf"
+        assert mock_request.call_count == 2

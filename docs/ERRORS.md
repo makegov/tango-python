@@ -112,7 +112,7 @@ except TangoRateLimitError as e:
         resp = client.list_contracts(limit=10)
 ```
 
-> **Note:** The SDK does not include built-in retry or backoff. You are responsible for handling rate limit errors. See the [Rate Limits guide](https://docs.makegov.com/guides/patterns/rate-limits/) for strategies.
+> **Note:** The client retries a GET that gets a 429 only when the wait is 10 seconds or less (see [Retry Semantics](CLIENT.md#retry-semantics)). A longer wait, such as a daily limit, raises this error at once, so handling it is up to you. See the [Rate Limits guide](https://docs.makegov.com/guides/patterns/rate-limits/) for strategies.
 
 ### TangoTimeoutError
 
