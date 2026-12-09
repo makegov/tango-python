@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`list_sled_opportunity_revisions()` no longer sends `shape`, `flat`, or `flat_lists`.** The revisions endpoint is not shaped, so rows now carry every field it returns, `changes` included when your plan has it; the three arguments are deprecated and ignored with a `DeprecationWarning`.
 - **`page=` on `get_budget_account_quarters()` and `get_budget_account_recipients()`.** Both endpoints page by number, and these methods could only reach page 1. Keyword-only and optional, so existing calls send the same request.
 - **`create_webhook_alert()` documents the frequencies the API accepts: `realtime`, `daily`, and `custom`.** It listed `weekly`, which the API rejects.
+- **`list_api_keys()` is annotated `list[dict[str, Any]]`.** The endpoint returns a bare array of `{name, key, created, is_active}`, not a dict; the value returned is unchanged.
 
 ## [1.21.0] - 2026-10-29
 

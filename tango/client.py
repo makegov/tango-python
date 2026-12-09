@@ -7185,6 +7185,6 @@ class TangoClient:
         """Get the Tango API version info (`/api/version/`)."""
         return self._get("/api/version/")
 
-    def list_api_keys(self) -> dict[str, Any]:
-        """List the authenticated user's API keys (`/api/api-keys/`)."""
-        return self._get("/api/api-keys/")
+    def list_api_keys(self) -> list[dict[str, Any]]:
+        """List the authenticated user's API keys (`/api/api-keys/`): one `{name, key, created, is_active}` dict per key. The endpoint returns a bare array, not a page."""
+        return cast(list[dict[str, Any]], self._get("/api/api-keys/"))

@@ -2686,6 +2686,8 @@ version = client.get_version()
 keys = client.list_api_keys()
 ```
 
+**Returns:** A list of dicts, one per key, each with `name`, `key`, `created`, and `is_active`. The endpoint isn't paginated.
+
 ---
 
 ## Webhooks

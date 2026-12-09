@@ -20,7 +20,7 @@ from tango import (
 from tango.exceptions import TangoValidationError
 
 
-def _mock_response(payload: dict[str, Any], status: int = 200) -> Mock:
+def _mock_response(payload: Any, status: int = 200) -> Mock:
     resp = Mock()
     resp.is_success = 200 <= status < 400
     resp.status_code = status
@@ -477,9 +477,10 @@ class TestMiscMethods:
         assert out["version"] == "4.5.0"
 
     def test_list_api_keys(self, mock_request: Mock) -> None:
-        mock_request.return_value = _mock_response({"keys": []})
+        keys = [{"name": "ci", "key": "tk_…", "created": "2026-01-02T00:00:00Z", "is_active": True}]
+        mock_request.return_value = _mock_response(keys)
         client = TangoClient(api_key="x", base_url="https://t.example")
-        client.list_api_keys()
+        assert client.list_api_keys() == keys
         assert mock_request.call_args[1]["url"].endswith("/api/api-keys/")
 
     def test_search_opportunity_attachments(self, mock_request: Mock) -> None:
