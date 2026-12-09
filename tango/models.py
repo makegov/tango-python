@@ -441,11 +441,11 @@ class Subaward:
 class Subgrant:
     """Schema definition for Subgrant (not used for instances).
 
-    A subaward reported under a financial-assistance prime award, served by `/api/assistance/subgrants/` and its sub-routes. Shape-on-demand, so every field is optional.
-    `key` is the report UUID `get_subgrant()` takes; `award_key` and `fain` identify the prime; `prime_assistance_group` names the assistance table the prime lives in (`grant`, `loan`, `direct_payment`, or `other`).
-    `retired_at` is set on a report USAspending has retired; lists hide those unless `include_retired=True`.
+    A subaward under a financial-assistance prime, from `/api/assistance/subgrants/` and its sub-routes. Shape-on-demand, so every field is optional.
 
-    Expandable objects: `subgrant_details`, `fsrs_details`, `place_of_performance`, `highly_compensated_officers`, `prime_recipient`, `subgrant_recipient` (whose `duns` is always null), `awarding_office`, and `funding_office`.
+    `key` is the report UUID `get_subgrant()` takes; `award_key`, `fain`, and `prime_assistance_group` identify the prime.
+
+    `retired_at` marks a report USAspending retired; lists hide those unless `include_retired=True`. `subgrant_recipient.duns` is always null.
     """
 
     key: str | None = None

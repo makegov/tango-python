@@ -1699,7 +1699,7 @@ SUBAWARD_SCHEMA: dict[str, FieldSchema] = {
 
 # Subgrant (a subaward under a financial-assistance prime)
 #
-# Mirrors assistance.models.shaping.subgrants on the server: the subaward shape with `fain`, `assistance_listings`, and `prime_assistance_group` for the prime, and datetimes where the subaward expands carry dates.
+# Mirrors the server's subgrant shaping: the subaward shape with the prime's `fain` and `assistance_listings`, and datetimes in its expands.
 
 SUBGRANT_DETAILS_SCHEMA: dict[str, FieldSchema] = {
     "action_date": FieldSchema(name="action_date", type=datetime, is_optional=True, is_list=False),

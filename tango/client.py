@@ -84,7 +84,7 @@ from tango.shapes import (
 
 _DEFAULT_BASE_URL = "https://tango.makegov.com"
 
-# The API's own flattening separator; methods that gained `joiner` later send it only when the caller picks another, so their default request is unchanged.
+# The API's flattening separator. Methods that gained `joiner` later send it only when the caller picks another, so defaults are unchanged.
 _DEFAULT_JOINER = "."
 
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
@@ -95,7 +95,7 @@ class _RepeatedParam(list[str]):
     """A query value httpx sends as one `key=value` pair per item, for filters the API reads as repeated keys rather than `a|b`."""
 
 
-# Every field `AssistanceTransactionSerializer` and `AssistanceAwardListingSerializer` send, keyed by sub-route. The sub-routes aren't shaped, so these decode rows client-side and are never sent.
+# Every field the assistance transaction and listing serializers send, by sub-route; the routes aren't shaped, so these decode rows client-side only.
 _ASSISTANCE_ROW_MODELS: dict[str, tuple[str, type]] = {
     "transactions": (
         "key,modification_number,transaction_date,action_type,assistance_type_code,"
@@ -122,7 +122,7 @@ _COMMA_JOINED_KEYS = frozenset({"group_by", "ordering"})
 
 
 def _encode_query(params: dict[str, Any] | None) -> dict[str, Any] | None:
-    """Encode list values the way the API reads them: `a|b` by default, commas for `_COMMA_JOINED_KEYS` and `*__in`, repeated keys for a `_RepeatedParam`. Strings pass through verbatim."""
+    """Join list values as the API reads them: `a|b`, or commas for `*__in` and `_COMMA_JOINED_KEYS`; a `_RepeatedParam` repeats its key."""
     if not params:
         return params
     encoded: dict[str, Any] = {}
@@ -272,7 +272,7 @@ def _iterator[**P, T](
     name = "iterate_" + list_name.removeprefix("list_").removeprefix("get_")
     iterate.__name__ = name
     iterate.__qualname__ = f"TangoClient.{name}"
-    iterate.__doc__ = f"Yield every row of `{list_name}()`, following each page's `next` until the last page. Takes the same arguments; `{paging}` sets where it starts."
+    iterate.__doc__ = f"Yield every row of `{list_name}()` across pages, following each `next`. Same arguments; `{paging}` sets the start."
     iterate.__signature__ = signature.replace(return_annotation=Iterator[Any])  # type: ignore[attr-defined]
     return iterate
 
@@ -300,11 +300,11 @@ class TangoClient:
         Args:
             api_key: API key for authentication. If not provided, will attempt to load from
                     TANGO_API_KEY environment variable.
-            base_url: Base URL for the API. If not provided, reads the TANGO_BASE_URL environment variable, then falls back to https://tango.makegov.com.
+            base_url: Base URL for the API; defaults to the TANGO_BASE_URL environment variable, then https://tango.makegov.com.
             user_agent: Custom User-Agent header value.
             extra_headers: Additional headers to include in every request.
             timeout: Seconds to wait on each request before giving up, or an `httpx.Timeout` for per-phase limits. Defaults to 30.
-            retries: How many times to retry a GET after a timeout, a connection error, a 408, a 5xx, or a 429 whose wait is 10 seconds or less. 0 disables retries. Defaults to 3.
+            retries: GET retries after a timeout, connection error, 408, 5xx, or a 429 whose wait is 10 s or less; 0 disables. Defaults to 3.
         """
         if retries < 0:
             raise ValueError("retries must be 0 or more")
@@ -804,7 +804,7 @@ class TangoClient:
 
         Args:
             code: Agency code
-            shape: Response shape, e.g. `"code,name,department(name,cgac,website)"`. Omitted, the API applies its own default and the result is an `Agency`; given, the result is the dict the API sent, so no shaped field is dropped
+            shape: Response shape. Omitted, the API default applies and the result is an `Agency`; given, the result is the dict the API sent
             flat: If True, flatten nested objects in the shaped response; the result is unflattened back into a nested dict
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -875,7 +875,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List organizations (`/api/organizations/`).
 
-        `type` takes one organization type (`"DEPARTMENT"`, `"AGENCY"`, `"MAJOR COMMAND"`, `"SUB COMMAND"`, or `"OFFICE"`) or a list of them, sent as repeated `type` keys. The API ignores a value it doesn't recognize, so `"AGENCY|OFFICE"` matches nothing.
+        `type` takes one organization type or a list, sent as repeated `type` keys; the API ignores `"AGENCY|OFFICE"`.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
@@ -1205,7 +1205,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List subawards under a contract (`/api/contracts/{key}/subawards/`).
 
-        Filters: `award_key`, `awarding_agency`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `prime_uei`, `recipient`, and `sub_uei`, as on `list_subawards()`.
+        Takes `list_subawards()`'s filters as keyword-only arguments.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
@@ -1480,7 +1480,9 @@ class TangoClient:
 
         This endpoint behaves like `/api/contracts/`, but scoped to a specific IDV.
 
-        Every filter the route reads is a keyword-only argument under its API name, except `award_key`, which filters child awards by their own key and goes out as `key`. `filters` and extra keyword arguments still pass through, mapped like `list_contracts()`; the named arguments win on a clash.
+        Every filter is a keyword-only argument under its API name, except `award_key`, the child award key, which goes out as `key`.
+
+        `filters` and extra keyword arguments still pass through as in `list_contracts()`; a named argument wins on a clash.
         """
         # Reuse list_contracts mapping and behavior by calling the endpoint directly.
         params: dict[str, Any] = {"limit": limit}
@@ -1618,7 +1620,9 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List child IDVs under an IDV (`/api/idvs/{key}/idvs/`).
 
-        Every filter the route reads is a keyword-only argument under its API name, except `idv_key`, which filters child IDVs by their own key and goes out as `key`. Extra keyword arguments still pass through as query params; the named arguments win on a clash.
+        Every filter is a keyword-only argument under its API name, except `idv_key`, the child IDV key, which goes out as `key`.
+
+        Extra keyword arguments still pass through as query params; a named argument wins on a clash.
         """
         params: dict[str, Any] = {"limit": limit}
         if cursor:
@@ -1984,7 +1988,7 @@ class TangoClient:
             ordering: Server-side sort (prefix with '-' for descending).
             award_key: Child award key, sent as `key`; join several with `|`.
 
-        The other keyword-only filters (`award_date`, `award_date_gte`, `award_date_lte`, `awarding_agency`, `expiring_gte`, `expiring_lte`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `piid`, `pop_end_date_gte`, `pop_end_date_lte`, `pop_start_date_gte`, `pop_start_date_lte`, `psc`, `recipient`, `search`, and `uei`) match `list_otas()`.
+        The other keyword-only filters are `list_otas()`'s.
         """
         params: dict[str, Any] = {"limit": limit}
         if cursor:
@@ -2752,7 +2756,7 @@ class TangoClient:
     def _list_assistance_award_rows(
         self, segment: str, key: str, sub_route: str, *, page: int, limit: int
     ) -> PaginatedResponse[dict[str, Any]]:
-        """An award's `/transactions/` or `/listings/` page, each row typed as an `AssistanceTransaction` or `AssistanceAwardListing`. The sub-routes take no shape; the field list decodes client-side and is never sent."""
+        """An award's `/transactions/` or `/listings/` page, its rows typed per `_ASSISTANCE_ROW_MODELS`."""
         if not key:
             raise TangoValidationError("Award key is required")
         data = self._get(
@@ -2929,7 +2933,7 @@ class TangoClient:
         """List an award's transactions, latest first (`/api/assistance/grants/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceTransaction`, a dict with attribute access: amounts are `Decimal`, `transaction_date` a `date`, and `last_modified_date` and `initial_report_date` `datetime`s.
+        Each row is an `AssistanceTransaction`, a dict with attribute access, `Decimal` amounts, and parsed dates.
         """
         return self._list_assistance_award_rows(
             "grants", key, "transactions", page=page, limit=limit
@@ -2943,7 +2947,7 @@ class TangoClient:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/grants/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceAwardListing`, a dict with attribute access: amounts are `Decimal` and `first_action_date` and `last_action_date` `date`s.
+        Each row is an `AssistanceAwardListing`, a dict with attribute access, `Decimal` amounts, and parsed dates.
         """
         return self._list_assistance_award_rows("grants", key, "listings", page=page, limit=limit)
 
@@ -3063,7 +3067,7 @@ class TangoClient:
         """List an award's transactions, latest first (`/api/assistance/loans/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceTransaction`, a dict with attribute access: amounts are `Decimal`, `transaction_date` a `date`, and `last_modified_date` and `initial_report_date` `datetime`s.
+        Each row is an `AssistanceTransaction`, a dict with attribute access, `Decimal` amounts, and parsed dates.
         """
         return self._list_assistance_award_rows(
             "loans", key, "transactions", page=page, limit=limit
@@ -3077,7 +3081,7 @@ class TangoClient:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/loans/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceAwardListing`, a dict with attribute access: amounts are `Decimal` and `first_action_date` and `last_action_date` `date`s.
+        Each row is an `AssistanceAwardListing`, a dict with attribute access, `Decimal` amounts, and parsed dates.
         """
         return self._list_assistance_award_rows("loans", key, "listings", page=page, limit=limit)
 
@@ -3197,7 +3201,7 @@ class TangoClient:
         """List an award's transactions, latest first (`/api/assistance/direct_payments/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceTransaction`, a dict with attribute access: amounts are `Decimal`, `transaction_date` a `date`, and `last_modified_date` and `initial_report_date` `datetime`s.
+        Each row is an `AssistanceTransaction`, a dict with attribute access, `Decimal` amounts, and parsed dates.
         """
         return self._list_assistance_award_rows(
             "direct_payments", key, "transactions", page=page, limit=limit
@@ -3213,7 +3217,7 @@ class TangoClient:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/direct_payments/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceAwardListing`, a dict with attribute access: amounts are `Decimal` and `first_action_date` and `last_action_date` `date`s.
+        Each row is an `AssistanceAwardListing`, a dict with attribute access, `Decimal` amounts, and parsed dates.
         """
         return self._list_assistance_award_rows(
             "direct_payments", key, "listings", page=page, limit=limit
@@ -3337,7 +3341,7 @@ class TangoClient:
         """List an award's transactions, latest first (`/api/assistance/other/{key}/transactions/`).
 
         Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceTransaction`, a dict with attribute access: amounts are `Decimal`, `transaction_date` a `date`, and `last_modified_date` and `initial_report_date` `datetime`s.
+        Each row is an `AssistanceTransaction`, a dict with attribute access, `Decimal` amounts, and parsed dates.
         """
         return self._list_assistance_award_rows(
             "other", key, "transactions", page=page, limit=limit
@@ -3351,7 +3355,7 @@ class TangoClient:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/other/{key}/listings/`).
 
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
-        Each row is an `AssistanceAwardListing`, a dict with attribute access: amounts are `Decimal` and `first_action_date` and `last_action_date` `date`s.
+        Each row is an `AssistanceAwardListing`, a dict with attribute access, `Decimal` amounts, and parsed dates.
         """
         return self._list_assistance_award_rows("other", key, "listings", page=page, limit=limit)
 
@@ -6335,7 +6339,7 @@ class TangoClient:
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
-            verbose: If True, sends `verbose=true`, which widens the API's own default shape with `description` and `contact(*)`. It changes nothing unless `shape=""` hands the shape to the API
+            verbose: If True, sends `verbose=true`, adding `description` and `contact(*)` to the API's default shape; it matters with `shape=""`
             state: Two-letter state or territory code. Multi-value: ``TX|OK``
             jurisdiction: Level of government — ``state``, ``local``,
                 ``education``, or ``unknown`` for aggregator rows that cannot
@@ -6534,7 +6538,7 @@ class TangoClient:
         ``enrichment`` rows — Tango's own detail fetch filling in coverage rather
         than an agency amendment. Pass ``kind="enrichment"`` to see only those.
 
-        Each row carries every field the API sends: `observed_at`, `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`. `changes`, the per-field before and after, is `None` when the caller's plan doesn't include it.
+        Rows carry every field the API sends; `changes` is `None` when the caller's plan doesn't include it.
 
         Args:
             opportunity_id: Solicitation UUID
@@ -6904,7 +6908,7 @@ class TangoClient:
             account_category: Account category (exact), e.g. ``budgetary`` or
                 ``credit_financing``. Treat the value as an open string; new
                 categories may be added.
-            account_category_in: Account categories to match any of, as a list or a comma-separated string, e.g. ``"budgetary,credit_financing"``.
+            account_category_in: Account categories to match any of, as a list or a comma-separated string, e.g. `"budgetary,credit_financing"`.
             agency_code_in: Agency codes to match any of, as a list or a comma-separated string.
             bea_category_in: BEA categories to match any of, as a list or a comma-separated string.
             bureau_name_icontains: Bureau name contains (case-insensitive).
@@ -7669,7 +7673,7 @@ class TangoClient:
                 current authority — this list can only go stale.
             filters: Dict of query parameters that the alert matches against
                 (e.g. ``{"naics": "541330", "set_aside": "SBA"}``).
-            frequency: ``realtime`` | ``daily`` | ``custom``.
+            frequency: `realtime` | `daily` | `custom`.
                 ``custom`` requires ``cron_expression`` and Pro+ tier.
             cron_expression: 5-field cron expression, only valid when
                 ``frequency="custom"``.
@@ -8384,7 +8388,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List subawards for an entity (`/api/entities/{uei}/subawards/`).
 
-        Filters: `award_key`, `awarding_agency`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `prime_uei`, `recipient`, and `sub_uei`, as on `list_subawards()`.
+        Takes `list_subawards()`'s filters as keyword-only arguments.
         """
         if not uei:
             raise TangoValidationError("UEI is required")
@@ -8673,7 +8677,7 @@ class TangoClient:
         top_k: int | None = None,
         include_extracted_text: bool | None = None,
     ) -> dict[str, Any]:
-        """Deprecated: the API retired attachment search (`/api/opportunities/attachment-search/`), which now answers 404; this method goes away in the next major version.
+        """Deprecated: the API retired attachment search, which answers 404; this method goes away in the next major version.
 
         Sends only `q`; `top_k` and `include_extracted_text` are ignored, since the route reads neither.
         """
@@ -8691,5 +8695,5 @@ class TangoClient:
         return self._get("/api/version/")
 
     def list_api_keys(self) -> list[dict[str, Any]]:
-        """List the authenticated user's API keys (`/api/api-keys/`): one `{name, key, created, is_active}` dict per key. The endpoint returns a bare array, not a page."""
+        """List your API keys (`/api/api-keys/`): a bare array of `{name, key, created, is_active}` dicts, not a page."""
         return cast(list[dict[str, Any]], self._get("/api/api-keys/"))
