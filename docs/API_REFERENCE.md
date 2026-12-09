@@ -102,8 +102,10 @@ agency = client.get_agency("GSA")
 
 **Parameters:**
 - `code` (str): Agency identifier. Accepts CGAC ("097"), FPDS code ("4712"), short code ("GSA"), abbreviation, or canonical name. See [Federal agency hierarchy](https://docs.makegov.com/api-reference/concepts/federal-agency-hierarchy/) for code semantics.
+- `shape` (str, keyword-only, optional): Response shape, e.g. `"code,name,department(name,cgac,website)"`. Omitted, the API applies its own default.
+- `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** `Agency` dataclass with agency details
+**Returns:** `Agency` dataclass with agency details, or, when `shape` is given, the shaped dict the API sent (unflattened when `flat=True`)
 
 **Example:**
 ```python
@@ -138,6 +140,8 @@ offices = client.list_offices(page=1, limit=25, search="acquisitions")
 - `page` (int): Page number (default: 1)
 - `limit` (int): Results per page (default: 25, max: 100)
 - `search` (str, optional): Search term
+- `shape` (str, keyword-only, optional): Response shape, e.g. `"office_code,office_name,agency(code,name)"`. Omitted, the API applies its own default.
+- `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with office dictionaries
 
@@ -2416,6 +2420,8 @@ listing = client.get_assistance_listing("10.310")
 depts = client.list_departments(page=1, limit=25)
 ```
 
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape.
+
 ### get_department()
 
 ```python
@@ -2496,7 +2502,10 @@ subawards = client.list_entity_subawards("ABCDEF123456", limit=25)
 
 ```python
 lcats = client.list_entity_lcats("ABCDEF123456", limit=25)
+lcats = client.list_entity_lcats("ABCDEF123456", shape="labor_category,current_price,idv(piid)")
 ```
+
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Rows are the dicts the API sent.
 
 ### get_entity_metrics()
 
@@ -2539,6 +2548,8 @@ more = client.get_entity_budget_flows("ABCDEF123456", page=2, fiscal_year=2024)
 ```python
 lcats = client.list_idv_lcats("GS-00F-XXXX", limit=25)
 ```
+
+Takes the same keyword-only `shape`, `flat`, `flat_lists`, and `joiner` as [`list_entity_lcats()`](#list_entity_lcats).
 
 ---
 

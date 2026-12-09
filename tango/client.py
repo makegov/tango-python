@@ -6,7 +6,7 @@ import warnings
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
-from typing import Any, Literal, cast
+from typing import Any, Literal, cast, overload
 from urllib.parse import quote, urljoin
 
 import httpx
@@ -78,6 +78,9 @@ from tango.shapes import (
 )
 
 _DEFAULT_BASE_URL = "https://tango.makegov.com"
+
+# The API's own flattening separator; methods that gained `joiner` later send it only when the caller picks another, so their default request is unchanged.
+_DEFAULT_JOINER = "."
 
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
 _COUNT_TYPE_KEY = "_tango_count_type"
@@ -468,6 +471,21 @@ class TangoClient:
     # Shape Parsing Utilities
     # ============================================================================
 
+    @staticmethod
+    def _apply_shaping(
+        params: dict[str, Any], shape: str | None, flat: bool, flat_lists: bool, joiner: str
+    ) -> None:
+        """Add the shaping params to a request. `flat`, `flat_lists`, and `joiner` only mean something with a shape, so they go out only with one."""
+        if not shape:
+            return
+        params["shape"] = shape
+        if flat:
+            params["flat"] = "true"
+            if joiner and joiner != _DEFAULT_JOINER:
+                params["joiner"] = joiner
+        if flat_lists:
+            params["flat_lists"] = "true"
+
     def _parse_response_with_shape(
         self,
         data: dict[str, Any],
@@ -690,13 +708,54 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
-    def get_agency(self, code: str) -> Agency:
+    @overload
+    def get_agency(
+        self,
+        code: str,
+        *,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Agency: ...
+
+    @overload
+    def get_agency(
+        self,
+        code: str,
+        *,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
+
+    def get_agency(
+        self,
+        code: str,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Agency | dict[str, Any]:
         """Get agency by code
 
+        Args:
+            code: Agency code
+            shape: Response shape, e.g. `"code,name,department(name,cgac,website)"`. Omitted, the API applies its own default and the result is an `Agency`; given, the result is the dict the API sent, so no shaped field is dropped
+            flat: If True, flatten nested objects in the shaped response; the result is unflattened back into a nested dict
+            flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
+
         Returns:
-            Agency object
+            Agency object, or the shaped dict when `shape` is given
         """
-        data = self._get(f"/api/agencies/{code}/")
+        params: dict[str, Any] = {}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/agencies/{code}/", params)
+        if shape:
+            return self._unflatten_response(data, joiner=joiner) if flat else data
         agency = self._parse_agency(data)
         if agency is None:
             raise TangoNotFoundError(f"Agency '{code}' not found", 404)
@@ -707,11 +766,20 @@ class TangoClient:
         page: int = 1,
         limit: int = 25,
         search: str | None = None,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
     ) -> PaginatedResponse:
-        """List offices (`/api/offices/`)."""
+        """List offices (`/api/offices/`).
+
+        `shape`, `flat`, `flat_lists`, and `joiner` shape the rows, which come back as the dicts the API sent; omit `shape` for the API's default.
+        """
         params: dict[str, Any] = {"page": page, "limit": limit}
         if search is not None:
             params["search"] = search
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/offices/", params)
         return PaginatedResponse(
             count=data.get("count", 0),
@@ -739,6 +807,8 @@ class TangoClient:
         parent: str | None = None,
         search: str | None = None,
         type: str | list[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """List organizations (`/api/organizations/`).
 
@@ -751,6 +821,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         if cgac is not None:
@@ -767,7 +839,9 @@ class TangoClient:
             params["type"] = _RepeatedParam([type] if isinstance(type, str) else type)
         data = self._get("/api/organizations/", params)
         results = [
-            self._parse_response_with_shape(obj, shape, Organization, flat, flat_lists)
+            self._parse_response_with_shape(
+                obj, shape, Organization, flat, flat_lists, joiner=joiner
+            )
             for obj in data.get("results", [])
         ]
         return PaginatedResponse(
@@ -785,6 +859,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """Get a single organization by fh_key (`/api/organizations/{fh_key}/`)."""
         params: dict[str, Any] = {}
@@ -794,10 +870,14 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         data = self._get(f"/api/organizations/{fh_key}/", params)
-        return self._parse_response_with_shape(data, shape, Organization, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, Organization, flat, flat_lists, joiner=joiner
+        )
 
     # Contract endpoints
     def list_contracts(
@@ -839,6 +919,7 @@ class TangoClient:
         order: str | None = None,
         *,
         exact: bool = False,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List contracts with optional filtering
@@ -852,6 +933,7 @@ class TangoClient:
                    or provide custom shape string
             flat: If True, flatten nested objects in shaped response using dot notation
             flat_lists: If True, flatten arrays using indexed keys (e.g., items.0.field)
+            joiner: Separator for flattened keys when `flat` is True
             filters: Optional SearchFilters object or dict for backward compatibility.
             award_date: Award date (exact match, YYYY-MM-DD)
             award_date_gte: Award date >= (YYYY-MM-DD)
@@ -917,6 +999,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -987,7 +1071,9 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(contract, shape, Contract, flat, flat_lists)
+            self._parse_response_with_shape(
+                contract, shape, Contract, flat, flat_lists, joiner=joiner
+            )
             for contract in data["results"]
         ]
 
@@ -1035,6 +1121,8 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """List subawards under a contract (`/api/contracts/{key}/subawards/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
@@ -1044,6 +1132,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         if ordering:
@@ -1051,7 +1141,7 @@ class TangoClient:
         data = self._get(f"/api/contracts/{key}/subawards/", params)
         raw_results = data.get("results") or []
         results = [
-            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists)
+            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
             for obj in raw_results
         ]
         return PaginatedResponse(
@@ -1679,6 +1769,8 @@ class TangoClient:
         prime_uei: str | None = None,
         recipient: str | None = None,
         sub_uei: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """List subawards (`/api/subawards/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
@@ -1688,6 +1780,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         for key, val in (
@@ -1706,7 +1800,7 @@ class TangoClient:
                 params[key] = val
         data = self._get("/api/subawards/", params)
         results = [
-            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists)
+            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
             for obj in data.get("results", [])
         ]
         return PaginatedResponse(
@@ -2877,6 +2971,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """List business types.
 
@@ -2890,6 +2986,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         data = self._get("/api/business_types/", params)
@@ -2919,6 +3017,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """List NAICS codes (`/api/naics/`).
 
@@ -2946,6 +3046,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         data = self._get("/api/naics/", params)
@@ -2978,6 +3080,8 @@ class TangoClient:
         total_awards_obligated_lte: str | None = None,
         uei: str | None = None,
         zip_code: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List entities (vendors/recipients)
@@ -2988,6 +3092,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             search: Search query
             cage_code: CAGE code filter
             naics: NAICS code filter
@@ -3009,6 +3114,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -3033,7 +3140,7 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(entity, shape, Entity, flat, flat_lists)
+            self._parse_response_with_shape(entity, shape, Entity, flat, flat_lists, joiner=joiner)
             for entity in data["results"]
         ]
 
@@ -3047,7 +3154,13 @@ class TangoClient:
         )
 
     def get_entity(
-        self, key: str, shape: str | None = None, flat: bool = False, flat_lists: bool = False
+        self,
+        key: str,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get entity by key (UEI or CAGE code)
@@ -3057,6 +3170,7 @@ class TangoClient:
             shape: Response shape string (defaults to comprehensive shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params = {}
         if shape is None:
@@ -3065,11 +3179,13 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/entities/{key}/", params)
-        return self._parse_response_with_shape(data, shape, Entity, flat, flat_lists)
+        return self._parse_response_with_shape(data, shape, Entity, flat, flat_lists, joiner=joiner)
 
     def get_entity_budget_flows(
         self,
@@ -3126,6 +3242,8 @@ class TangoClient:
         search: str | None = None,
         source_system: str | None = None,
         status: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List contract forecasts
@@ -3136,6 +3254,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             agency: Agency filter
             award_date_after: Award date after (YYYY-MM-DD)
             award_date_before: Award date before (YYYY-MM-DD)
@@ -3159,6 +3278,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -3185,7 +3306,9 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(forecast, shape, Forecast, flat, flat_lists)
+            self._parse_response_with_shape(
+                forecast, shape, Forecast, flat, flat_lists, joiner=joiner
+            )
             for forecast in data["results"]
         ]
 
@@ -3252,6 +3375,7 @@ class TangoClient:
         awardee_uei: str | None = None,
         exact: bool = False,
         domain: str | None = None,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List contract opportunities/solicitations
@@ -3262,6 +3386,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             active: Filter by active status
             agency: Agency filter
             awarded: Filter by whether the opportunity has an award, either posted on it or linked to it from a separate award notice. Searches every opportunity rather than only active ones. Requires Tango API 5.5.0
@@ -3294,6 +3419,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -3329,7 +3456,9 @@ class TangoClient:
         for opp in data["results"]:
             if "domain" not in opp:
                 results.append(
-                    self._parse_response_with_shape(opp, shape, Opportunity, flat, flat_lists)
+                    self._parse_response_with_shape(
+                        opp, shape, Opportunity, flat, flat_lists, joiner=joiner
+                    )
                 )
             elif opp["domain"] == "ebuy":
                 results.append(EbuyOpportunity.from_api(opp))
@@ -3394,6 +3523,7 @@ class TangoClient:
         solicitation_number: str | None = None,
         *,
         exact: bool = False,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List contract notices
@@ -3407,6 +3537,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             active: Filter by active status
             agency: Agency filter
             naics: NAICS code filter
@@ -3429,6 +3560,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -3455,7 +3588,7 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(notice, shape, Notice, flat, flat_lists)
+            self._parse_response_with_shape(notice, shape, Notice, flat, flat_lists, joiner=joiner)
             for notice in data["results"]
         ]
 
@@ -3515,6 +3648,8 @@ class TangoClient:
         decision_date_before: str | None = None,
         naics_code: str | None = None,
         search: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List bid protests.
@@ -3532,6 +3667,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             source_system: Filter by source system: gao, cofc, or sba_oha
             outcome: Filter by outcome (e.g. Denied, Dismissed, Withdrawn, Sustained)
             case_type: Filter by case type
@@ -3554,6 +3690,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -3578,7 +3716,7 @@ class TangoClient:
         data = self._get("/api/protests/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, Protest, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, Protest, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -3597,6 +3735,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single protest by case_id (RFC 4122 UUID).
@@ -3609,6 +3749,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -3617,11 +3758,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/protests/{case_id}/", params)
-        return self._parse_response_with_shape(data, shape, Protest, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, Protest, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # Contract Disputes Act appeals (CBCA and ASBCA)
@@ -3645,6 +3790,8 @@ class TangoClient:
         document_id: str | None = None,
         search: str | None = None,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List Contract Disputes Act appeal decisions.
@@ -3660,6 +3807,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             board: ``cbca`` or ``asbca``. Multi-value: ``cbca|asbca``
             docket: Exact docket match, e.g. ``3288-R``, ``59116`` or
                 ``7092-C(6682, 6765, 6767)``. A leading ``CBCA`` / ``ASBCA`` and
@@ -3695,6 +3843,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -3717,7 +3867,9 @@ class TangoClient:
         data = self._get("/api/contract_appeals/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, ContractAppeal, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, ContractAppeal, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -3736,6 +3888,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single Contract Disputes Act appeal decision by uuid.
@@ -3745,6 +3899,7 @@ class TangoClient:
             shape: Response shape string (defaults to the comprehensive shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -3753,11 +3908,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/contract_appeals/{appeal_id}/", params)
-        return self._parse_response_with_shape(data, shape, ContractAppeal, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, ContractAppeal, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # Federal Register documents
@@ -3788,6 +3947,8 @@ class TangoClient:
         rin: str | None = None,
         executive_order_number: str | None = None,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List Federal Register documents.
@@ -3800,6 +3961,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             search: Ranked full-text search over the title, abstract and action. Wrap in double quotes for a phrase
             document_number: Exact FR document number, e.g. ``2016-31922``. OR several with ``|``. A number the Federal Register reused before 2016 matches every document that carries it
             type: ``Notice``, ``Rule``, ``Proposed Rule``, ``Presidential Document``, ``Correction``, ``Sunshine Act Document`` or ``Uncategorized Document`` (case-insensitive). OR several with ``|``. Documents published before 2008 are mostly ``Uncategorized Document``
@@ -3827,6 +3989,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -3856,7 +4020,9 @@ class TangoClient:
         data = self._get("/api/federal_register/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, FederalRegisterDocument, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, FederalRegisterDocument, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -3875,6 +4041,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single Federal Register document by uuid.
@@ -3887,6 +4055,7 @@ class TangoClient:
             shape: Response shape string (defaults to the comprehensive shape). Name ``full_text`` here to get the document's plain text, which can run to several MB
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -3895,12 +4064,14 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/federal_register/{document_uuid}/", params)
         return self._parse_response_with_shape(
-            data, shape, FederalRegisterDocument, flat, flat_lists
+            data, shape, FederalRegisterDocument, flat, flat_lists, joiner=joiner
         )
 
     # ============================================================================
@@ -3935,6 +4106,8 @@ class TangoClient:
         is_multiple_award: bool | None = None,
         include_withdrawn: bool | None = None,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List federal award announcements (Tango API 5.14.0).
@@ -3952,6 +4125,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape, which leaves out ``text``)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             search: Full-text search over the title and text; a match in the title ranks above a match in the text. Wrap in double quotes for a phrase
             source: ``official_release`` or ``makegov_generated``
             agency: A Tango agency name, abbreviation, code or organization key for the awarding organization, e.g. ``Navy``. OR several with ``|``
@@ -3982,6 +4156,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -4014,7 +4190,9 @@ class TangoClient:
         data = self._get("/api/news/award_announcements/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, AwardAnnouncement, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, AwardAnnouncement, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -4033,6 +4211,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single award announcement by uuid (Tango API 5.14.0).
@@ -4045,6 +4225,7 @@ class TangoClient:
             shape: Response shape string (defaults to the comprehensive shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -4053,11 +4234,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/news/award_announcements/{announcement_uuid}/", params)
-        return self._parse_response_with_shape(data, shape, AwardAnnouncement, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, AwardAnnouncement, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # GSA eBuy requests
@@ -4085,6 +4270,8 @@ class TangoClient:
         close_date_after: str | None = None,
         close_date_before: str | None = None,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List GSA eBuy requests (RFQs, RFPs and RFIs).
@@ -4103,6 +4290,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             search: Full-text search over the title, description, reference number, request id and attachment text. Results rank by relevance unless ``ordering`` is given
             rfq_id: Exact request id, e.g. ``RFQ1835158``. OR several with ``|``
             reference_number: The buyer's own solicitation number; dashes are ignored
@@ -4127,6 +4315,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -4153,7 +4343,9 @@ class TangoClient:
         data = self._get("/api/ebuy/requests/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, EbuyRequest, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, EbuyRequest, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -4172,6 +4364,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single GSA eBuy request by its request id.
@@ -4183,6 +4377,7 @@ class TangoClient:
             shape: Response shape string (defaults to the comprehensive shape: every field plus the ``organization`` and ``attachments`` expands)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -4191,11 +4386,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/ebuy/requests/{quote(rfq_id, safe='')}/", params)
-        return self._parse_response_with_shape(data, shape, EbuyRequest, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, EbuyRequest, flat, flat_lists, joiner=joiner
+        )
 
     def get_ebuy_attachment_url(self, rfq_id: str, doc_seq_num: int) -> str:
         """
@@ -4294,6 +4493,8 @@ class TangoClient:
         search: str | None = None,
         ordering: str | None = None,
         fsc: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List DLA DIBBS request-for-quote solicitations.
@@ -4306,6 +4507,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             nsn: Filter by National Stock Number
             part_number: Filter by manufacturer part number
             fsc: Filter by four-digit Federal Supply Class (NSN prefix), e.g. "6515" or "6515|6530"
@@ -4334,6 +4536,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -4362,7 +4566,7 @@ class TangoClient:
         data = self._get("/api/dibbs/rfqs/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, DibbsRfq, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, DibbsRfq, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -4381,6 +4585,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single DIBBS RFQ by uuid.
@@ -4392,6 +4598,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -4400,11 +4607,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/dibbs/rfqs/{uuid}/", params)
-        return self._parse_response_with_shape(data, shape, DibbsRfq, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, DibbsRfq, flat, flat_lists, joiner=joiner
+        )
 
     def list_dibbs_rfps(
         self,
@@ -4426,6 +4637,8 @@ class TangoClient:
         search: str | None = None,
         ordering: str | None = None,
         fsc: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List DLA DIBBS request-for-proposal solicitations.
@@ -4438,6 +4651,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             nsn: Filter by National Stock Number
             part_number: Filter by manufacturer part number
             fsc: Filter by four-digit Federal Supply Class (NSN prefix), e.g. "6515" or "6515|6530"
@@ -4462,6 +4676,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -4486,7 +4702,7 @@ class TangoClient:
         data = self._get("/api/dibbs/rfps/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, DibbsRfp, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, DibbsRfp, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -4505,6 +4721,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single DIBBS RFP by uuid.
@@ -4516,6 +4734,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -4524,11 +4743,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/dibbs/rfps/{uuid}/", params)
-        return self._parse_response_with_shape(data, shape, DibbsRfp, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, DibbsRfp, flat, flat_lists, joiner=joiner
+        )
 
     def list_dibbs_awards(
         self,
@@ -4555,6 +4778,8 @@ class TangoClient:
         search: str | None = None,
         ordering: str | None = None,
         fsc: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List DLA DIBBS awards.
@@ -4572,6 +4797,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             award_number: Filter by award (contract) number
             delivery_order_number: Filter by delivery order number
             solicitation: Filter by solicitation number
@@ -4599,6 +4825,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -4628,7 +4856,9 @@ class TangoClient:
         data = self._get("/api/dibbs/awards/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, DibbsAward, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, DibbsAward, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -4647,6 +4877,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single DIBBS award by uuid.
@@ -4658,6 +4890,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -4666,11 +4899,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/dibbs/awards/{uuid}/", params)
-        return self._parse_response_with_shape(data, shape, DibbsAward, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, DibbsAward, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # Exclusions (SAM.gov debarments)
@@ -4703,6 +4940,8 @@ class TangoClient:
         search: str | None = None,
         ordering: str | None = None,
         agency: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List SAM.gov exclusion (debarment) records.
@@ -4715,6 +4954,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             uei: Filter by UEI
             entity_uei: Filter by the linked entity's UEI
             cage_code: Filter by CAGE code
@@ -4747,6 +4987,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -4778,7 +5020,7 @@ class TangoClient:
         data = self._get("/api/exclusions/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, Exclusion, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, Exclusion, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -4797,6 +5039,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single exclusion by exclusion_key.
@@ -4808,6 +5052,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -4816,11 +5061,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/exclusions/{exclusion_key}/", params)
-        return self._parse_response_with_shape(data, shape, Exclusion, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, Exclusion, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # SBIR/STTR (topics, DoD DSIP solicitations)
@@ -4848,6 +5097,8 @@ class TangoClient:
         release_date_before: str | None = None,
         search: str | None = None,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List SBIR/STTR topics.
@@ -4860,6 +5111,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             topic_number: Filter by topic number
             solicitation_number: Filter by solicitation number
             cycle_name: Filter by DSIP solicitation cycle, exact (e.g. "DOD_SBIR_2026_P1_CBZ"; requires Tango API 5.3.1)
@@ -4884,6 +5136,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -4910,7 +5164,7 @@ class TangoClient:
         data = self._get("/api/sbir/topics/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SbirTopic, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, SbirTopic, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -4929,6 +5183,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single SBIR/STTR topic by topic_id.
@@ -4940,6 +5196,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -4948,11 +5205,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/sbir/topics/{topic_id}/", params)
-        return self._parse_response_with_shape(data, shape, SbirTopic, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, SbirTopic, flat, flat_lists, joiner=joiner
+        )
 
     def list_sbir_solicitations(
         self,
@@ -4974,6 +5235,8 @@ class TangoClient:
         end_date_before: str | None = None,
         search: str | None = None,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List DoD DSIP SBIR/STTR solicitations.
@@ -4986,6 +5249,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             solicitation_number: Filter by solicitation number
             solicitation_status: Filter by solicitation status
             program: Filter by program (SBIR, STTR)
@@ -5008,6 +5272,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -5032,7 +5298,9 @@ class TangoClient:
         data = self._get("/api/sbir/solicitations/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SbirSolicitation, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, SbirSolicitation, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -5051,6 +5319,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single DoD DSIP SBIR/STTR solicitation by solicitation_id.
@@ -5062,6 +5332,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -5070,11 +5341,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/sbir/solicitations/{solicitation_id}/", params)
-        return self._parse_response_with_shape(data, shape, SbirSolicitation, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, SbirSolicitation, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # State, local and education (SLED) procurement
@@ -5115,6 +5390,8 @@ class TangoClient:
         external_id: str | None = None,
         search: str | None = None,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List state, local and education (SLED) solicitations.
@@ -5132,6 +5409,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             state: Two-letter state or territory code. Multi-value: ``TX|OK``
             jurisdiction: Level of government — ``state``, ``local``,
                 ``education``, or ``unknown`` for aggregator rows that cannot
@@ -5202,6 +5480,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -5241,7 +5521,9 @@ class TangoClient:
         data = self._get("/api/sled/opportunities/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SledOpportunity, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, SledOpportunity, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -5260,6 +5542,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single SLED solicitation by opportunity_id, whatever its status.
@@ -5274,6 +5558,7 @@ class TangoClient:
             shape: Response shape string (defaults to the comprehensive shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -5282,11 +5567,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/sled/opportunities/{opportunity_id}/", params)
-        return self._parse_response_with_shape(data, shape, SledOpportunity, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, SledOpportunity, flat, flat_lists, joiner=joiner
+        )
 
     def list_sled_opportunity_revisions(
         self,
@@ -5403,6 +5692,8 @@ class TangoClient:
         modified_before: str | None = None,
         search: str | None = None,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List planned state procurements (SLED forecasts).
@@ -5420,6 +5711,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             state: Two-letter state code. Multi-value: use ``|``
             agency: Substring match on the buyer's published text (min 2
                 characters)
@@ -5452,6 +5744,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -5477,7 +5771,9 @@ class TangoClient:
         data = self._get("/api/sled/forecasts/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SledForecast, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, SledForecast, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -5496,6 +5792,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single SLED forecast by forecast_id.
@@ -5507,6 +5805,7 @@ class TangoClient:
             shape: Response shape string (defaults to the comprehensive shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
         if shape is None:
@@ -5515,11 +5814,15 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
         data = self._get(f"/api/sled/forecasts/{forecast_id}/", params)
-        return self._parse_response_with_shape(data, shape, SledForecast, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, SledForecast, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # Budget (federal account x fiscal year rollups)
@@ -5630,6 +5933,8 @@ class TangoClient:
         search: str | None = None,
         ordering: str | None = None,
         agency: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """List budget accounts (`/api/budget/accounts/`).
 
@@ -5643,6 +5948,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape).
             flat: If True, flatten nested objects using dot notation.
             flat_lists: If True, flatten arrays using indexed keys.
+            joiner: Separator for flattened keys when `flat` is True
             federal_account_symbol: Exact federal account symbol.
             fiscal_year: Fiscal year (exact).
             fiscal_year_gte: Fiscal year >=.
@@ -5714,6 +6020,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         scalar_filters: tuple[tuple[str, Any], ...] = (
@@ -5880,7 +6188,9 @@ class TangoClient:
                 params[f"{field}__lte"] = lte
         data = self._get("/api/budget/accounts/", params)
         results = [
-            self._parse_response_with_shape(obj, shape, BudgetAccount, flat, flat_lists)
+            self._parse_response_with_shape(
+                obj, shape, BudgetAccount, flat, flat_lists, joiner=joiner
+            )
             for obj in data.get("results", [])
         ]
         return PaginatedResponse(
@@ -6006,6 +6316,8 @@ class TangoClient:
         response_date_before: str | None = None,
         search: str | None = None,
         status: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List grants
@@ -6016,6 +6328,7 @@ class TangoClient:
             shape: Response shape string (defaults to minimal shape)
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             agency: Agency filter
             applicant_types: Applicant types filter
             cfda_number: CFDA number filter
@@ -6040,6 +6353,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
 
@@ -6066,7 +6381,7 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(grant, shape, Grant, flat, flat_lists)
+            self._parse_response_with_shape(grant, shape, Grant, flat, flat_lists, joiner=joiner)
             for grant in data["results"]
         ]
 
@@ -6566,9 +6881,22 @@ class TangoClient:
     # Reference data
     # ============================================================================
 
-    def list_departments(self, page: int = 1, limit: int = 25) -> PaginatedResponse[dict[str, Any]]:
-        """List departments (`/api/departments/`)."""
+    def list_departments(
+        self,
+        page: int = 1,
+        limit: int = 25,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> PaginatedResponse[dict[str, Any]]:
+        """List departments (`/api/departments/`).
+
+        `shape`, `flat`, `flat_lists`, and `joiner` shape the rows, which come back as the dicts the API sent; omit `shape` for the API's default.
+        """
         params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/departments/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
@@ -6593,6 +6921,8 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         has_awards: bool | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse[dict[str, Any]]:
         """List Product Service Codes (`/api/psc/`).
 
@@ -6604,6 +6934,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         if has_awards is not None:
@@ -6624,6 +6956,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> dict[str, Any]:
         """Get a Product Service Code by code (`/api/psc/{code}/`)."""
         if not code:
@@ -6633,6 +6967,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         return self._get(f"/api/psc/{code}/", params)
@@ -6686,6 +7022,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> dict[str, Any]:
         """Get a NAICS code by code (`/api/naics/{code}/`)."""
         if not code:
@@ -6695,6 +7033,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         return self._get(f"/api/naics/{code}/", params)
@@ -6725,6 +7065,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> dict[str, Any]:
         """Get a business type by code (`/api/business_types/{code}/`)."""
         if not code:
@@ -6734,6 +7076,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         return self._get(f"/api/business_types/{code}/", params)
@@ -6745,6 +7089,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse[dict[str, Any]]:
         """List Assistance Listings (CFDA programs) (`/api/assistance_listings/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
@@ -6752,6 +7098,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         data = self._get("/api/assistance_listings/", params)
@@ -6770,6 +7118,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> dict[str, Any]:
         """Get an Assistance Listing by CFDA number (`/api/assistance_listings/{number}/`)."""
         if not number:
@@ -6779,6 +7129,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         return self._get(f"/api/assistance_listings/{number}/", params)
@@ -6791,6 +7143,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse[dict[str, Any]]:
         """List GSA MAS SINs (`/api/mas_sins/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
@@ -6800,6 +7154,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         data = self._get("/api/mas_sins/", params)
@@ -6818,6 +7174,8 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> dict[str, Any]:
         """Get a MAS SIN by code (`/api/mas_sins/{sin}/`)."""
         if not sin:
@@ -6827,6 +7185,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         return self._get(f"/api/mas_sins/{sin}/", params)
@@ -7027,6 +7387,8 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         ordering: str | None = None,
+        *,
+        joiner: str = ".",
         **filters: Any,
     ) -> PaginatedResponse:
         """List subawards for an entity (`/api/entities/{uei}/subawards/`)."""
@@ -7039,6 +7401,8 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
+                if joiner and joiner != _DEFAULT_JOINER:
+                    params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
         if ordering:
@@ -7048,7 +7412,7 @@ class TangoClient:
                 params[k] = v
         data = self._get(f"/api/entities/{uei}/subawards/", params)
         results = [
-            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists)
+            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
             for obj in (data.get("results") or [])
         ]
         return PaginatedResponse(
@@ -7067,14 +7431,21 @@ class TangoClient:
         limit: int = 25,
         ordering: str | None = None,
         search: str | None = None,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
         **filters: Any,
     ) -> PaginatedResponse[dict[str, Any]]:
-        """List GSA-eLibrary Labor Categories (LCATs) for an entity
-        (`/api/entities/{uei}/lcats/`).
+        """List GSA-eLibrary Labor Categories (LCATs) for an entity (`/api/entities/{uei}/lcats/`).
+
+        `shape`, `flat`, `flat_lists`, and `joiner` shape the rows, which come back as the dicts the API sent; omit `shape` for the API's default.
         """
         if not uei:
             raise TangoValidationError("UEI is required")
         params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
             params["ordering"] = ordering
         if search is not None:
@@ -7124,12 +7495,21 @@ class TangoClient:
         limit: int = 25,
         ordering: str | None = None,
         search: str | None = None,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
         **filters: Any,
     ) -> PaginatedResponse[dict[str, Any]]:
-        """List Labor Categories under an IDV (`/api/idvs/{key}/lcats/`)."""
+        """List Labor Categories under an IDV (`/api/idvs/{key}/lcats/`).
+
+        `shape`, `flat`, `flat_lists`, and `joiner` shape the rows, which come back as the dicts the API sent; omit `shape` for the API's default.
+        """
         if not key:
             raise TangoValidationError("IDV key is required")
         params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
             params["ordering"] = ordering
         if search is not None:

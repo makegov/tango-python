@@ -253,6 +253,12 @@ for contract in contracts.results:
     print(contract['recipient.uei'])
 ```
 
+Every method that takes `shape` also takes `flat`, `flat_lists`, and `joiner`. `joiner` sets the separator the API puts between flattened keys (default `.`), and the SDK unflattens shaped results on the same separator. A non-default `joiner` is sent only with `flat=True`.
+
+```python
+appeals = client.list_contract_appeals(shape="docket,board(name)", flat=True, joiner="__")
+```
+
 ## Best Practices
 
 ### 1. Start Minimal, Add as Needed
