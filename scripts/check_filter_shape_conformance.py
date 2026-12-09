@@ -94,6 +94,11 @@ RESOURCE_TO_METHOD: dict[str, str | None] = {
     "assistance/subgrants": "list_subgrants",
     # Sub-routes are keyed `<parent>_<child>` in the contract.
     "otidvs_awards": "list_otidv_awards",
+    "idvs_awards": "list_idv_awards",
+    "idvs_idvs": "list_idv_child_idvs",
+    "contracts_subawards": "get_contract_subawards",
+    "entities_subawards": "list_entity_subawards",
+    "entities_subgrants": "list_entity_subgrants",
     "assistance_direct_payments_subgrants": "list_assistance_direct_payment_subgrants",
 }
 
@@ -257,7 +262,14 @@ def parse_client_methods() -> dict[str, dict[str, Any]]:
             continue
         if not node.name.startswith(("list_", "get_")):
             continue
-        arg_nodes = [arg for arg in (node.args.args + node.args.kwonlyargs) if arg.arg != "self"]
+        positional = node.args.args
+        # A positional argument with no default names the resource in the path (`key`, `uei`), never a query filter.
+        path_args = {arg.arg for arg in positional[: len(positional) - len(node.args.defaults)]}
+        arg_nodes = [
+            arg
+            for arg in (positional + node.args.kwonlyargs)
+            if arg.arg != "self" and arg.arg not in path_args
+        ]
         args = [arg.arg for arg in arg_nodes]
         annotations = {
             arg.arg: ast.unparse(arg.annotation) for arg in arg_nodes if arg.annotation is not None
