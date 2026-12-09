@@ -7,7 +7,16 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
-from tango import TangoAPIError, TangoClient, TangoRateLimitError, TangoTimeoutError
+from tango import (
+    CommaJoined,
+    PipeJoined,
+    RepeatedKey,
+    TangoAPIError,
+    TangoClient,
+    TangoRateLimitError,
+    TangoTimeoutError,
+    TangoValidationError,
+)
 
 
 def _ok(payload=None):
@@ -130,37 +139,103 @@ class TestBaseUrl:
         assert mock_request.call_args.kwargs["url"] == "https://staging.example.com/api/agencies/"
 
 
+def _query(mock_request) -> str:
+    kwargs = mock_request.call_args.kwargs
+    return httpx.Request("GET", kwargs["url"], params=kwargs["params"]).url.query.decode()
+
+
 class TestListEncoding:
     @pytest.mark.parametrize(
-        ("params", "query"),
+        ("method", "args", "kwargs", "query"),
         [
-            ({"set_aside": ["SBA", "8A"]}, "set_aside=SBA%7C8A"),
-            ({"set_aside": ("SBA",)}, "set_aside=SBA"),
-            ({"fiscal_year__in": [2024, 2025]}, "fiscal_year__in=2024%2C2025"),
-            ({"group_by": ["agency", "department"]}, "group_by=agency%2Cdepartment"),
-            ({"ordering": ["-award_date", "piid"]}, "ordering=-award_date%2Cpiid"),
-            ({"set_aside": "SBA|8A"}, "set_aside=SBA%7C8A"),
-            ({"search": "a,b"}, "search=a%2Cb"),
+            ("list_idvs", (), {"naics": ["541511", "541512"]}, "naics=541511%7C541512"),
+            ("list_contracts", (), {"set_aside_type": ["SBA", "8A"]}, "set_aside=SBA%7C8A"),
+            ("list_contracts", (), {"set_aside_type": "SBA|8A"}, "set_aside=SBA%7C8A"),
+            (
+                "list_contracts",
+                (),
+                {"ordering": ["-award_date", "piid"]},
+                "ordering=-award_date%2Cpiid",
+            ),
+            (
+                "list_budget_accounts",
+                (),
+                {"fiscal_year_in": [2024, 2025]},
+                "fiscal_year__in=2024%2C2025",
+            ),
+            (
+                "get_psc_metrics",
+                ("D302", 12, "month"),
+                {"group_by": ["agency", "department"]},
+                "group_by=agency%2Cdepartment",
+            ),
+            ("list_organizations", (), {"type": ["AGENCY", "OFFICE"]}, "type=AGENCY&type=OFFICE"),
+            (
+                "list_sled_opportunity_revisions",
+                ("O1",),
+                {"kind": ["deadline_change", "enrichment"]},
+                "kind=deadline_change%7Cenrichment",
+            ),
         ],
     )
     @patch("tango.client.httpx.Client.request")
-    def test_lists_join_the_way_the_api_reads_them(self, mock_request, params, query):
+    def test_a_typed_filter_encodes_a_list_the_way_the_api_reads_it(
+        self, mock_request, method, args, kwargs, query
+    ):
         mock_request.return_value = _ok()
 
-        TangoClient(api_key="k")._get("/api/contracts/", params)
+        getattr(TangoClient(api_key="k"), method)(*args, **kwargs)
 
-        kwargs = mock_request.call_args.kwargs
-        assert httpx.Request("GET", kwargs["url"], params=kwargs["params"]).url.query == (
-            query.encode()
-        )
+        assert query in _query(mock_request)
+
+    @pytest.mark.parametrize("value", [[], ["541511", 7.5], {"541511"}])
+    @patch("tango.client.httpx.Client.request")
+    def test_a_typed_filter_refuses_what_it_cant_join(self, mock_request, value):
+        with pytest.raises(TangoValidationError, match="Expected"):
+            TangoClient(api_key="k").list_idvs(naics=value)
+
+        mock_request.assert_not_called()
 
     @patch("tango.client.httpx.Client.request")
-    def test_a_list_reaches_the_wire_through_a_typed_filter(self, mock_request):
+    def test_the_transport_sends_params_as_given(self, mock_request):
         mock_request.return_value = _ok()
 
-        TangoClient(api_key="k").list_idvs(shape="", naics=["541511", "541512"])
+        TangoClient(api_key="k")._get("/api/contracts/", {"search": "a,b", "set_aside": "SBA|8A"})
 
-        assert mock_request.call_args.kwargs["params"]["naics"] == "541511|541512"
+        assert mock_request.call_args.kwargs["params"] == {"search": "a,b", "set_aside": "SBA|8A"}
+
+
+class TestPassthroughValues:
+    @pytest.mark.parametrize(
+        ("value", "query"),
+        [
+            (PipeJoined("D302", "R425"), "psc=D302%7CR425"),
+            (CommaJoined("D302", "R425"), "psc=D302%2CR425"),
+            (RepeatedKey("D302", "R425"), "psc=D302&psc=R425"),
+            ("D302", "psc=D302"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_a_wrapper_says_how_a_list_goes_out(self, mock_request, value, query):
+        mock_request.return_value = _ok()
+
+        TangoClient(api_key="k").list_entity_contracts("UEI123456789", shape="", psc=value)
+
+        assert query in _query(mock_request)
+
+    @pytest.mark.parametrize("value", [["D302", "R425"], ("D302",), {"D302"}, {"code": "D302"}])
+    @patch("tango.client.httpx.Client.request")
+    def test_a_plain_list_is_refused(self, mock_request, value):
+        with pytest.raises(TangoValidationError, match="PipeJoined, CommaJoined, or RepeatedKey"):
+            TangoClient(api_key="k").list_entity_contracts("UEI123456789", psc=value)
+
+        mock_request.assert_not_called()
+
+    def test_a_wrapper_needs_strings(self):
+        with pytest.raises(TypeError, match="one or more strings"):
+            PipeJoined()
+        with pytest.raises(TypeError, match="one or more strings"):
+            CommaJoined("2024", 2025)
 
 
 def _status(status, body=None, headers=None):

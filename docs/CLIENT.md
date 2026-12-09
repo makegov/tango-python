@@ -34,15 +34,27 @@ The client uses [httpx](https://www.python-httpx.org/) under the hood. The API k
 
 ## List parameters
 
-A filter that takes several values accepts either the string the API reads or a Python list, which the client encodes for you:
+A named filter the API reads several values from is typed `str | list[str]`: pass the string the API reads, or a list the method encodes for that filter.
 
 | Parameter | A list is sent as | Example |
 |---|---|---|
-| Most filters | Pipe-separated, meaning OR | `set_aside=["SBA", "8A"]` sends `set_aside=SBA\|8A` |
-| Budget `*__in` filters, metrics `group_by`, multi-field `ordering` | Comma-separated | `ordering=["-award_date", "piid"]` sends `ordering=-award_date,piid` |
+| A filter the API ORs (`naics`, `set_aside`, agency filters, keys, and the like) | Pipe-separated | `set_aside_type=["SBA", "8A"]` sends `set_aside=SBA\|8A` |
+| Budget `*_in` filters, metrics `group_by`, multi-field `ordering` | Comma-separated | `ordering=["-award_date", "piid"]` sends `ordering=-award_date,piid` |
 | `list_organizations(type=...)` | Repeated keys | `type=["AGENCY", "OFFICE"]` sends `type=AGENCY&type=OFFICE` |
 
-A string always goes out exactly as you pass it.
+A string always goes out exactly as you pass it, and a filter typed `str` alone, such as a date, takes no list.
+
+### Passthrough filters
+
+The methods that pass extra keyword arguments (or a `filters` dict) through as query params send each value as given, so a value must be a string or number. To send several, say how the API reads them:
+
+```python
+from tango import CommaJoined, PipeJoined, RepeatedKey
+
+client.list_entity_contracts("ABC123DEF456", psc=PipeJoined("D302", "R425"))  # psc=D302|R425
+```
+
+`PipeJoined` sends `a|b`, `CommaJoined` sends `a,b`, and `RepeatedKey` sends `key=a&key=b`. A plain list raises `TangoValidationError`, as does a paging or shaping param (`page`, `cursor`, `limit`, `shape`, `flat`, `flat_lists`, `joiner`): pass those as the method's own arguments.
 
 ## Properties
 

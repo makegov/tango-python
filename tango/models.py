@@ -109,6 +109,47 @@ class SearchFilters:
         return {k: v for k, v in self.__dict__.items() if v is not None}
 
 
+class _ListValue:
+    """Several values for one passthrough query param, with the encoding the API reads them in spelled out."""
+
+    __slots__ = ("values",)
+
+    def __init__(self, *values: str) -> None:
+        if not values or not all(isinstance(value, str) for value in values):
+            raise TypeError(f"{type(self).__name__} takes one or more strings, got {values!r}")
+        self.values: tuple[str, ...] = values
+
+    def __eq__(self, other: object) -> bool:
+        return type(other) is type(self) and other.values == self.values
+
+    def __hash__(self) -> int:
+        return hash((type(self), self.values))
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({', '.join(map(repr, self.values))})"
+
+
+class PipeJoined(_ListValue):
+    """Passthrough values the API ORs from one `a|b` param, the way most of its filters read several values."""
+
+    def encode(self) -> str:
+        return "|".join(self.values)
+
+
+class CommaJoined(_ListValue):
+    """Passthrough values the API reads from one `a,b` param, like its `*__in` filters and multi-field `ordering`."""
+
+    def encode(self) -> str:
+        return ",".join(self.values)
+
+
+class RepeatedKey(_ListValue):
+    """Passthrough values sent as one `key=value` pair each, like organizations' `type`."""
+
+    def encode(self) -> list[str]:
+        return list(self.values)
+
+
 # ============================================================================
 # MINIMAL CLASS DEFINITIONS FOR SCHEMA REGISTRY
 # These are NOT used for creating instances - only for schema validation

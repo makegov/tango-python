@@ -253,6 +253,25 @@ def run_shape_check() -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+# The client wraps a list-capable argument in one of these at the call site (`("naics", _pipe(naics))`); the argument is still what's sent.
+LIST_ENCODERS = frozenset({"_pipe", "_comma", "_repeated"})
+
+
+def _argument_name(node: ast.expr) -> str | None:
+    """The method argument an expression sends: a bare name, or one wrapped in a list encoder."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in LIST_ENCODERS
+        and len(node.args) == 1
+        and isinstance(node.args[0], ast.Name)
+    ):
+        return node.args[0].id
+    return None
+
+
 def parse_client_methods() -> dict[str, dict[str, Any]]:
     """Parse SDK client methods and extract arguments, annotations, and API param mappings."""
     tree = ast.parse(CLIENT_PATH.read_text(encoding="utf-8"), filename=str(CLIENT_PATH))
@@ -287,9 +306,9 @@ def parse_client_methods() -> dict[str, dict[str, Any]]:
             # A method that hands an argument to a shared helper under another name (`key=subgrant_key`) sends it as that name.
             if isinstance(child, ast.Call):
                 for keyword in child.keywords:
-                    if keyword.arg and isinstance(keyword.value, ast.Name):
-                        if keyword.arg != keyword.value.id:
-                            call_mapping[keyword.value.id] = keyword.arg
+                    sent = _argument_name(keyword.value)
+                    if keyword.arg and sent and keyword.arg != sent:
+                        call_mapping[sent] = keyword.arg
             if isinstance(child, ast.Assign):
                 if len(child.targets) != 1 or not isinstance(child.targets[0], ast.Name):
                     continue
@@ -328,14 +347,14 @@ def parse_client_methods() -> dict[str, dict[str, Any]]:
                     head = elt.elts[0]
                     if not (isinstance(head, ast.Constant) and isinstance(head.value, str)):
                         continue
-                    if len(elt.elts) == 2 and isinstance(elt.elts[1], ast.Name):
-                        inline_mapping[elt.elts[1].id] = head.value
+                    if len(elt.elts) == 2 and (sent := _argument_name(elt.elts[1])):
+                        inline_mapping[sent] = head.value
                     elif len(elt.elts) == 4:
                         for name_node, suffix in zip(
                             elt.elts[1:], ("", "__gte", "__lte"), strict=True
                         ):
-                            if isinstance(name_node, ast.Name):
-                                inline_mapping[name_node.id] = f"{head.value}{suffix}"
+                            if sent := _argument_name(name_node):
+                                inline_mapping[sent] = f"{head.value}{suffix}"
         mapping = {**call_mapping, **inline_mapping, **explicit_mapping}
         methods[node.name] = {
             "args": set(args),
