@@ -6390,7 +6390,7 @@
       "exclusion_status_flag": {
         "is_list": false,
         "kind": "scalar",
-        "type": "bool"
+        "type": "str"
       },
       "federal_obligations": {
         "is_list": false,
@@ -10822,7 +10822,7 @@
       },
       "raw_data": {
         "is_list": false,
-        "kind": "object"
+        "kind": "map"
       },
       "set_aside": {
         "is_list": false,
@@ -13831,67 +13831,7 @@
       },
       "funding": {
         "is_list": false,
-        "kind": "object"
-      },
-      "funding.fy2020_contribution": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2020_internal_funding": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2021_contribution": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2021_internal_funding": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2022_contribution": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2022_internal_funding": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2023_contribution": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2023_internal_funding": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2024_contribution": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2024_internal_funding": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2025_contribution": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
-      },
-      "funding.fy2025_internal_funding": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "Decimal"
+        "kind": "map"
       },
       "funding_sources": {
         "is_list": true,
@@ -17727,7 +17667,40 @@
       },
       "changes": {
         "is_list": false,
-        "kind": "map"
+        "kind": "object"
+      },
+      "changes.files": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "changes.files.added": {
+        "is_list": true,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "changes.files.removed": {
+        "is_list": true,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "changes.files.replaced": {
+        "is_list": true,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "changes.title": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "changes.title.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "changes.title.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
       },
       "kind": {
         "is_list": false,
@@ -17877,7 +17850,7 @@
       },
       "raw": {
         "is_list": false,
-        "kind": "object"
+        "kind": "map"
       },
       "source_status": {
         "is_list": false,
@@ -18115,7 +18088,7 @@
       },
       "raw": {
         "is_list": false,
-        "kind": "object"
+        "kind": "map"
       },
       "response_deadline": {
         "is_list": false,
@@ -18138,7 +18111,184 @@
       },
       "revisions.changes": {
         "is_list": false,
-        "kind": "map"
+        "kind": "object"
+      },
+      "revisions.changes.agency": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.agency.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.agency.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.category_codes": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.category_codes.from": {
+        "is_list": true,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.category_codes.to": {
+        "is_list": true,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.contact_email": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.contact_email.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.contact_email.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.contact_name": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.contact_name.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.contact_name.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.contact_phone": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.contact_phone.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.contact_phone.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.description": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.description.from": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.description.from.length": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "int"
+      },
+      "revisions.changes.description.from.truncated": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.description.to": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.description.to.length": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "int"
+      },
+      "revisions.changes.description.to.truncated": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.due_date": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.due_date.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "datetime"
+      },
+      "revisions.changes.due_date.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "datetime"
+      },
+      "revisions.changes.files": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.files.added": {
+        "is_list": true,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.files.removed": {
+        "is_list": true,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.files.replaced": {
+        "is_list": true,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.posted_date": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.posted_date.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "datetime"
+      },
+      "revisions.changes.posted_date.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "datetime"
+      },
+      "revisions.changes.solicitation_number": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.solicitation_number.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.solicitation_number.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.title": {
+        "is_list": false,
+        "kind": "object"
+      },
+      "revisions.changes.title.from": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "revisions.changes.title.to": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
       },
       "revisions.kind": {
         "is_list": false,
@@ -18531,6 +18681,36 @@
       "agency_details.funding_office": {
         "is_list": false,
         "kind": "object"
+      },
+      "agency_details.funding_office.agency_code": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "agency_details.funding_office.agency_name": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "agency_details.funding_office.department_code": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "agency_details.funding_office.department_name": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "agency_details.funding_office.office_code": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "agency_details.funding_office.office_name": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
       },
       "agency_id": {
         "is_list": false,

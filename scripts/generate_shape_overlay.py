@@ -191,7 +191,10 @@ def build_nested(res: str, path: str, name: str, node: dict) -> str:
 
 
 def expand_entry(res: str, path: str, ename: str, enode: dict) -> dict:
-    if is_wildcard(enode):
+    full = f"{path}.{ename}" if path and path != "(root)" else ename
+    observed_map = (observed_paths(res).get(full) or {}).get("kind") == "map"
+    # A map keyed by data (`funding`'s fiscal-year keys) stays a dict even where the contract names its keys.
+    if is_wildcard(enode) or observed_map:
         return entry("dict", True, node_is_list(res, path, ename))
     if is_code_object(enode, res, path, ename):
         return entry("dict", True, node_is_list(res, path, ename), nested="CodeDescription")

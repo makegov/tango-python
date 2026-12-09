@@ -71,7 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Each concept decodes to one type wherever it appears, whichever JSON form the API sends.** Every field whose value changed since 1.21.0 is listed in `docs/SHAPES.md#changed-in-200`.
 - **Codes are `str`.** NAICS codes, department codes and `department_id`, IT Dashboard `agency_code` and `bureau_code`, and PSC category codes came back as JSON integers (PSC level 2 as `Decimal`); a code the API sends as an integer is now its decimal string.
 - **Amounts and ratios are `Decimal`.** Budget-account contract rollups, vehicle `metrics(*)`, grant funding ceilings, and IDV fee ranges came back as JSON numbers, and notice `award_amount` and `price_evaluation_percent_difference` as strings.
-- **`Y`/`N` flags are `bool`**: `government_furnished_property`, `local_area_set_aside`, `purchase_card_as_payment_method`, `simplified_procedures_for_certain_commercial_items`, OTA and OT IDV `consortia`, DIBBS RFQ `set_aside`, and `Entity.exclusion_status_flag`.
+- **`Y`/`N` flags are `bool`**: `government_furnished_property`, `local_area_set_aside`, `purchase_card_as_payment_method`, `simplified_procedures_for_certain_commercial_items`, OTA and OT IDV `consortia`, and DIBBS RFQ `set_aside`. `exclusion_status_flag`, which SAM also sends as `D`, stays a string.
 - **`notice_history[].index` is an `int`, and exclusion `delisted_at`, MAS SIN `expiration_date`, and entity `workforce.last_verified` are `date`s.** Each came back as the string the API sent.
 - **Every `datetime` is timezone-aware.** One the API sends without a UTC offset, such as subaward `action_date` or attachment `posted_date`, is read as UTC; 1.x returned it naive.
 - **A value in none of its type's forms raises `ModelInstantiationError` naming the field.** 1.x decoded an unreadable date or amount to `None`, and returned a value a parser rejected as sent.
@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI fails when the type map or the overlay is stale** (`derive_shape_types.py --check`, `generate_shape_overlay.py --check`), and a test decodes each resource's rows in every JSON form the record names.
 - **The filter conformance check checks each typed filter's list encoding.** `contracts/or_filters.json`, pinned from tango's filter code, says which params the API reads as `|`-joined, comma-joined, or repeated values, and a typed argument that encodes otherwise, or takes a list for a single-value param, fails the check.
 - **The filter conformance check covers the IDV, contract, and entity sub-routes.** It skips path arguments such as `uei`, reads a helper keyword (`key=subgrant_key`) as the param it sends, and baselines `contracts_subawards`' `include_retired` and `key` as for `subawards`.
+- **The shape-coverage check counts a map keyed by data as covered** when the type map marks it one, such as IT Dashboard `funding`, whose keys are fiscal years.
 
 ## [1.21.0] - 2026-10-29
 

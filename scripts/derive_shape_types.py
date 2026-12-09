@@ -8,7 +8,8 @@ Each path's SDK type comes from that record by one rule per concept, so a concep
 - counts, ranks, years, and indexes are `int`, even where prod sends a digit string;
 - money and ratios are `Decimal`, whether prod sends a number or a numeric string;
 - `Y`/`N` flags (FLAG_PATHS, whose values the pinned record doesn't carry) are `bool`;
-- dates are `date` and datetimes `datetime`; a path sending both is `datetime`.
+- dates are `date` and datetimes `datetime`; a path sending both is `datetime`;
+- an object sent as JSON text is an object, and a map keyed by data (`<map>.*`) or an upstream record (UPSTREAM_PATHS) is a map.
 
 A path no row filled or sent takes its type from tango's model field where UNOBSERVED names it, and is otherwise left out, so the overlay types it from its name.
 A sub-route's or nested copy's path takes the type of the path it copies, from every copy's rows together.
@@ -64,16 +65,14 @@ NESTED_ROWS = {
     "sled-opportunities_revisions": (("", "sled/opportunities", "revisions[]."),),
 }
 
-# Objects whose keys are data, not fields: maps keyed by an identifier or a field name, and upstream records passed through as the source sent them.
-MAP_PATHS = {
+# Upstream records passed through as their source sent them, which stay maps; a map keyed by data the record already collapses to `<map>.*`.
+UPSTREAM_PATHS = {
     ("exclusions", "primary_address"),
     ("exclusions", "references"),
     ("exclusions", "secondary_address"),
-    ("federal_register", "regulation_id_number_info"),
     ("grants", "forecast"),
     ("grants", "opportunity_history"),
     ("grants", "synopsis"),
-    ("sled/opportunities", "revisions.changes"),
 }
 
 # Leaves prod fills with only `Y` or `N`, checked against every sampled row; the pinned record keeps no values to show it.
@@ -88,15 +87,8 @@ FLAG_PATHS = {
     ("vehicles", "competition_details.simplified_procedures_for_certain_commercial_items"),
     ("otas", "consortia"),
     ("otidvs", "consortia"),
-    ("entities", "exclusion_status_flag"),
     ("dibbs/rfqs", "set_aside"),
 }
-
-# ISO 8601 datetimes with an hour-only offset (`2025-11-04T09:49:05.248+00`), which the record's kind detector counts as other text.
-DATETIME_PATHS = {("opportunities", "notice_history.posted_date")}
-
-# Objects the full shape sends as JSON text, which the record sees only as strings.
-JSON_OBJECT_PATHS = {("vehicles", "agency_details.funding_office")}
 
 # Paths no sampled row filled or sent, typed from tango's model field (origin/main) where the overlay's name rule would type them otherwise.
 UNOBSERVED = {
@@ -168,8 +160,6 @@ def scalar_type(resource: str, path: str, entry: dict[str, Any]) -> str:
     if types == {"string"}:
         if (resource, path) in FLAG_PATHS:
             return "bool"
-        if (resource, path) in DATETIME_PATHS:
-            return "datetime"
         if kinds and kinds <= {"date", "compact_date"}:
             return "date"
         if kinds and kinds <= {"date", "datetime"}:
@@ -228,7 +218,11 @@ def derive_resource(
         target, target_path = canonical(resource, raw_path)
         return folded.get(target, {}).get(target_path)
 
-    maps = [raw.replace("[]", "") for raw in paths if _bare(canonical(resource, raw)) in MAP_PATHS]
+    maps = [
+        raw.replace("[]", "")
+        for raw in paths
+        if f"{raw}.*" in paths or _bare(canonical(resource, raw)) in UPSTREAM_PATHS
+    ]
     out: dict[str, Any] = {}
     for raw, own in paths.items():
         if raw.endswith("[]"):
@@ -237,7 +231,7 @@ def derive_resource(
             continue
         path = raw.replace("[]", "")
         key = _bare(canonical(resource, raw))
-        if key in MAP_PATHS:
+        if path in maps:
             out[path] = {"is_list": "array" in own["types"], "kind": "map"}
             continue
         entry = seen(raw) or own
@@ -253,7 +247,7 @@ def derive_resource(
                 out[path] = {"is_list": True, "kind": "scalar"}
             continue
         types = set(element["types"]) - {"null"}
-        if "object" in types or key in JSON_OBJECT_PATHS:
+        if "object" in types or "json_object" in _kinds(element):
             children = {p[len(raw) + 1 :] for p in paths if p.startswith(raw + ".")}
             children |= {p[len(raw) + 3 :] for p in paths if p.startswith(raw + "[].")}
             kind = "code_object" if children == {"code", "description"} else "object"

@@ -35,6 +35,7 @@ Run: uv run python scripts/check_shape_coverage.py [--update-baseline] [--json]
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import sys
 from pathlib import Path
@@ -42,6 +43,19 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / "contracts" / "filter_shape_contract.json"
+TYPE_MAP_PATH = REPO_ROOT / "contracts" / "observed_shape_types.json"
+
+
+@functools.cache
+def _type_map() -> dict[str, Any]:
+    return json.loads(TYPE_MAP_PATH.read_text(encoding="utf-8"))
+
+
+def observed_paths(resource: str) -> dict[str, Any]:
+    """The type map's paths for a resource, as scripts/derive_shape_types.py derives them."""
+    return _type_map().get(resource, {}).get("paths", {})
+
+
 BASELINE_PATH = REPO_ROOT / "contracts" / "shape_coverage_baseline.json"
 
 # Contract resource key -> SDK model class name (resolved from tango.models).
@@ -152,6 +166,9 @@ def collect_gaps(contract: dict[str, Any], registry: Any, models: Any) -> list[d
             # A wildcard expand ("*") is freeform (any key permitted) — the SDK
             # carrying it as a plain dict is full coverage, not a flattened gap.
             if fs is not None and "*" in (enode.get("fields") or []):
+                continue
+            # So is a map keyed by data (IT Dashboard `funding`'s fiscal-year keys), though the contract names the keys it has seen.
+            if fs is not None and observed_paths(resource).get(child_path, {}).get("kind") == "map":
                 continue
             if fs is None:
                 sub = len(enode.get("fields", []) or []) + len(enode.get("expands") or {})

@@ -75,9 +75,11 @@ def _forms(entry: dict[str, Any], target: str | None) -> list[Any]:
     types = [t for t in entry["types"] if t not in ("null", "array", "object")]
     kinds = entry.get("string_kind") or []
     kinds = [kinds] if isinstance(kinds, str) else kinds
-    zones = {"aware": ["+00:00"], "naive": [""], "mixed": ["+00:00", ""]}[
+    zones = {"aware": ["+00:00", "-0500"], "naive": [""], "mixed": ["+00:00", "-0500", ""]}[
         entry.get("datetime_tz", "aware")
     ]
+    if entry.get("hours_only_offset"):
+        zones = [*zones, "+00"]
     out: list[Any] = []
     for json_type in types:
         if json_type == "integer":

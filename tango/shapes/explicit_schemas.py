@@ -514,7 +514,7 @@ ENTITY_SCHEMA: dict[str, FieldSchema] = {
     "entity_url": FieldSchema(name="entity_url", type=str, is_optional=True, is_list=False),
     "evs_source": FieldSchema(name="evs_source", type=str, is_optional=True, is_list=False),
     "exclusion_status_flag": FieldSchema(
-        name="exclusion_status_flag", type=bool, is_optional=True, is_list=False
+        name="exclusion_status_flag", type=str, is_optional=True, is_list=False
     ),
     "exclusion_url": FieldSchema(name="exclusion_url", type=str, is_optional=True, is_list=False),
     "federal_obligations": FieldSchema(

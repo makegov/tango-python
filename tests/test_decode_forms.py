@@ -54,6 +54,12 @@ from tango.shapes.factory import (
             "2025-11-04T09:49:05.248+00",
             datetime(2025, 11, 4, 9, 49, 5, 248000, tzinfo=UTC),
         ),
+        (parse_datetime, "2026-12-09T11:58:28Z", datetime(2026, 12, 9, 11, 58, 28, tzinfo=UTC)),
+        (
+            parse_datetime,
+            "2026-12-09T06:58:28-0500",
+            datetime(2026, 12, 9, 11, 58, 28, tzinfo=UTC),
+        ),
     ],
 )
 def test_each_form_prod_sends_parses_to_the_one_type(parser, value, expected):

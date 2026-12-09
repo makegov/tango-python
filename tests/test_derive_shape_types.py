@@ -126,21 +126,49 @@ def test_a_count_sent_as_a_digit_string_is_an_int_and_a_code_stays_a_string(deri
     assert (paths["index"]["type"], paths["naics_code"]["type"]) == ("int", "str")
 
 
-def test_a_map_keyed_by_data_keeps_no_key_paths(derive, monkeypatch):
-    monkeypatch.setattr(derive, "MAP_PATHS", {("widgets", "changes")})
+def test_a_map_keyed_by_data_keeps_no_key_paths(derive):
+    paths = _paths(
+        derive,
+        {
+            "widgets": {
+                "funding": _entry("object"),
+                "funding.*": _entry("number"),
+            }
+        },
+    )
+
+    assert paths == {"funding": {"is_list": False, "kind": "map"}}
+
+
+def test_an_upstream_record_stays_a_map(derive, monkeypatch):
+    monkeypatch.setattr(derive, "UPSTREAM_PATHS", {("widgets", "synopsis")})
 
     paths = _paths(
         derive,
         {
             "widgets": {
-                "changes": _entry("object"),
-                "changes.title": _entry("object"),
-                "changes.title.from": _entry("string", string_kind="other"),
+                "synopsis": _entry("object"),
+                "synopsis.agencyCode": _entry("string", string_kind="other"),
             }
         },
     )
 
-    assert paths == {"changes": {"is_list": False, "kind": "map"}}
+    assert paths == {"synopsis": {"is_list": False, "kind": "map"}}
+
+
+def test_an_object_sent_as_json_text_is_an_object(derive):
+    paths = _paths(
+        derive,
+        {
+            "widgets": {
+                "office": _entry("string", "null", string_kind="json_object"),
+                "office.department_code": _entry("integer", "null"),
+            }
+        },
+    )
+
+    assert paths["office"] == {"is_list": False, "kind": "object"}
+    assert paths["office.department_code"]["type"] == "str"
 
 
 def test_a_nested_copy_takes_the_type_of_the_path_it_copies(derive, monkeypatch):

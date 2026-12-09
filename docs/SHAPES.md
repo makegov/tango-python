@@ -427,7 +427,6 @@ Each field whose decoded value changed since 1.21.0, at the model that owns it; 
 | `Department` | `code` | `int` | `str` |
 | `DibbsRfq` | `set_aside` | `str` | `bool` |
 | `Entity` | `entity_start_date` | `str` | `date` |
-| `Entity` | `exclusion_status_flag` | `str` | `bool` |
 | `Entity` | `federal_obligations.active` | `dict` | a typed record |
 | `Entity` | `federal_obligations.total` | `dict` | a typed record |
 | `Entity` | `past_performance.summary` | `dict` | a typed record |
