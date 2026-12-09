@@ -334,7 +334,6 @@ class TestShapingOnUnshapedMethods:
             },
         }
 
-
     @patch("tango.client.httpx.Client.request")
     def test_get_agency_returns_the_api_default_dict_with_an_empty_shape(self, mock_request):
         _mock(mock_request, "get_agency")
