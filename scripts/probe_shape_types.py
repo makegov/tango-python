@@ -68,7 +68,7 @@ def build_shape(node: dict) -> str:
 
 
 def scalar_kind(v):
-    """The SDK type a JSON scalar decodes to. A string stays `str` unless it is an ISO date or datetime: digit strings like `"057"` are codes, not numbers."""
+    """The SDK type a JSON scalar decodes to: a string is `str` unless it is an ISO date or datetime, so `"057"` stays a code."""
     if isinstance(v, bool):
         return "bool"
     if isinstance(v, int):
@@ -105,7 +105,7 @@ def observe(value, node, path, obs):
     if isinstance(value, dict):
         rec["dictkeys"].update(value.keys())
         node = node or {}
-        # A freeform object (a `*` expand or a dict-valued field) carries its source's own keys, which are data, not shape paths; a code object's two keys are shape.
+        # A freeform object's keys are its source's data, not shape paths; a code object's two keys are shape.
         freeform = not node.get("expands") and not [f for f in node.get("fields") or [] if f != "*"]
         if freeform and set(value) != {"code", "description"}:
             return

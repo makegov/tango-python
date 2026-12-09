@@ -107,7 +107,7 @@ RESOURCE_TO_METHOD: dict[str, str | None] = {
     "assistance_direct_payments_subgrants": "list_assistance_direct_payment_subgrants",
 }
 
-# Methods that serve a contract resource without being its RESOURCE_TO_METHOD entry. Only the encoding check reads this: the coverage check would demand every filter of methods that take the rest as passthrough.
+# Methods serving a resource another method maps. Only the encoding check reads this, since these take most filters as passthrough.
 ENCODING_ONLY_METHODS: dict[str, str] = {
     "list_assistance_grant_subgrants": "assistance_direct_payments_subgrants",
     "list_assistance_loan_subgrants": "assistance_direct_payments_subgrants",
