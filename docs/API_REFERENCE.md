@@ -313,6 +313,7 @@ contracts = client.list_contracts(
 **Identifiers:**
 - `piid` - Procurement Instrument Identifier (exact match)
 - `solicitation_identifier` - Solicitation ID
+- `key` - Award key (keyword-only); OR several with `|`
 
 **Sorting:**
 - `sort` - Field to sort by (e.g., "award_date", "obligated")
@@ -450,6 +451,7 @@ otas = client.list_otas(
 **Notes:**
 - Uses **keyset pagination** (`cursor` + `limit`) rather than page numbers.
 - Filter parameters mirror those on `list_contracts`, except `commercial_item_acquisition_procedures`, which the API does not offer on OTAs or OTIDVs.
+- `key` (keyword-only) filters by award key; OR several with `|`. `list_otidvs()` takes it too.
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with OTA dictionaries
 
@@ -676,6 +678,7 @@ Notes:
 - This endpoint uses **keyset pagination** (`cursor` + `limit`) rather than page numbers.
 - `commercial_item_acquisition_procedures` takes the same FPDS codes `A`–`E` as on `list_contracts()`, with `|` for OR.
 - `exact=True` (keyword-only) asks for an exact `count` (see [Exact counts](#exact-counts)).
+- `key` (keyword-only) filters by IDV award key; OR several with `|`.
 
 ### get_idv()
 
@@ -864,6 +867,7 @@ forecasts = client.list_forecasts(
 - `search` - Full-text search
 - `source_system` - Filter by source system
 - `status` - Filter by status
+- `id` - Forecast id (keyword-only); OR several with `|`
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with forecast dictionaries
 
@@ -943,6 +947,7 @@ opportunities = client.list_opportunities(
 - `last_notice_date_after` / `last_notice_date_before` - Last notice date range
 - `naics` - NAICS code
 - `notice_type` - Filter by notice type
+- `opportunity_id` - Opportunity id (keyword-only); OR several with `|`
 - `place_of_performance` - Filter by place of performance
 - `psc` - PSC code
 - `response_deadline_after` / `response_deadline_before` - Response deadline range
@@ -2496,7 +2501,10 @@ otidvs = client.list_entity_otidvs("ABCDEF123456", limit=25)
 
 ```python
 subawards = client.list_entity_subawards("ABCDEF123456", limit=25)
+subawards = client.list_entity_subawards("ABCDEF123456", fiscal_year_gte=2023, awarding_agency="9700")
 ```
+
+Takes the same filters as [`list_subawards()`](#list_subawards) as keyword-only arguments: `award_key`, `awarding_agency`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `prime_uei`, `recipient`, and `sub_uei`. `get_contract_subawards()` takes them too.
 
 ### list_entity_lcats()
 

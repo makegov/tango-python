@@ -919,6 +919,7 @@ class TangoClient:
         order: str | None = None,
         *,
         exact: bool = False,
+        key: str | None = None,
         joiner: str = ".",
     ) -> PaginatedResponse:
         """
@@ -964,6 +965,7 @@ class TangoClient:
             set_aside_type: Set-aside type (mapped to 'set_aside' API param)
             sort: Field to sort by (combined with 'order' to produce 'ordering')
             order: Sort order ('asc' or 'desc', default 'asc')
+            key: Contract award key; join several with `|` for OR
             exact: If True, ask the API for an exact count. A filtered list past 10,000 matches otherwise reports an estimate (``count_type == "approximate"``) that is only a lower bound.
 
         Examples:
@@ -1015,7 +1017,7 @@ class TangoClient:
 
         # Collect explicit filter params; legacy filter_dict values are used as fallback
         filter_params: dict[str, Any] = {}
-        for key, val in (
+        for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
             ("award_date_lte", award_date_lte),
@@ -1043,9 +1045,10 @@ class TangoClient:
             ("recipient_name", recipient_name),
             ("recipient_uei", recipient_uei),
             ("set_aside_type", set_aside_type),
+            ("key", key),
         ):
             if val is not None:
-                filter_params[key] = val
+                filter_params[name] = val
 
         # Merge: explicit params take precedence over legacy filter_dict. `sort` and `order` are not API params: they become `ordering` below.
         excluded = {"shape", "flat", "flat_lists", "cursor", "page", "limit", "sort", "order"}
@@ -1123,8 +1126,20 @@ class TangoClient:
         ordering: str | None = None,
         *,
         joiner: str = ".",
+        award_key: str | None = None,
+        awarding_agency: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | None = None,
+        prime_uei: str | None = None,
+        recipient: str | None = None,
+        sub_uei: str | None = None,
     ) -> PaginatedResponse:
-        """List subawards under a contract (`/api/contracts/{key}/subawards/`)."""
+        """List subawards under a contract (`/api/contracts/{key}/subawards/`).
+
+        Filters: `award_key`, `awarding_agency`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `prime_uei`, `recipient`, and `sub_uei`, as on `list_subawards()`.
+        """
         params: dict[str, Any] = {"page": page, "limit": limit}
         if shape is None:
             shape = ShapeConfig.SUBAWARDS_MINIMAL
@@ -1138,6 +1153,19 @@ class TangoClient:
                 params["flat_lists"] = "true"
         if ordering:
             params["ordering"] = ordering
+        for name, val in (
+            ("award_key", award_key),
+            ("awarding_agency", awarding_agency),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", funding_agency),
+            ("prime_uei", prime_uei),
+            ("recipient", recipient),
+            ("sub_uei", sub_uei),
+        ):
+            if val is not None:
+                params[name] = val
         data = self._get(f"/api/contracts/{key}/subawards/", params)
         raw_results = data.get("results") or []
         results = [
@@ -1228,6 +1256,7 @@ class TangoClient:
         uei: str | None = None,
         *,
         exact: bool = False,
+        key: str | None = None,
     ) -> PaginatedResponse:
         """
         List IDVs (indefinite delivery vehicles) with keyset pagination.
@@ -1236,6 +1265,8 @@ class TangoClient:
         plus shaping via `shape`.
 
         `commercial_item_acquisition_procedures` takes an FPDS commercial item acquisition procedures code `A`–`E` (case-insensitive; `E` is DoD Section 803 Commercial Solutions Opening), pipe-separated for OR, e.g. `"A|E"`; an unknown code matches nothing.
+
+        `key` filters by IDV award key; join several with `|`.
 
         Pass `exact=True` for an exact `count`: a filtered list past 10,000 matches otherwise reports an estimate (`count_type == "approximate"`) that is only a lower bound.
         """
@@ -1254,7 +1285,7 @@ class TangoClient:
             if flat_lists:
                 params["flat_lists"] = "true"
 
-        for key, val in (
+        for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
             ("award_date_lte", award_date_lte),
@@ -1280,9 +1311,10 @@ class TangoClient:
             ("set_aside", set_aside),
             ("solicitation_identifier", solicitation_identifier),
             ("uei", uei),
+            ("key", key),
         ):
             if val is not None:
-                params[key] = val
+                params[name] = val
 
         if exact:
             params["exact"] = "true"
@@ -1511,6 +1543,8 @@ class TangoClient:
         recipient: str | None = None,
         search: str | None = None,
         uei: str | None = None,
+        *,
+        key: str | None = None,
     ) -> PaginatedResponse:
         """List OTAs (Other Transaction Agreements) (`/api/otas/`). Keyset pagination."""
         params: dict[str, Any] = {"limit": limit}
@@ -1526,7 +1560,7 @@ class TangoClient:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
-        for key, val in (
+        for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
             ("award_date_lte", award_date_lte),
@@ -1547,9 +1581,10 @@ class TangoClient:
             ("recipient", recipient),
             ("search", search),
             ("uei", uei),
+            ("key", key),
         ):
             if val is not None:
-                params[key] = val
+                params[name] = val
         data = self._get("/api/otas/", params)
         raw_results = data.get("results") or []
         results = [
@@ -1618,6 +1653,8 @@ class TangoClient:
         recipient: str | None = None,
         search: str | None = None,
         uei: str | None = None,
+        *,
+        key: str | None = None,
     ) -> PaginatedResponse:
         """List OTIDVs (Other Transaction IDVs) (`/api/otidvs/`). Keyset pagination."""
         params: dict[str, Any] = {"limit": limit}
@@ -1633,7 +1670,7 @@ class TangoClient:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
-        for key, val in (
+        for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
             ("award_date_lte", award_date_lte),
@@ -1654,9 +1691,10 @@ class TangoClient:
             ("recipient", recipient),
             ("search", search),
             ("uei", uei),
+            ("key", key),
         ):
             if val is not None:
-                params[key] = val
+                params[name] = val
         data = self._get("/api/otidvs/", params)
         raw_results = data.get("results") or []
         results = [
@@ -3244,6 +3282,7 @@ class TangoClient:
         status: str | None = None,
         *,
         joiner: str = ".",
+        id: str | None = None,
     ) -> PaginatedResponse:
         """
         List contract forecasts
@@ -3269,6 +3308,7 @@ class TangoClient:
             search: Search query
             source_system: Source system filter
             status: Status filter
+            id: Forecast id; join several with `|`
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
@@ -3298,6 +3338,7 @@ class TangoClient:
             ("search", search),
             ("source_system", source_system),
             ("status", status),
+            ("id", id),
         ):
             if val is not None:
                 params[key] = val
@@ -3376,6 +3417,7 @@ class TangoClient:
         exact: bool = False,
         domain: str | None = None,
         joiner: str = ".",
+        opportunity_id: str | None = None,
     ) -> PaginatedResponse:
         """
         List contract opportunities/solicitations
@@ -3397,6 +3439,7 @@ class TangoClient:
             last_notice_date_before: Last notice date before
             naics: NAICS code filter
             notice_type: Notice type filter
+            opportunity_id: Opportunity id; join several with `|`
             ordering: Sort field (prefix with '-' for descending)
             place_of_performance: Place of performance filter
             psc: PSC code filter
@@ -3436,6 +3479,7 @@ class TangoClient:
             ("last_notice_date_before", last_notice_date_before),
             ("naics", naics),
             ("notice_type", notice_type),
+            ("opportunity_id", opportunity_id),
             ("ordering", ordering),
             ("place_of_performance", place_of_performance),
             ("psc", psc),
@@ -7389,9 +7433,21 @@ class TangoClient:
         ordering: str | None = None,
         *,
         joiner: str = ".",
+        award_key: str | None = None,
+        awarding_agency: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | None = None,
+        prime_uei: str | None = None,
+        recipient: str | None = None,
+        sub_uei: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
-        """List subawards for an entity (`/api/entities/{uei}/subawards/`)."""
+        """List subawards for an entity (`/api/entities/{uei}/subawards/`).
+
+        Filters: `award_key`, `awarding_agency`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `prime_uei`, `recipient`, and `sub_uei`, as on `list_subawards()`.
+        """
         if not uei:
             raise TangoValidationError("UEI is required")
         params: dict[str, Any] = {"page": page, "limit": limit}
@@ -7407,6 +7463,19 @@ class TangoClient:
                 params["flat_lists"] = "true"
         if ordering:
             params["ordering"] = ordering
+        for name, val in (
+            ("award_key", award_key),
+            ("awarding_agency", awarding_agency),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", funding_agency),
+            ("prime_uei", prime_uei),
+            ("recipient", recipient),
+            ("sub_uei", sub_uei),
+        ):
+            if val is not None:
+                params[name] = val
         for k, v in filters.items():
             if v is not None:
                 params[k] = v
