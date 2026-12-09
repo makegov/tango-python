@@ -2910,6 +2910,15 @@ response.upstream_warnings  # parts of a combined opportunities listing missing 
 
 `upstream_warnings` is set only by `list_opportunities()`: a combined listing (`domain="sam,ebuy"`) lists there the parts the API couldn't include in this page, such as `"ebuy: unavailable"`.
 
+#### Iterators
+
+Every paginated list method has an `iterate_*` twin, named without the `list_` or `get_` prefix, that takes the same arguments and yields every row across pages, following each response's `next`. See the [Pagination Guide](PAGINATION.md#iterators).
+
+```python
+for idv in client.iterate_idvs(awarding_agency="4700", limit=100):
+    print(idv["key"])
+```
+
 #### Exact counts
 
 `list_opportunities()`, `list_notices()`, `list_contracts()` and `list_idvs()` report an estimated `count` (`count_type == "approximate"`) once a filtered result set passes 10,000 matches, and that estimate is only a lower bound.

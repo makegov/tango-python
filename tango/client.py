@@ -1,13 +1,15 @@
 """Tango API Client"""
 
+import inspect
 import os
 import time
 import warnings
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
-from typing import Any, Literal, cast, overload
-from urllib.parse import quote, urljoin
+from typing import Any, Concatenate, Literal, cast, overload
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 import httpx
 
@@ -216,6 +218,42 @@ def _upstream_warnings(data: dict[str, Any]) -> list[str] | None:
     if not isinstance(warnings, list) or not warnings:
         return None
     return [str(warning) for warning in warnings]
+
+
+def _next_token(next_url: str | None, param: str) -> str | None:
+    """The `page` or `cursor` value in a list response's `next` URL, or `None` on the last page."""
+    if not next_url:
+        return None
+    values = parse_qs(urlparse(next_url).query).get(param)
+    return values[0] if values else None
+
+
+def _iterator[**P, T](
+    list_method: Callable[Concatenate[Any, P], PaginatedResponse[T]],
+    paging: Literal["page", "cursor"],
+) -> Callable[Concatenate[Any, P], Iterator[T]]:
+    """Build an `iterate_*` method over `list_method`: same arguments, yielding every row and following each page's `next`."""
+    signature = inspect.signature(list_method)
+    list_name = list_method.__name__
+
+    def iterate(self: Any, *args: P.args, **kwargs: P.kwargs) -> Iterator[T]:
+        bound = signature.bind(self, *args, **kwargs)
+        seen: set[str] = set()
+        while True:
+            page = cast(Any, list_method)(*bound.args, **bound.kwargs)
+            yield from page.results
+            token = _next_token(page.next, paging)
+            if token is None or token in seen:
+                return
+            seen.add(token)
+            bound.arguments[paging] = int(token) if paging == "page" else token
+
+    name = "iterate_" + list_name.removeprefix("list_").removeprefix("get_")
+    iterate.__name__ = name
+    iterate.__qualname__ = f"TangoClient.{name}"
+    iterate.__doc__ = f"Yield every row of `{list_name}()`, following each page's `next` until the last page. Takes the same arguments; `{paging}` sets where it starts."
+    iterate.__signature__ = signature.replace(return_annotation=Iterator[Any])  # type: ignore[attr-defined]
+    return iterate
 
 
 # Funding-organization keys the metrics endpoints accept in `group_by`.
@@ -708,6 +746,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_agencies = _iterator(list_agencies, "page")
+
     @overload
     def get_agency(
         self,
@@ -790,6 +830,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_offices = _iterator(list_offices, "page")
+
     def get_office(self, code: str) -> dict[str, Any]:
         """Get a single office by code (`/api/offices/{code}/`)."""
         return self._get(f"/api/offices/{code}/")
@@ -852,6 +894,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_organizations = _iterator(list_organizations, "page")
 
     def get_organization(
         self,
@@ -1090,6 +1134,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_contracts = _iterator(list_contracts, "cursor")
+
     def get_contract(
         self,
         key: str,
@@ -1182,6 +1228,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_contract_subawards = _iterator(get_contract_subawards, "page")
+
     def get_contract_transactions(
         self,
         key: str,
@@ -1216,6 +1264,8 @@ class TangoClient:
             cursor=data.get("cursor"),
             meta=data.get("meta"),
         )
+
+    iterate_contract_transactions = _iterator(get_contract_transactions, "page")
 
     # ============================================================================
     # IDVs (Awards)
@@ -1336,6 +1386,8 @@ class TangoClient:
             page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_idvs = _iterator(list_idvs, "cursor")
 
     def get_idv(
         self,
@@ -1504,6 +1556,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_idv_awards = _iterator(list_idv_awards, "cursor")
+
     def list_idv_child_idvs(
         self,
         key: str,
@@ -1609,6 +1663,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_idv_child_idvs = _iterator(list_idv_child_idvs, "cursor")
+
     def list_idv_transactions(
         self, key: str, limit: int = 100, cursor: str | None = None, *, page: int | None = None
     ) -> PaginatedResponse:
@@ -1635,6 +1691,8 @@ class TangoClient:
             page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_idv_transactions = _iterator(list_idv_transactions, "page")
 
     def list_otas(
         self,
@@ -1722,6 +1780,8 @@ class TangoClient:
             page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_otas = _iterator(list_otas, "cursor")
 
     def get_ota(
         self,
@@ -1832,6 +1892,8 @@ class TangoClient:
             page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_otidvs = _iterator(list_otidvs, "cursor")
 
     def get_otidv(
         self,
@@ -1959,6 +2021,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_otidv_awards = _iterator(list_otidv_awards, "cursor")
+
     def list_subawards(
         self,
         page: int = 1,
@@ -2018,6 +2082,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_subawards = _iterator(list_subawards, "page")
 
     def get_subaward(
         self,
@@ -2275,6 +2341,8 @@ class TangoClient:
             ordering=ordering,
         )
 
+    iterate_assistance_grants = _iterator(list_assistance_grants, "cursor")
+
     def get_assistance_grant(
         self,
         key: str,
@@ -2303,6 +2371,8 @@ class TangoClient:
             "grants", key, "transactions", page=page, limit=limit
         )
 
+    iterate_assistance_grant_transactions = _iterator(list_assistance_grant_transactions, "page")
+
     def list_assistance_grant_listings(
         self, key: str, page: int = 1, limit: int = 10
     ) -> PaginatedResponse[dict[str, Any]]:
@@ -2311,6 +2381,8 @@ class TangoClient:
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
         """
         return self._list_assistance_award_rows("grants", key, "listings", page=page, limit=limit)
+
+    iterate_assistance_grant_listings = _iterator(list_assistance_grant_listings, "page")
 
     def list_assistance_loans(
         self,
@@ -2401,6 +2473,8 @@ class TangoClient:
             ordering=ordering,
         )
 
+    iterate_assistance_loans = _iterator(list_assistance_loans, "cursor")
+
     def get_assistance_loan(
         self,
         key: str,
@@ -2429,6 +2503,8 @@ class TangoClient:
             "loans", key, "transactions", page=page, limit=limit
         )
 
+    iterate_assistance_loan_transactions = _iterator(list_assistance_loan_transactions, "page")
+
     def list_assistance_loan_listings(
         self, key: str, page: int = 1, limit: int = 10
     ) -> PaginatedResponse[dict[str, Any]]:
@@ -2437,6 +2513,8 @@ class TangoClient:
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
         """
         return self._list_assistance_award_rows("loans", key, "listings", page=page, limit=limit)
+
+    iterate_assistance_loan_listings = _iterator(list_assistance_loan_listings, "page")
 
     def list_assistance_direct_payments(
         self,
@@ -2527,6 +2605,8 @@ class TangoClient:
             ordering=ordering,
         )
 
+    iterate_assistance_direct_payments = _iterator(list_assistance_direct_payments, "cursor")
+
     def get_assistance_direct_payment(
         self,
         key: str,
@@ -2555,6 +2635,10 @@ class TangoClient:
             "direct_payments", key, "transactions", page=page, limit=limit
         )
 
+    iterate_assistance_direct_payment_transactions = _iterator(
+        list_assistance_direct_payment_transactions, "page"
+    )
+
     def list_assistance_direct_payment_listings(
         self, key: str, page: int = 1, limit: int = 10
     ) -> PaginatedResponse[dict[str, Any]]:
@@ -2565,6 +2649,10 @@ class TangoClient:
         return self._list_assistance_award_rows(
             "direct_payments", key, "listings", page=page, limit=limit
         )
+
+    iterate_assistance_direct_payment_listings = _iterator(
+        list_assistance_direct_payment_listings, "page"
+    )
 
     def list_assistance_other(
         self,
@@ -2655,6 +2743,8 @@ class TangoClient:
             ordering=ordering,
         )
 
+    iterate_assistance_other = _iterator(list_assistance_other, "cursor")
+
     def get_assistance_other(
         self,
         key: str,
@@ -2683,6 +2773,8 @@ class TangoClient:
             "other", key, "transactions", page=page, limit=limit
         )
 
+    iterate_assistance_other_transactions = _iterator(list_assistance_other_transactions, "page")
+
     def list_assistance_other_listings(
         self, key: str, page: int = 1, limit: int = 10
     ) -> PaginatedResponse[dict[str, Any]]:
@@ -2691,6 +2783,8 @@ class TangoClient:
         Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
         """
         return self._list_assistance_award_rows("other", key, "listings", page=page, limit=limit)
+
+    iterate_assistance_other_listings = _iterator(list_assistance_other_listings, "page")
 
     # ============================================================================
     # GSA eLibrary Contracts
@@ -2752,6 +2846,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_gsa_elibrary_contracts = _iterator(list_gsa_elibrary_contracts, "page")
 
     def get_gsa_elibrary_contract(
         self,
@@ -2865,6 +2961,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_itdashboard_investments = _iterator(list_itdashboard_investments, "page")
 
     def get_itdashboard_investment(
         self,
@@ -3037,6 +3135,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_vehicles = _iterator(list_vehicles, "page")
+
     def get_vehicle(
         self,
         uuid: str,
@@ -3120,6 +3220,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_vehicle_awardees = _iterator(list_vehicle_awardees, "page")
+
     def list_vehicle_orders(
         self,
         uuid: str,
@@ -3170,6 +3272,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_vehicle_orders = _iterator(list_vehicle_orders, "page")
+
     # Business Types endpoints
     def list_business_types(
         self,
@@ -3209,6 +3313,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_business_types = _iterator(list_business_types, "page")
 
     def list_naics(
         self,
@@ -3266,6 +3372,8 @@ class TangoClient:
             results=data.get("results", []),
             meta=data.get("meta"),
         )
+
+    iterate_naics = _iterator(list_naics, "page")
 
     # Entity endpoints
     def list_entities(
@@ -3360,6 +3468,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_entities = _iterator(list_entities, "page")
+
     def get_entity(
         self,
         key: str,
@@ -3426,6 +3536,8 @@ class TangoClient:
             results=list(data.get("results") or []),
             meta=data.get("meta"),
         )
+
+    iterate_entity_budget_flows = _iterator(get_entity_budget_flows, "page")
 
     # Forecast endpoints
     def list_forecasts(
@@ -3530,6 +3642,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_forecasts = _iterator(list_forecasts, "page")
 
     def get_forecast(
         self,
@@ -3689,6 +3803,8 @@ class TangoClient:
             upstream_warnings=_upstream_warnings(data),
         )
 
+    iterate_opportunities = _iterator(list_opportunities, "page")
+
     def get_opportunity(
         self,
         opportunity_id: str,
@@ -3813,6 +3929,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_notices = _iterator(list_notices, "page")
 
     def get_notice(
         self,
@@ -3941,6 +4059,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_protests = _iterator(list_protests, "page")
 
     def get_protest(
         self,
@@ -4095,6 +4215,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_contract_appeals = _iterator(list_contract_appeals, "page")
+
     def get_contract_appeal(
         self,
         appeal_id: str,
@@ -4247,6 +4369,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_federal_register_documents = _iterator(list_federal_register_documents, "page")
 
     def get_federal_register_document(
         self,
@@ -4418,6 +4542,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_award_announcements = _iterator(list_award_announcements, "page")
+
     def get_award_announcement(
         self,
         announcement_uuid: str,
@@ -4570,6 +4696,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_ebuy_requests = _iterator(list_ebuy_requests, "page")
 
     def get_ebuy_request(
         self,
@@ -4792,6 +4920,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_dibbs_rfqs = _iterator(list_dibbs_rfqs, "page")
+
     def get_dibbs_rfq(
         self,
         uuid: str,
@@ -4927,6 +5057,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_dibbs_rfps = _iterator(list_dibbs_rfps, "page")
 
     def get_dibbs_rfp(
         self,
@@ -5083,6 +5215,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_dibbs_awards = _iterator(list_dibbs_awards, "page")
 
     def get_dibbs_award(
         self,
@@ -5246,6 +5380,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_exclusions = _iterator(list_exclusions, "page")
+
     def get_exclusion(
         self,
         exclusion_key: str,
@@ -5390,6 +5526,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_sbir_topics = _iterator(list_sbir_topics, "page")
+
     def get_sbir_topic(
         self,
         topic_id: str,
@@ -5525,6 +5663,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_sbir_solicitations = _iterator(list_sbir_solicitations, "page")
 
     def get_sbir_solicitation(
         self,
@@ -5753,6 +5893,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_sled_opportunities = _iterator(list_sled_opportunities, "page")
+
     def get_sled_opportunity(
         self,
         opportunity_id: str,
@@ -5870,6 +6012,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_sled_opportunity_revisions = _iterator(list_sled_opportunity_revisions, "page")
 
     def get_sled_coverage(self) -> dict[str, Any]:
         """
@@ -6002,6 +6146,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_sled_forecasts = _iterator(list_sled_forecasts, "page")
 
     def get_sled_forecast(
         self,
@@ -6439,6 +6585,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_budget_accounts = _iterator(list_budget_accounts, "page")
+
     def get_budget_account(
         self,
         id: str | int,
@@ -6497,6 +6645,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_budget_account_quarters = _iterator(get_budget_account_quarters, "page")
+
     def get_budget_account_recipients(
         self,
         id: str | int,
@@ -6530,6 +6680,8 @@ class TangoClient:
             results=data.get("results") or [],
             meta=data.get("meta"),
         )
+
+    iterate_budget_account_recipients = _iterator(get_budget_account_recipients, "page")
 
     # Grant endpoints
     def list_grants(
@@ -6631,6 +6783,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_grants = _iterator(list_grants, "page")
+
     def get_grant(
         self,
         grant_id: str,
@@ -6724,6 +6878,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_webhook_endpoints = _iterator(list_webhook_endpoints, "page")
 
     def create_webhook_endpoint(
         self,
@@ -6910,6 +7066,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_webhook_alerts = _iterator(list_webhook_alerts, "page")
 
     def get_webhook_alert(self, alert_id: str) -> WebhookAlert:
         """Get a single filter-based webhook subscription by alert_id (UUID)."""
@@ -7144,6 +7302,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_departments = _iterator(list_departments, "page")
+
     def get_department(self, code: str) -> dict[str, Any]:
         """Get a department by code (`/api/departments/{code}/`)."""
         if not code:
@@ -7186,6 +7346,8 @@ class TangoClient:
             results=list(data.get("results") or []),
             meta=data.get("meta"),
         )
+
+    iterate_psc = _iterator(list_psc, "page")
 
     def get_psc(
         self,
@@ -7349,6 +7511,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_assistance_listings = _iterator(list_assistance_listings, "page")
+
     def get_assistance_listing(
         self,
         number: str,
@@ -7404,6 +7568,8 @@ class TangoClient:
             results=list(data.get("results") or []),
             meta=data.get("meta"),
         )
+
+    iterate_mas_sins = _iterator(list_mas_sins, "page")
 
     def get_mas_sin(
         self,
@@ -7516,6 +7682,8 @@ class TangoClient:
             **filters,
         )
 
+    iterate_entity_contracts = _iterator(list_entity_contracts, "cursor")
+
     def list_entity_idvs(
         self,
         uei: str,
@@ -7548,6 +7716,8 @@ class TangoClient:
             search=search,
             **filters,
         )
+
+    iterate_entity_idvs = _iterator(list_entity_idvs, "cursor")
 
     def list_entity_otas(
         self,
@@ -7582,6 +7752,8 @@ class TangoClient:
             **filters,
         )
 
+    iterate_entity_otas = _iterator(list_entity_otas, "cursor")
+
     def list_entity_otidvs(
         self,
         uei: str,
@@ -7614,6 +7786,8 @@ class TangoClient:
             search=search,
             **filters,
         )
+
+    iterate_entity_otidvs = _iterator(list_entity_otidvs, "cursor")
 
     def list_entity_subawards(
         self,
@@ -7686,6 +7860,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_entity_subawards = _iterator(list_entity_subawards, "page")
+
     def list_entity_lcats(
         self,
         uei: str,
@@ -7724,6 +7900,8 @@ class TangoClient:
             results=list(data.get("results") or []),
             meta=data.get("meta"),
         )
+
+    iterate_entity_lcats = _iterator(list_entity_lcats, "page")
 
     def get_entity_metrics(
         self,
@@ -7788,6 +7966,8 @@ class TangoClient:
             results=list(data.get("results") or []),
             meta=data.get("meta"),
         )
+
+    iterate_idv_lcats = _iterator(list_idv_lcats, "page")
 
     # ============================================================================
     # Agency sub-resources
@@ -7878,6 +8058,8 @@ class TangoClient:
             **filters,
         )
 
+    iterate_agency_awarding_contracts = _iterator(list_agency_awarding_contracts, "cursor")
+
     def list_agency_funding_contracts(
         self,
         code: str,
@@ -7907,6 +8089,8 @@ class TangoClient:
             search=search,
             **filters,
         )
+
+    iterate_agency_funding_contracts = _iterator(list_agency_funding_contracts, "cursor")
 
     # ============================================================================
     # Opportunity attachment search & misc

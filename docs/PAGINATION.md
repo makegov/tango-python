@@ -4,6 +4,20 @@ The SDK uses two pagination strategies depending on the endpoint.
 
 For per-method pagination parameters, see [`API_REFERENCE.md`](API_REFERENCE.md). This guide is the conceptual overview and iteration patterns.
 
+## Iterators
+
+Every paginated list method has an `iterate_*` twin that yields rows across every page, so you don't track pages or cursors yourself. It takes exactly the list method's arguments, reads the next `page` or `cursor` from each response's `next`, and stops on the last page. It fetches a page only when you reach it.
+
+```python
+for contract in client.iterate_contracts(awarding_agency="4700", limit=100):
+    print(contract["piid"])
+
+for entity in client.iterate_entities(search="Booz Allen", limit=100):
+    print(entity["uei"])
+```
+
+The name drops the list method's `list_` or `get_` prefix: `list_contracts()` → `iterate_contracts()`, `get_contract_subawards()` → `iterate_contract_subawards()`, `list_assistance_grant_transactions()` → `iterate_assistance_grant_transactions()`. Pass `page=` or `cursor=` to start partway through. An iterator over a large result set makes one request per page, so set `limit` to the route's maximum and stop early when you have what you need.
+
 ## Page-Based Pagination
 
 Most endpoints use traditional page-based pagination with `page` and `limit` parameters.
@@ -23,7 +37,7 @@ print(f"Next: {resp.next}")
 resp2 = client.list_entities(search="Booz Allen", limit=25, page=2)
 ```
 
-### Iterating All Pages
+### Iterating All Pages by Hand
 
 ```python
 page = 1
@@ -70,7 +84,7 @@ if resp.next:
     )
 ```
 
-### Iterating All Pages
+### Iterating All Pages by Hand
 
 ```python
 from urllib.parse import parse_qs, urlparse

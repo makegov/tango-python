@@ -364,7 +364,13 @@ for contract in response.results:
 # Get next page (contracts use keyset/cursor pagination)
 if response.next:
     next_response = client.list_contracts(cursor=response.cursor, limit=25)
+
+# Or let an iterator follow every page for you
+for contract in client.iterate_contracts(awarding_agency="4700", limit=100):
+    print(contract["piid"])
 ```
+
+Every paginated `list_*` method has an `iterate_*` twin that takes the same arguments; see the [Pagination Guide](docs/PAGINATION.md#iterators).
 
 ## Error Handling
 
