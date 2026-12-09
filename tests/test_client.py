@@ -2064,7 +2064,7 @@ class TestAdditionalEndpoints:
         assert params["awarding_agency"] == "GSA"
 
         # fiscal_year should pass through as-is
-        assert params["fiscal_year"] == 2024
+        assert params["fiscal_year"] == "2024"
 
         # Verify results were returned correctly
         assert results.count == 0

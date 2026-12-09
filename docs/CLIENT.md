@@ -46,7 +46,7 @@ A string always goes out exactly as you pass it, and a filter typed `str` alone,
 
 ### Passthrough filters
 
-The methods that pass extra keyword arguments (or a `filters` dict) through as query params send each value as given, so a value must be a string or number. To send several, say how the API reads them:
+The methods that pass extra keyword arguments (or a `filters` dict) through as query params take a string, integer, float, or bool. A bool goes out as `true` or `false`, and a number as its plain decimal string (`1e-07` sends `0.0000001`); a NaN or infinity raises `TangoValidationError`. To send several values, say how the API reads them:
 
 ```python
 from tango import CommaJoined, PipeJoined, RepeatedKey

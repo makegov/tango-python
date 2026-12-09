@@ -233,6 +233,51 @@ class TestPassthroughValues:
 
         mock_request.assert_not_called()
 
+    @pytest.mark.parametrize(
+        ("value", "wire"),
+        [
+            (True, "true"),
+            (False, "false"),
+            (2024, "2024"),
+            (2.5, "2.5"),
+            (1e20, "100000000000000000000"),
+            (1e-07, "0.0000001"),
+            ("D302", "D302"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_a_scalar_goes_out_as_its_wire_string(self, mock_request, value, wire):
+        mock_request.return_value = _ok()
+
+        TangoClient(api_key="k").list_entity_contracts("UEI123456789", shape="", flag=value)
+
+        assert mock_request.call_args.kwargs["params"]["flag"] == wire
+        assert f"flag={wire}" in _query(mock_request)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_a_filters_dict_bool_goes_out_lowercase(self, mock_request):
+        mock_request.return_value = _ok()
+
+        TangoClient(api_key="k").list_contracts(shape="", filters={"exclude_retired": False})
+
+        assert "exclude_retired=false" in _query(mock_request)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_a_typed_bool_goes_out_lowercase(self, mock_request):
+        mock_request.return_value = _ok()
+
+        TangoClient(api_key="k").list_sled_opportunity_revisions("O1", source_declared=True)
+
+        assert "source_declared=true" in _query(mock_request)
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf")])
+    @patch("tango.client.httpx.Client.request")
+    def test_a_non_finite_number_is_refused(self, mock_request, value):
+        with pytest.raises(TangoValidationError, match="not a finite number"):
+            TangoClient(api_key="k").list_entity_contracts("UEI123456789", amount=value)
+
+        mock_request.assert_not_called()
+
     def test_a_wrapper_needs_strings(self):
         with pytest.raises(TypeError, match="one or more strings"):
             PipeJoined()

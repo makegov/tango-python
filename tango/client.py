@@ -1,6 +1,7 @@
 """Tango API Client"""
 
 import inspect
+import math
 import os
 import re
 import time
@@ -140,15 +141,27 @@ _PAGING_PARAMS = ("page", "cursor", "limit")
 _SHAPING_PARAMS = ("shape", "flat", "flat_lists", "joiner")
 
 
-def _passthrough(
-    method: str, extra: dict[str, Any]
-) -> dict[str, str | int | float | bool | list[str]]:
+def _scalar_param(method: str, key: str, value: str | int | float | bool) -> str:
+    """One passthrough value as it goes on the wire: a bool as `true` or `false`, a number as its plain decimal string."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise TangoValidationError(
+                f"{method}() can't send `{key}={value!r}`: not a finite number"
+            )
+        # `repr` is the shortest exact form; the `f` format drops its exponent (`1e-07` -> `0.0000001`).
+        return format(Decimal(repr(value)), "f")
+    return str(value)
+
+
+def _passthrough(method: str, extra: dict[str, Any]) -> dict[str, str | list[str]]:
     """Check and encode a method's passthrough query params.
 
     A paging or shaping param raises, so a passthrough can't override the page an iterator asks for.
-    A list raises unless wrapped in `PipeJoined`, `CommaJoined`, or `RepeatedKey`.
+    A string, integer, float, or bool goes out as its wire string; a list raises unless wrapped in `PipeJoined`, `CommaJoined`, or `RepeatedKey`.
     """
-    params: dict[str, str | int | float | bool | list[str]] = {}
+    params: dict[str, str | list[str]] = {}
     for key, value in extra.items():
         if value is None:
             continue
@@ -161,10 +174,10 @@ def _passthrough(
         if isinstance(value, PipeJoined | CommaJoined | RepeatedKey):
             params[key] = value.encode()
         elif isinstance(value, str | int | float | bool):
-            params[key] = value
+            params[key] = _scalar_param(method, key, value)
         else:
             raise TangoValidationError(
-                f"{method}() can't send `{key}={value!r}`: pass a string, or wrap several values in PipeJoined, CommaJoined, or RepeatedKey to say how the API reads them"
+                f"{method}() can't send `{key}={value!r}`: pass a string, number, or bool, or wrap several values in PipeJoined, CommaJoined, or RepeatedKey to say how the API reads them"
             )
     return params
 
