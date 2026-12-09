@@ -2061,13 +2061,39 @@ class TangoClient:
         flat: bool,
         flat_lists: bool,
         joiner: str,
-        filters: tuple[tuple[str, Any], ...],
+        assistance_listing: str | None,
+        award_key: str | None,
+        fain: str | None,
+        fiscal_year: int | None,
+        fiscal_year_gte: int | None,
+        fiscal_year_lte: int | None,
+        include_retired: bool | None,
+        key: str | None,
+        prime_assistance_group: str | None,
+        prime_uei: str | None,
+        recipient: str | None,
+        sub_uei: str | None,
+        ordering: str | None,
     ) -> PaginatedResponse:
-        """Shared body of the subgrant lists, which differ only in the route."""
+        """Shared body of the subgrant lists, which differ only in the route; `key` filters by subgrant report UUID."""
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.SUBGRANTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        for name, val in filters:
+        for name, val in (
+            ("assistance_listing", assistance_listing),
+            ("award_key", award_key),
+            ("fain", fain),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("include_retired", include_retired),
+            ("key", key),
+            ("prime_assistance_group", prime_assistance_group),
+            ("prime_uei", prime_uei),
+            ("recipient", recipient),
+            ("sub_uei", sub_uei),
+            ("ordering", ordering),
+        ):
             if val is not None:
                 params[name] = val
         data = self._get(path, params)
@@ -2132,21 +2158,6 @@ class TangoClient:
             sub_uei: Subgrant recipient UEI
             ordering: `last_modified_date` or `-last_modified_date`
         """
-        filters: tuple[tuple[str, Any], ...] = (
-            ("assistance_listing", assistance_listing),
-            ("award_key", award_key),
-            ("fain", fain),
-            ("fiscal_year", fiscal_year),
-            ("fiscal_year_gte", fiscal_year_gte),
-            ("fiscal_year_lte", fiscal_year_lte),
-            ("include_retired", include_retired),
-            ("key", key),
-            ("prime_assistance_group", prime_assistance_group),
-            ("prime_uei", prime_uei),
-            ("recipient", recipient),
-            ("sub_uei", sub_uei),
-            ("ordering", ordering),
-        )
         return self._list_subgrants(
             "/api/assistance/subgrants/",
             page=page,
@@ -2155,7 +2166,19 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            filters=filters,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=key,
+            prime_assistance_group=prime_assistance_group,
+            prime_uei=prime_uei,
+            recipient=recipient,
+            sub_uei=sub_uei,
+            ordering=ordering,
         )
 
     iterate_subgrants = _iterator(list_subgrants, "page")
@@ -2186,45 +2209,10 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants under one grant or cooperative agreement (`/api/assistance/grants/{key}/subgrants/`).
 
-        Args:
-            key: The prime assistance award key; a retired key still resolves
-            page: Page number
-            limit: Results per page (max 100)
-            shape: Response shape string (defaults to `ShapeConfig.SUBGRANTS_MINIMAL`)
-            flat: If True, flatten nested objects in the shaped response
-            flat_lists: If True, flatten arrays using indexed keys
-            joiner: Separator for flattened keys when `flat` is True
-            assistance_listing: Assistance listing (CFDA) number or title text, matched as a substring of the prime's listings, e.g. `"12.300"`
-            award_key: Prime assistance award key
-            fain: Prime award FAIN (case-insensitive)
-            fiscal_year: Fiscal year (exact)
-            fiscal_year_gte: Fiscal year >=
-            fiscal_year_lte: Fiscal year <=
-            include_retired: If True, include reports USAspending has retired (`retired_at` set); lists hide them otherwise
-            subgrant_key: Subgrant report UUID; OR several with `|`, sent as `key`
-            prime_assistance_group: The prime's assistance table: `grant`, `loan`, `direct_payment`, or `other`; OR several with `|`
-            prime_uei: Prime recipient UEI
-            recipient: Search the subgrant recipient by name (at least 2 characters)
-            sub_uei: Subgrant recipient UEI
-            ordering: `last_modified_date` or `-last_modified_date`
+        `key` is the prime assistance award key; a retired key still resolves. Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID (OR several with `|`), which is sent as `key`, since `key` here names the prime.
         """
         if not key:
             raise TangoValidationError("Award key is required")
-        filters: tuple[tuple[str, Any], ...] = (
-            ("assistance_listing", assistance_listing),
-            ("award_key", award_key),
-            ("fain", fain),
-            ("fiscal_year", fiscal_year),
-            ("fiscal_year_gte", fiscal_year_gte),
-            ("fiscal_year_lte", fiscal_year_lte),
-            ("include_retired", include_retired),
-            ("key", subgrant_key),
-            ("prime_assistance_group", prime_assistance_group),
-            ("prime_uei", prime_uei),
-            ("recipient", recipient),
-            ("sub_uei", sub_uei),
-            ("ordering", ordering),
-        )
         return self._list_subgrants(
             f"/api/assistance/grants/{quote(key, safe='')}/subgrants/",
             page=page,
@@ -2233,7 +2221,19 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            filters=filters,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=subgrant_key,
+            prime_assistance_group=prime_assistance_group,
+            prime_uei=prime_uei,
+            recipient=recipient,
+            sub_uei=sub_uei,
+            ordering=ordering,
         )
 
     iterate_assistance_grant_subgrants = _iterator(list_assistance_grant_subgrants, "page")
@@ -2264,45 +2264,10 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants under one loan (`/api/assistance/loans/{key}/subgrants/`).
 
-        Args:
-            key: The prime assistance award key; a retired key still resolves
-            page: Page number
-            limit: Results per page (max 100)
-            shape: Response shape string (defaults to `ShapeConfig.SUBGRANTS_MINIMAL`)
-            flat: If True, flatten nested objects in the shaped response
-            flat_lists: If True, flatten arrays using indexed keys
-            joiner: Separator for flattened keys when `flat` is True
-            assistance_listing: Assistance listing (CFDA) number or title text, matched as a substring of the prime's listings, e.g. `"12.300"`
-            award_key: Prime assistance award key
-            fain: Prime award FAIN (case-insensitive)
-            fiscal_year: Fiscal year (exact)
-            fiscal_year_gte: Fiscal year >=
-            fiscal_year_lte: Fiscal year <=
-            include_retired: If True, include reports USAspending has retired (`retired_at` set); lists hide them otherwise
-            subgrant_key: Subgrant report UUID; OR several with `|`, sent as `key`
-            prime_assistance_group: The prime's assistance table: `grant`, `loan`, `direct_payment`, or `other`; OR several with `|`
-            prime_uei: Prime recipient UEI
-            recipient: Search the subgrant recipient by name (at least 2 characters)
-            sub_uei: Subgrant recipient UEI
-            ordering: `last_modified_date` or `-last_modified_date`
+        `key` is the prime assistance award key; a retired key still resolves. Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID (OR several with `|`), which is sent as `key`, since `key` here names the prime.
         """
         if not key:
             raise TangoValidationError("Award key is required")
-        filters: tuple[tuple[str, Any], ...] = (
-            ("assistance_listing", assistance_listing),
-            ("award_key", award_key),
-            ("fain", fain),
-            ("fiscal_year", fiscal_year),
-            ("fiscal_year_gte", fiscal_year_gte),
-            ("fiscal_year_lte", fiscal_year_lte),
-            ("include_retired", include_retired),
-            ("key", subgrant_key),
-            ("prime_assistance_group", prime_assistance_group),
-            ("prime_uei", prime_uei),
-            ("recipient", recipient),
-            ("sub_uei", sub_uei),
-            ("ordering", ordering),
-        )
         return self._list_subgrants(
             f"/api/assistance/loans/{quote(key, safe='')}/subgrants/",
             page=page,
@@ -2311,7 +2276,19 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            filters=filters,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=subgrant_key,
+            prime_assistance_group=prime_assistance_group,
+            prime_uei=prime_uei,
+            recipient=recipient,
+            sub_uei=sub_uei,
+            ordering=ordering,
         )
 
     iterate_assistance_loan_subgrants = _iterator(list_assistance_loan_subgrants, "page")
@@ -2342,45 +2319,10 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants under one direct payment (`/api/assistance/direct_payments/{key}/subgrants/`).
 
-        Args:
-            key: The prime assistance award key; a retired key still resolves
-            page: Page number
-            limit: Results per page (max 100)
-            shape: Response shape string (defaults to `ShapeConfig.SUBGRANTS_MINIMAL`)
-            flat: If True, flatten nested objects in the shaped response
-            flat_lists: If True, flatten arrays using indexed keys
-            joiner: Separator for flattened keys when `flat` is True
-            assistance_listing: Assistance listing (CFDA) number or title text, matched as a substring of the prime's listings, e.g. `"12.300"`
-            award_key: Prime assistance award key
-            fain: Prime award FAIN (case-insensitive)
-            fiscal_year: Fiscal year (exact)
-            fiscal_year_gte: Fiscal year >=
-            fiscal_year_lte: Fiscal year <=
-            include_retired: If True, include reports USAspending has retired (`retired_at` set); lists hide them otherwise
-            subgrant_key: Subgrant report UUID; OR several with `|`, sent as `key`
-            prime_assistance_group: The prime's assistance table: `grant`, `loan`, `direct_payment`, or `other`; OR several with `|`
-            prime_uei: Prime recipient UEI
-            recipient: Search the subgrant recipient by name (at least 2 characters)
-            sub_uei: Subgrant recipient UEI
-            ordering: `last_modified_date` or `-last_modified_date`
+        `key` is the prime assistance award key; a retired key still resolves. Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID (OR several with `|`), which is sent as `key`, since `key` here names the prime.
         """
         if not key:
             raise TangoValidationError("Award key is required")
-        filters: tuple[tuple[str, Any], ...] = (
-            ("assistance_listing", assistance_listing),
-            ("award_key", award_key),
-            ("fain", fain),
-            ("fiscal_year", fiscal_year),
-            ("fiscal_year_gte", fiscal_year_gte),
-            ("fiscal_year_lte", fiscal_year_lte),
-            ("include_retired", include_retired),
-            ("key", subgrant_key),
-            ("prime_assistance_group", prime_assistance_group),
-            ("prime_uei", prime_uei),
-            ("recipient", recipient),
-            ("sub_uei", sub_uei),
-            ("ordering", ordering),
-        )
         return self._list_subgrants(
             f"/api/assistance/direct_payments/{quote(key, safe='')}/subgrants/",
             page=page,
@@ -2389,7 +2331,19 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            filters=filters,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=subgrant_key,
+            prime_assistance_group=prime_assistance_group,
+            prime_uei=prime_uei,
+            recipient=recipient,
+            sub_uei=sub_uei,
+            ordering=ordering,
         )
 
     iterate_assistance_direct_payment_subgrants = _iterator(
@@ -2422,45 +2376,10 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants under one other assistance award (`/api/assistance/other/{key}/subgrants/`).
 
-        Args:
-            key: The prime assistance award key; a retired key still resolves
-            page: Page number
-            limit: Results per page (max 100)
-            shape: Response shape string (defaults to `ShapeConfig.SUBGRANTS_MINIMAL`)
-            flat: If True, flatten nested objects in the shaped response
-            flat_lists: If True, flatten arrays using indexed keys
-            joiner: Separator for flattened keys when `flat` is True
-            assistance_listing: Assistance listing (CFDA) number or title text, matched as a substring of the prime's listings, e.g. `"12.300"`
-            award_key: Prime assistance award key
-            fain: Prime award FAIN (case-insensitive)
-            fiscal_year: Fiscal year (exact)
-            fiscal_year_gte: Fiscal year >=
-            fiscal_year_lte: Fiscal year <=
-            include_retired: If True, include reports USAspending has retired (`retired_at` set); lists hide them otherwise
-            subgrant_key: Subgrant report UUID; OR several with `|`, sent as `key`
-            prime_assistance_group: The prime's assistance table: `grant`, `loan`, `direct_payment`, or `other`; OR several with `|`
-            prime_uei: Prime recipient UEI
-            recipient: Search the subgrant recipient by name (at least 2 characters)
-            sub_uei: Subgrant recipient UEI
-            ordering: `last_modified_date` or `-last_modified_date`
+        `key` is the prime assistance award key; a retired key still resolves. Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID (OR several with `|`), which is sent as `key`, since `key` here names the prime.
         """
         if not key:
             raise TangoValidationError("Award key is required")
-        filters: tuple[tuple[str, Any], ...] = (
-            ("assistance_listing", assistance_listing),
-            ("award_key", award_key),
-            ("fain", fain),
-            ("fiscal_year", fiscal_year),
-            ("fiscal_year_gte", fiscal_year_gte),
-            ("fiscal_year_lte", fiscal_year_lte),
-            ("include_retired", include_retired),
-            ("key", subgrant_key),
-            ("prime_assistance_group", prime_assistance_group),
-            ("prime_uei", prime_uei),
-            ("recipient", recipient),
-            ("sub_uei", sub_uei),
-            ("ordering", ordering),
-        )
         return self._list_subgrants(
             f"/api/assistance/other/{quote(key, safe='')}/subgrants/",
             page=page,
@@ -2469,7 +2388,19 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            filters=filters,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=subgrant_key,
+            prime_assistance_group=prime_assistance_group,
+            prime_uei=prime_uei,
+            recipient=recipient,
+            sub_uei=sub_uei,
+            ordering=ordering,
         )
 
     iterate_assistance_other_subgrants = _iterator(list_assistance_other_subgrants, "page")
@@ -2500,45 +2431,10 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List the subgrants an entity received (`/api/entities/{uei}/subgrants/`).
 
-        Args:
-            uei: The subgrant recipient UEI
-            page: Page number
-            limit: Results per page (max 100)
-            shape: Response shape string (defaults to `ShapeConfig.SUBGRANTS_MINIMAL`)
-            flat: If True, flatten nested objects in the shaped response
-            flat_lists: If True, flatten arrays using indexed keys
-            joiner: Separator for flattened keys when `flat` is True
-            assistance_listing: Assistance listing (CFDA) number or title text, matched as a substring of the prime's listings, e.g. `"12.300"`
-            award_key: Prime assistance award key
-            fain: Prime award FAIN (case-insensitive)
-            fiscal_year: Fiscal year (exact)
-            fiscal_year_gte: Fiscal year >=
-            fiscal_year_lte: Fiscal year <=
-            include_retired: If True, include reports USAspending has retired (`retired_at` set); lists hide them otherwise
-            key: Subgrant report UUID; OR several with `|`
-            prime_assistance_group: The prime's assistance table: `grant`, `loan`, `direct_payment`, or `other`; OR several with `|`
-            prime_uei: Prime recipient UEI
-            recipient: Search the subgrant recipient by name (at least 2 characters)
-            sub_uei: Subgrant recipient UEI
-            ordering: `last_modified_date` or `-last_modified_date`
+        `uei` is the subgrant recipient's UEI. Every other argument is `list_subgrants()`'s.
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        filters: tuple[tuple[str, Any], ...] = (
-            ("assistance_listing", assistance_listing),
-            ("award_key", award_key),
-            ("fain", fain),
-            ("fiscal_year", fiscal_year),
-            ("fiscal_year_gte", fiscal_year_gte),
-            ("fiscal_year_lte", fiscal_year_lte),
-            ("include_retired", include_retired),
-            ("key", key),
-            ("prime_assistance_group", prime_assistance_group),
-            ("prime_uei", prime_uei),
-            ("recipient", recipient),
-            ("sub_uei", sub_uei),
-            ("ordering", ordering),
-        )
         return self._list_subgrants(
             f"/api/entities/{quote(uei, safe='')}/subgrants/",
             page=page,
@@ -2547,7 +2443,19 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            filters=filters,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=key,
+            prime_assistance_group=prime_assistance_group,
+            prime_uei=prime_uei,
+            recipient=recipient,
+            sub_uei=sub_uei,
+            ordering=ordering,
         )
 
     iterate_entity_subgrants = _iterator(list_entity_subgrants, "page")

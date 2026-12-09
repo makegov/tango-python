@@ -269,8 +269,15 @@ def parse_client_methods() -> dict[str, dict[str, Any]]:
         # SDK-side name, not the API param.
         explicit_mapping: dict[str, str] = {}
         inline_mapping: dict[str, str] = {}
+        call_mapping: dict[str, str] = {}
         mapping: dict[str, str] = explicit_mapping
         for child in ast.walk(node):
+            # A method that hands an argument to a shared helper under another name (`key=subgrant_key`) sends it as that name.
+            if isinstance(child, ast.Call):
+                for keyword in child.keywords:
+                    if keyword.arg and isinstance(keyword.value, ast.Name):
+                        if keyword.arg != keyword.value.id:
+                            call_mapping[keyword.value.id] = keyword.arg
             if isinstance(child, ast.Assign):
                 if len(child.targets) != 1 or not isinstance(child.targets[0], ast.Name):
                     continue
@@ -317,7 +324,7 @@ def parse_client_methods() -> dict[str, dict[str, Any]]:
                         ):
                             if isinstance(name_node, ast.Name):
                                 inline_mapping[name_node.id] = f"{head.value}{suffix}"
-        mapping = {**inline_mapping, **explicit_mapping}
+        mapping = {**call_mapping, **inline_mapping, **explicit_mapping}
         methods[node.name] = {
             "args": set(args),
             "annotations": annotations,
