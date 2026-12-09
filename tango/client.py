@@ -119,6 +119,30 @@ def _encode_query(params: dict[str, Any] | None) -> dict[str, Any] | None:
     return encoded
 
 
+# Query params a passthrough can't carry, because a typed argument owns them.
+_PAGING_PARAMS = ("page", "cursor", "limit")
+_SHAPING_PARAMS = ("shape", "flat", "flat_lists", "joiner")
+
+
+def _passthrough(method: str, extra: dict[str, Any]) -> dict[str, Any]:
+    """A method's passthrough query params, minus `None` values.
+
+    A paging or shaping param raises, naming the argument that owns it, so a passthrough can't override the page an iterator asks for.
+    """
+    params: dict[str, Any] = {}
+    for key, value in extra.items():
+        if value is None:
+            continue
+        if key in _PAGING_PARAMS or key in _SHAPING_PARAMS:
+            raise TangoValidationError(
+                f"{method}() can't take `{key}` as a passthrough filter; use its `{key}` argument, or leave it to the iterator"
+                if key in _PAGING_PARAMS
+                else f"{method}() can't take `{key}` as a passthrough filter; use its `{key}` argument"
+            )
+        params[key] = value
+    return params
+
+
 _RETRYABLE_METHODS = frozenset({"GET", "HEAD"})
 # Failures after the request may have left: a timeout, a dropped or refused connection, a malformed response.
 _RETRYABLE_ERRORS = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
@@ -981,7 +1005,7 @@ class TangoClient:
     def list_contracts(
         self,
         cursor: str | None = None,
-        limit: int = 25,
+        limit: int | None = None,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
@@ -1026,12 +1050,12 @@ class TangoClient:
         Args:
             cursor: Cursor token for pagination (from previous response.cursor).
                    If not provided, starts from the beginning.
-            limit: Results per page (max 100)
+            limit: Results per page; 25 unless `filters` sets it
             shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response using dot notation
             flat_lists: If True, flatten arrays using indexed keys (e.g., items.0.field)
             joiner: Separator for flattened keys when `flat` is True
-            filters: Optional SearchFilters object or dict for backward compatibility.
+            filters: Optional SearchFilters object or dict for backward compatibility. Its `limit` applies when `limit` isn't passed; a `cursor` or `page` in it raises, so pass `cursor=`.
             award_date: Award date (exact match, YYYY-MM-DD)
             award_date_gte: Award date >= (YYYY-MM-DD)
             award_date_lte: Award date <= (YYYY-MM-DD)
@@ -1073,23 +1097,24 @@ class TangoClient:
             ... )
             >>> contracts = client.list_contracts(keyword="software development")
         """
-        params: dict[str, Any] = {"limit": limit}
-        if cursor:
-            params["cursor"] = cursor
-        # /api/contracts/ is cursor-only (KeysetPagination). When no cursor is
-        # supplied, send neither page nor cursor — the API returns the first
-        # page by default. (Previously sent page=1, which the endpoint ignores.)
-
-        # Handle legacy filters parameter (backward compatibility)
+        # `filters` is the legacy SearchFilters (or dict) form of the named filters below; `sort` and `order` in it become `ordering`.
         filter_dict: dict[str, Any] = {}
         if filters is not None:
-            if hasattr(filters, "to_dict"):
-                filter_dict = filters.to_dict()
-            else:
-                filter_dict = dict(filters)
+            filter_dict = filters.to_dict() if hasattr(filters, "to_dict") else dict(filters)
+        legacy_sort = filter_dict.pop("sort", None)
+        legacy_order = filter_dict.pop("order", None)
+        legacy_limit = filter_dict.pop("limit", None)
+        if limit is not None and legacy_limit is not None and legacy_limit != limit:
+            raise TangoValidationError(
+                f"list_contracts() got limit={limit} and a `filters` limit of {legacy_limit}; pass one"
+            )
+        legacy_params = _passthrough("list_contracts", filter_dict)
 
-            if limit == 25 and "limit" in filter_dict:
-                params["limit"] = filter_dict.pop("limit", 25)
+        # /api/contracts/ is cursor-only, so the first page sends no cursor at all.
+        page_size = limit if limit is not None else legacy_limit
+        params: dict[str, Any] = {"limit": 25 if page_size is None else page_size}
+        if cursor:
+            params["cursor"] = cursor
 
         shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
@@ -1138,15 +1163,12 @@ class TangoClient:
             if val is not None:
                 filter_params[name] = val
 
-        # Merge: explicit params take precedence over legacy filter_dict. `sort` and `order` are not API params: they become `ordering` below.
-        excluded = {"shape", "flat", "flat_lists", "cursor", "page", "limit", "sort", "order"}
-        for k, v in filter_dict.items():
-            if k not in excluded and k not in filter_params and v is not None:
-                filter_params[k] = v
+        # A named argument wins over the same filter in `filters`.
+        for k, v in legacy_params.items():
+            filter_params.setdefault(k, v)
 
-        # Handle sort + order → ordering conversion
-        sort_field = sort or filter_dict.get("sort")
-        sort_order = order or filter_dict.get("order")
+        sort_field = sort or legacy_sort
+        sort_order = order or legacy_order
         if sort_field and "ordering" not in filter_params:
             prefix = "-" if sort_order == "desc" else ""
             filter_params["ordering"] = f"{prefix}{sort_field}"
@@ -1484,10 +1506,8 @@ class TangoClient:
 
         filter_dict: dict[str, Any] = {}
         if filters is not None:
-            filter_dict = filters.to_dict() if hasattr(filters, "to_dict") else filters
+            filter_dict = filters.to_dict() if hasattr(filters, "to_dict") else dict(filters)
         filter_params = {**filter_dict, **kwargs}
-        for param in {"shape", "flat", "flat_lists", "joiner", "limit", "cursor"}:
-            filter_params.pop(param, None)
 
         # Same mapping used by list_contracts()
         api_param_mapping = {
@@ -1504,12 +1524,8 @@ class TangoClient:
             prefix = "-" if sort_order == "desc" else ""
             filter_params["ordering"] = f"{prefix}{sort_field}"
 
-        api_params: dict[str, Any] = {}
-        for k, v in filter_params.items():
-            if v is None:
-                continue
-            api_params[api_param_mapping.get(k, k)] = v
-        params.update(api_params)
+        for k, v in _passthrough("list_idv_awards", filter_params).items():
+            params[api_param_mapping.get(k, k)] = v
         for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
@@ -1612,7 +1628,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        params.update({k: v for k, v in filters.items() if v is not None})
+        params.update(_passthrough("list_idv_child_idvs", filters))
         for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
@@ -7562,16 +7578,19 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        **filters: Any,
+        ordering: str | None,
+        search: str | None,
+        method: str,
+        extra: dict[str, Any],
     ) -> PaginatedResponse:
-        """Shared helper for /api/entities/{uei}/{contracts,idvs,otas,otidvs}/; `shape` is the caller's resolved shape."""
-        params: dict[str, Any] = {"limit": limit}
+        """Shared helper for /api/entities/{uei}/{contracts,idvs,otas,otidvs}/; `shape` is the caller's resolved shape and `extra` its passthrough filters."""
+        params: dict[str, Any] = {"limit": limit, **_passthrough(method, extra)}
         if cursor:
             params["cursor"] = cursor
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
+        for name, val in (("ordering", ordering), ("search", search)):
+            if val is not None:
+                params[name] = val
         data = self._get(f"/api/entities/{uei}/{endpoint_segment}/", params)
         results = [
             self._parse_response_with_shape(obj, shape, model, flat, flat_lists, joiner=joiner)
@@ -7620,7 +7639,8 @@ class TangoClient:
             joiner=joiner,
             ordering=ordering,
             search=search,
-            **filters,
+            method="list_entity_contracts",
+            extra=filters,
         )
 
     iterate_entity_contracts = _iterator(list_entity_contracts, "cursor")
@@ -7654,7 +7674,8 @@ class TangoClient:
             joiner=joiner,
             ordering=ordering,
             search=search,
-            **filters,
+            method="list_entity_idvs",
+            extra=filters,
         )
 
     iterate_entity_idvs = _iterator(list_entity_idvs, "cursor")
@@ -7688,7 +7709,8 @@ class TangoClient:
             joiner=joiner,
             ordering=ordering,
             search=search,
-            **filters,
+            method="list_entity_otas",
+            extra=filters,
         )
 
     iterate_entity_otas = _iterator(list_entity_otas, "cursor")
@@ -7722,7 +7744,8 @@ class TangoClient:
             joiner=joiner,
             ordering=ordering,
             search=search,
-            **filters,
+            method="list_entity_otidvs",
+            extra=filters,
         )
 
     iterate_entity_otidvs = _iterator(list_entity_otidvs, "cursor")
@@ -7773,9 +7796,7 @@ class TangoClient:
         ):
             if val is not None:
                 params[name] = val
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
+        params.update(_passthrough("list_entity_subawards", filters))
         data = self._get(f"/api/entities/{uei}/subawards/", params)
         results = [
             self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
@@ -7818,9 +7839,7 @@ class TangoClient:
             params["ordering"] = ordering
         if search is not None:
             params["search"] = search
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
+        params.update(_passthrough("list_entity_lcats", filters))
         data = self._get(f"/api/entities/{uei}/lcats/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
@@ -7884,9 +7903,7 @@ class TangoClient:
             params["ordering"] = ordering
         if search is not None:
             params["search"] = search
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
+        params.update(_passthrough("list_idv_lcats", filters))
         data = self._get(f"/api/idvs/{key}/lcats/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
@@ -7916,13 +7933,14 @@ class TangoClient:
         joiner: str = ".",
         ordering: str | None = None,
         search: str | None = None,
-        **filters: Any,
+        method: str,
+        extra: dict[str, Any],
     ) -> PaginatedResponse:
         if not code:
             raise TangoValidationError("Agency code is required")
         if which not in ("awarding", "funding"):
             raise TangoValidationError("Agency contracts which= must be 'awarding' or 'funding'")
-        params: dict[str, Any] = {"limit": limit}
+        params: dict[str, Any] = {"limit": limit, **_passthrough(method, extra)}
         if cursor:
             params["cursor"] = cursor
         shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
@@ -7931,9 +7949,6 @@ class TangoClient:
             params["ordering"] = ordering
         if search is not None:
             params["search"] = search
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
         data = self._get(f"/api/agencies/{code}/contracts/{which}/", params)
         results = [
             self._parse_response_with_shape(obj, shape, Contract, flat, flat_lists, joiner=joiner)
@@ -7977,7 +7992,8 @@ class TangoClient:
             joiner=joiner,
             ordering=ordering,
             search=search,
-            **filters,
+            method="list_agency_awarding_contracts",
+            extra=filters,
         )
 
     iterate_agency_awarding_contracts = _iterator(list_agency_awarding_contracts, "cursor")
@@ -8009,7 +8025,8 @@ class TangoClient:
             joiner=joiner,
             ordering=ordering,
             search=search,
-            **filters,
+            method="list_agency_funding_contracts",
+            extra=filters,
         )
 
     iterate_agency_funding_contracts = _iterator(list_agency_funding_contracts, "cursor")

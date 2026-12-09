@@ -62,9 +62,9 @@ class SearchFilters:
     to get the next page.
     """
 
-    # Pagination
-    cursor: str | None = None  # Cursor token for cursor-based pagination
-    limit: int = 25
+    # list_contracts() reads `limit` only when its own `limit` isn't passed, and refuses `cursor`: pass `cursor=`.
+    cursor: str | None = None
+    limit: int | None = None
 
     # Text search
     keyword: str | None = None  # Mapped to 'search' API param

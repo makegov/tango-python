@@ -16,7 +16,7 @@ for entity in client.iterate_entities(search="Booz Allen", limit=100):
     print(entity["uei"])
 ```
 
-The name drops the list method's `list_` or `get_` prefix: `list_contracts()` → `iterate_contracts()`, `get_contract_subawards()` → `iterate_contract_subawards()`, `list_assistance_grant_transactions()` → `iterate_assistance_grant_transactions()`. Pass `page=` or `cursor=` to start partway through. An iterator over a large result set makes one request per page, so set `limit` to the route's maximum and stop early when you have what you need.
+The name drops the list method's `list_` or `get_` prefix: `list_contracts()` → `iterate_contracts()`, `get_contract_subawards()` → `iterate_contract_subawards()`, `list_assistance_grant_transactions()` → `iterate_assistance_grant_transactions()`. Pass `page=` or `cursor=` to start partway through: the first request sends it, and each later one sends the value from the previous page's `next`. A passthrough filter (extra keyword arguments or a `filters` dict) can't carry `page`, `cursor`, or `limit`, so it can't pin the iterator to one page; it raises `TangoValidationError` instead. An iterator over a large result set makes one request per page, so set `limit` to the route's maximum and stop early when you have what you need.
 
 ## Page-Based Pagination
 

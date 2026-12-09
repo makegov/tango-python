@@ -6,7 +6,8 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
-from tango import TangoClient
+from tango import SearchFilters, TangoClient
+from tango.exceptions import TangoValidationError
 
 ITERATORS = [
     ("iterate_agencies", "list_agencies", "page"),
@@ -262,3 +263,60 @@ class TestCursorIterators:
         assert [p.get("search") for p in _sent_params(mock_request)] == ["cloud", "cloud"]
         assert [p.get("cursor") for p in _sent_params(mock_request)] == [None, "c2"]
         assert all("page" not in p for p in _sent_params(mock_request))
+
+    @patch("tango.client.httpx.Client.request")
+    def test_starts_from_the_callers_cursor(self, mock_request):
+        mock_request.side_effect = [
+            _page([{"key": "C"}], "https://tango.makegov.com/api/contracts/?cursor=WyJkIl0"),
+            _page([{"key": "D"}]),
+        ]
+
+        rows = list(TangoClient(api_key="k").iterate_contracts(cursor="WyJjIl0", shape="key"))
+
+        assert [row["key"] for row in rows] == ["C", "D"]
+        assert [p.get("cursor") for p in _sent_params(mock_request)] == ["WyJjIl0", "WyJkIl0"]
+
+
+class TestPassthroughCantSteerPaging:
+    @pytest.mark.parametrize(
+        ("iterator", "args", "kwargs"),
+        [
+            ("iterate_contracts", (), {"filters": {"cursor": "WyJhIl0"}}),
+            ("iterate_contracts", (), {"filters": {"page": 2}}),
+            ("iterate_idv_awards", ("IDV_1",), {"filters": {"cursor": "WyJhIl0"}}),
+            ("iterate_idv_awards", ("IDV_1",), {"filters": {"limit": 5}}),
+            ("iterate_entity_contracts", ("UEI123456789",), {"page": 2}),
+            ("iterate_agency_funding_contracts", ("4700",), {"page": 2}),
+            ("iterate_idv_child_idvs", ("IDV_1",), {"page": 2}),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_a_paging_param_in_the_passthrough_is_refused(
+        self, mock_request, iterator, args, kwargs
+    ):
+        mock_request.return_value = _page([{"key": "A"}], "https://tango.makegov.com/x/?cursor=c2")
+
+        with pytest.raises(TangoValidationError, match="can't take `(page|cursor|limit)`"):
+            next(getattr(TangoClient(api_key="k"), iterator)(*args, **kwargs))
+
+        mock_request.assert_not_called()
+
+    @pytest.mark.parametrize("key", ["shape", "flat", "flat_lists", "joiner"])
+    @patch("tango.client.httpx.Client.request")
+    def test_a_shaping_param_in_the_passthrough_is_refused(self, mock_request, key):
+        with pytest.raises(TangoValidationError, match=f"use its `{key}` argument"):
+            TangoClient(api_key="k").list_contracts(filters={key: "x"})
+
+        mock_request.assert_not_called()
+
+    @patch("tango.client.httpx.Client.request")
+    def test_a_filters_limit_sets_the_page_size_unless_limit_is_passed(self, mock_request):
+        mock_request.return_value = _page([])
+        client = TangoClient(api_key="k")
+
+        client.list_contracts(filters=SearchFilters(limit=5))
+        sent = mock_request.call_args.kwargs["params"]["limit"]
+
+        assert sent == 5
+        with pytest.raises(TangoValidationError, match="got limit=10 and a `filters` limit of 5"):
+            client.list_contracts(limit=10, filters=SearchFilters(limit=5))
