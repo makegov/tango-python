@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Subaward filters on `get_contract_subawards()` and `list_entity_subawards()`**: `award_key`, `awarding_agency`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `prime_uei`, `recipient`, and `sub_uei`, as on `list_subawards()`. Keyword-only and unset by default.
 - **`agency_code_in`, `bea_category_in`, `bureau_name_icontains`, `bureau_name_in`, `federal_account_symbol_in`, `fiscal_year_in`, and `subfunction_code_in` on `list_budget_accounts()`.** The `*_in` filters take a list or a comma-separated string; `account_category_in` takes a list too. Keyword-only and unset by default.
 - **Named filters on `list_idv_awards()`, `list_idv_child_idvs()`, and `list_otidv_awards()`.** Every filter each route reads is a keyword-only argument; a child's own key is `award_key` or `idv_key`, sent as `key`, because `key` names the parent. The keyword passthrough still works, and named arguments win on a clash.
+- **`verbose=` on `list_sled_opportunities()`.** Sends `verbose=true`, which widens the API's own default shape with `description` and `contact(*)`; it matters with `shape=""`. Keyword-only and off by default.
 
 ### Changed
 

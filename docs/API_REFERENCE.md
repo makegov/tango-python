@@ -1873,6 +1873,7 @@ solicitations = client.list_sled_opportunities(
 - `response_deadline_after` / `response_deadline_before` - Deadline range
 - `first_seen_after` / `first_seen_before` - When Tango first observed it. The polling primitive
 - `change_seen_after` - When Tango *observed* the last substantive change. A scrape date, not an amendment date
+- `verbose` (bool, keyword-only) - Sends `verbose=true`, which widens the API's own list default with `description` and `contact(*)`. It only matters with `shape=""`, which hands the shape to the API; the SDK's default shape otherwise applies
 - `modified_after` / `modified_before` - When the Tango row last changed
 - `platform` / `native_id` / `external_id` - Support filters for reproducing a record with us. Not in any response shape and not stable values
 - `search` - Ranked full-text search over title, agency, identifiers, category labels and description, widened by the solicitations whose *attachment text* matched (min 2 characters)

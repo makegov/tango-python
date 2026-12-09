@@ -210,3 +210,13 @@ class TestAwardSubRouteFilters:
             **AWARD_FILTERS,
             **extra,
         }
+
+
+class TestSledOpportunitiesVerbose:
+    @patch("tango.client.httpx.Client.request")
+    def test_verbose_goes_out_only_when_asked(self, mock_request):
+        default = _sent(mock_request, "list_sled_opportunities")
+        verbose = _sent(mock_request, "list_sled_opportunities", verbose=True)
+
+        assert "verbose" not in default
+        assert verbose["verbose"] == "true"

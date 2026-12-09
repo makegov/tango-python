@@ -5605,6 +5605,7 @@ class TangoClient:
         ordering: str | None = None,
         *,
         joiner: str = ".",
+        verbose: bool = False,
     ) -> PaginatedResponse:
         """
         List state, local and education (SLED) solicitations.
@@ -5623,6 +5624,7 @@ class TangoClient:
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
+            verbose: If True, sends `verbose=true`, which widens the API's own default shape with `description` and `contact(*)`. It changes nothing unless `shape=""` hands the shape to the API
             state: Two-letter state or territory code. Multi-value: ``TX|OK``
             jurisdiction: Level of government — ``state``, ``local``,
                 ``education``, or ``unknown`` for aggregator rows that cannot
@@ -5731,6 +5733,8 @@ class TangoClient:
             if val is not None:
                 params[key] = val
 
+        if verbose:
+            params["verbose"] = "true"
         data = self._get("/api/sled/opportunities/", params)
 
         results = [
