@@ -19,6 +19,9 @@ Conformance checks:
    SDK argument's annotation must be compatible with the contract value type.
 4. Shapes: every ShapeConfig constant parses and validates against the SDK
    schema for its model (so default shapes only reference allowed fields).
+5. Encoding: every typed filter argument encodes a list the way the API reads
+   that param, per contracts/or_filters.json (pipe-joined, comma-joined, or
+   repeated keys), and a param the API reads as one value takes no list.
 
 Usage:
     uv run python scripts/check_filter_shape_conformance.py
@@ -38,6 +41,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CLIENT_PATH = REPO_ROOT / "tango" / "client.py"
 DEFAULT_MANIFEST_PATH = REPO_ROOT / "contracts" / "filter_shape_contract.json"
 BASELINE_PATH = REPO_ROOT / "contracts" / "conformance_baseline.json"
+# How the API reads several values for each contract filter param, traced through tango's filter code; pinned beside the contract.
+OR_FILTERS_PATH = REPO_ROOT / "contracts" / "or_filters.json"
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +105,22 @@ RESOURCE_TO_METHOD: dict[str, str | None] = {
     "entities_subawards": "list_entity_subawards",
     "entities_subgrants": "list_entity_subgrants",
     "assistance_direct_payments_subgrants": "list_assistance_direct_payment_subgrants",
+}
+
+# Methods that serve a contract resource without being its RESOURCE_TO_METHOD entry. Only the encoding check reads this: the coverage check would demand every filter of methods that take the rest as passthrough.
+ENCODING_ONLY_METHODS: dict[str, str] = {
+    "list_assistance_grant_subgrants": "assistance_direct_payments_subgrants",
+    "list_assistance_loan_subgrants": "assistance_direct_payments_subgrants",
+    "list_assistance_other_subgrants": "assistance_direct_payments_subgrants",
+    "list_agency_awarding_contracts": "agencies_contracts_awarding",
+    "list_agency_funding_contracts": "agencies_contracts_funding",
+    "list_entity_contracts": "entities_contracts",
+    "list_entity_idvs": "entities_idvs",
+    "list_entity_otas": "entities_otas",
+    "list_entity_otidvs": "entities_otidvs",
+    "list_entity_lcats": "entities_lcats",
+    "list_idv_lcats": "idvs_lcats",
+    "list_vehicle_orders": "vehicles_orders",
 }
 
 # Params the API genuinely accepts but the contract omits, so they would read as
@@ -356,12 +377,23 @@ def parse_client_methods() -> dict[str, dict[str, Any]]:
                             if sent := _argument_name(name_node):
                                 inline_mapping[sent] = f"{head.value}{suffix}"
         mapping = {**call_mapping, **inline_mapping, **explicit_mapping}
+        encoders: dict[str, set[str]] = {}
+        for child in ast.walk(node):
+            if (
+                isinstance(child, ast.Call)
+                and isinstance(child.func, ast.Name)
+                and child.func.id in LIST_ENCODERS
+                and len(child.args) == 1
+                and isinstance(child.args[0], ast.Name)
+            ):
+                encoders.setdefault(child.args[0].id, set()).add(child.func.id)
         methods[node.name] = {
             "args": set(args),
             "annotations": annotations,
             "has_kwargs": has_kwargs,
             "api_param_mapping": mapping,
             "mapped_api_params": set(mapping.values()),
+            "encoders": encoders,
         }
     return methods
 
@@ -515,6 +547,61 @@ def run_check(manifest_path: Path) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+ENCODER_CLASS = {"_pipe": "or_pipe", "_comma": "comma_list", "_repeated": "repeated"}
+
+
+def run_encoding_check(or_filters_path: Path, manifest_path: Path) -> tuple[list[str], list[str]]:
+    """Check each mapped method's typed filters encode a list the way `or_filters.json` says the API reads it.
+
+    `ordering` is comma-joined wherever it exists. A param in no class is read as one value, so its argument must take no list and pass through no encoder.
+    """
+    or_filters: dict[str, dict[str, list[str]]] = json.loads(
+        or_filters_path.read_text(encoding="utf-8")
+    )["resources"]
+    contract = json.loads(manifest_path.read_text(encoding="utf-8")).get("resources", {})
+    methods = parse_client_methods()
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    stale = sorted(set(contract) - set(or_filters))
+    if stale:
+        warnings.append(
+            f"encoding: contract resources missing from or_filters.json (refresh it): {', '.join(stale)}"
+        )
+
+    checked = 0
+    pairs = [(resource, method) for resource, method in RESOURCE_TO_METHOD.items() if method]
+    pairs += [(resource, method) for method, resource in ENCODING_ONLY_METHODS.items()]
+    for resource, method in sorted(pairs):
+        if resource not in or_filters or method not in methods:
+            continue
+        classes = or_filters[resource]
+        info = methods[method]
+        for arg, api_param in sorted(_exposed_api_params(info).items()):
+            expected = next(
+                (
+                    kind
+                    for kind in ("or_pipe", "comma_list", "repeated")
+                    if api_param in classes[kind]
+                ),
+                "comma_list" if api_param == "ordering" else "single",
+            )
+            sent = {ENCODER_CLASS[encoder] for encoder in info["encoders"].get(arg, set())}
+            actual = sent.pop() if len(sent) == 1 else ("single" if not sent else "mixed")
+            takes_list = "Sequence[" in info["annotations"].get(arg, "")
+            checked += 1
+            if actual != expected or takes_list != (expected != "single"):
+                errors.append(
+                    f"{resource}: `{method}({arg})` sends `{api_param}` as {actual}"
+                    f"{' and takes a list' if takes_list else ''}; the API reads it as {expected}"
+                )
+    if not checked:
+        errors.append(
+            "encoding: no typed filter was checked, so the method map or or_filters.json is wrong"
+        )
+    return errors, warnings
+
+
 def build_suggestions(manifest_path: Path) -> str:
     """Emit ready-to-paste typed parameter scaffolds for missing filters."""
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -638,8 +725,9 @@ def main() -> int:
 
     # Shape conformance: every ShapeConfig constant must validate against its model schema
     shape_errors, shape_warnings = run_shape_check()
-    errors = list(errors) + shape_errors
-    warnings = list(warnings) + shape_warnings
+    encoding_errors, encoding_warnings = run_encoding_check(OR_FILTERS_PATH, manifest_path)
+    errors = list(errors) + shape_errors + encoding_errors
+    warnings = list(warnings) + shape_warnings + encoding_warnings
 
     report = {
         "manifest": str(manifest_path),

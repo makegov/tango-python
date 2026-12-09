@@ -87,6 +87,7 @@ schemas for **shape conformance**:
 2. **Staleness** – Every filter-like SDK argument resolves to a param the API actually accepts. A stale param silently no-ops for users, so this is always an error.
 3. **Types** – With a `schema_version >= 2` contract, each SDK argument's annotation must be compatible with the contract value type (e.g. a `date` param must be `str`, a `boolean` must be `bool`).
 4. **Shape conformance** – Every `ShapeConfig` constant (e.g. `CONTRACTS_MINIMAL`, `IDVS_MINIMAL`) parses correctly and only references fields that exist in the SDK’s explicit schemas for that model. Invalid or unknown fields in default shapes are reported as errors.
+5. **Encoding** – Every typed filter argument encodes a list the way the API reads that param, per `contracts/or_filters.json`: joined with `|`, joined with commas (`ordering` always), or as repeated keys, and a param the API reads as one value takes no list. The list is pinned from tango's filter code (its `source` names the commit) and is refreshed by hand when tango's filters change. It also checks the methods in `ENCODING_ONLY_METHODS`, which serve a resource another method maps.
 
 This script runs in CI on every push/PR (see [Lint workflow](.github/workflows/lint.yml)) against the vendored contract — no secrets or sibling checkout needed.
 

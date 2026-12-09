@@ -996,7 +996,7 @@ class TangoClient:
         include_inactive: bool | None = None,
         level: int | None = None,
         parent: str | None = None,
-        search: str | None = None,
+        search: str | Sequence[str] | None = None,
         type: str | Sequence[str] | None = None,
         *,
         joiner: str = ".",
@@ -1017,7 +1017,7 @@ class TangoClient:
         if parent is not None:
             params["parent"] = parent
         if search is not None:
-            params["search"] = search
+            params["search"] = _pipe(search)
         if type is not None:
             params["type"] = [type] if isinstance(type, str) else _repeated(type)
         data = self._get("/api/organizations/", params)
@@ -1295,7 +1295,7 @@ class TangoClient:
         fiscal_year_lte: int | None = None,
         funding_agency: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
     ) -> PaginatedResponse:
         """List subawards under a contract (`/api/contracts/{key}/subawards/`).
@@ -1315,7 +1315,7 @@ class TangoClient:
             ("fiscal_year_lte", fiscal_year_lte),
             ("funding_agency", _pipe(funding_agency)),
             ("prime_uei", prime_uei),
-            ("recipient", recipient),
+            ("recipient", _pipe(recipient)),
             ("sub_uei", sub_uei),
         ):
             if val is not None:
@@ -2080,7 +2080,7 @@ class TangoClient:
         funding_agency: str | Sequence[str] | None = None,
         ordering: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
         *,
         joiner: str = ".",
@@ -2098,7 +2098,7 @@ class TangoClient:
             ("funding_agency", _pipe(funding_agency)),
             ("ordering", _comma(ordering)),
             ("prime_uei", prime_uei),
-            ("recipient", recipient),
+            ("recipient", _pipe(recipient)),
             ("sub_uei", sub_uei),
         ):
             if val is not None:
@@ -2215,12 +2215,12 @@ class TangoClient:
         fiscal_year_gte: int | None = None,
         fiscal_year_lte: int | None = None,
         include_retired: bool | None = None,
-        key: str | None = None,
-        prime_assistance_group: str | None = None,
+        key: str | Sequence[str] | None = None,
+        prime_assistance_group: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List subawards reported under financial-assistance prime awards (`/api/assistance/subgrants/`).
 
@@ -2240,10 +2240,10 @@ class TangoClient:
             fiscal_year_gte: Fiscal year >=
             fiscal_year_lte: Fiscal year <=
             include_retired: If True, include reports USAspending has retired (`retired_at` set); lists hide them otherwise
-            key: Subgrant report UUID; OR several with `|`
-            prime_assistance_group: The prime's assistance table: `grant`, `loan`, `direct_payment`, or `other`; OR several with `|`
+            key: Subgrant report UUID; a list ORs several
+            prime_assistance_group: The prime's assistance table: `grant`, `loan`, `direct_payment`, or `other`; a list ORs several
             prime_uei: Prime recipient UEI
-            recipient: Search the subgrant recipient by name (at least 2 characters)
+            recipient: Search the subgrant recipient by name (at least 2 characters); a list ORs several names
             sub_uei: Subgrant recipient UEI
             ordering: `last_modified_date` or `-last_modified_date`
         """
@@ -2262,12 +2262,12 @@ class TangoClient:
             fiscal_year_gte=fiscal_year_gte,
             fiscal_year_lte=fiscal_year_lte,
             include_retired=include_retired,
-            key=key,
-            prime_assistance_group=prime_assistance_group,
+            key=_pipe(key),
+            prime_assistance_group=_pipe(prime_assistance_group),
             prime_uei=prime_uei,
-            recipient=recipient,
+            recipient=_pipe(recipient),
             sub_uei=sub_uei,
-            ordering=ordering,
+            ordering=_comma(ordering),
         )
 
     iterate_subgrants = _iterator(list_subgrants, "page")
@@ -2292,7 +2292,7 @@ class TangoClient:
         subgrant_key: str | Sequence[str] | None = None,
         prime_assistance_group: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
         ordering: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
@@ -2321,7 +2321,7 @@ class TangoClient:
             key=_pipe(subgrant_key),
             prime_assistance_group=_pipe(prime_assistance_group),
             prime_uei=prime_uei,
-            recipient=recipient,
+            recipient=_pipe(recipient),
             sub_uei=sub_uei,
             ordering=_comma(ordering),
         )
@@ -2348,7 +2348,7 @@ class TangoClient:
         subgrant_key: str | Sequence[str] | None = None,
         prime_assistance_group: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
         ordering: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
@@ -2377,7 +2377,7 @@ class TangoClient:
             key=_pipe(subgrant_key),
             prime_assistance_group=_pipe(prime_assistance_group),
             prime_uei=prime_uei,
-            recipient=recipient,
+            recipient=_pipe(recipient),
             sub_uei=sub_uei,
             ordering=_comma(ordering),
         )
@@ -2404,7 +2404,7 @@ class TangoClient:
         subgrant_key: str | Sequence[str] | None = None,
         prime_assistance_group: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
         ordering: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
@@ -2433,7 +2433,7 @@ class TangoClient:
             key=_pipe(subgrant_key),
             prime_assistance_group=_pipe(prime_assistance_group),
             prime_uei=prime_uei,
-            recipient=recipient,
+            recipient=_pipe(recipient),
             sub_uei=sub_uei,
             ordering=_comma(ordering),
         )
@@ -2462,7 +2462,7 @@ class TangoClient:
         subgrant_key: str | Sequence[str] | None = None,
         prime_assistance_group: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
         ordering: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
@@ -2491,7 +2491,7 @@ class TangoClient:
             key=_pipe(subgrant_key),
             prime_assistance_group=_pipe(prime_assistance_group),
             prime_uei=prime_uei,
-            recipient=recipient,
+            recipient=_pipe(recipient),
             sub_uei=sub_uei,
             ordering=_comma(ordering),
         )
@@ -2518,7 +2518,7 @@ class TangoClient:
         key: str | Sequence[str] | None = None,
         prime_assistance_group: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
         ordering: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
@@ -2546,7 +2546,7 @@ class TangoClient:
             key=_pipe(key),
             prime_assistance_group=_pipe(prime_assistance_group),
             prime_uei=prime_uei,
-            recipient=recipient,
+            recipient=_pipe(recipient),
             sub_uei=sub_uei,
             ordering=_comma(ordering),
         )
@@ -2679,7 +2679,7 @@ class TangoClient:
         fain: str | Sequence[str] | None = None,
         uri: str | Sequence[str] | None = None,
         uei: str | Sequence[str] | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         search: str | None = None,
         awarding_agency: str | Sequence[str] | None = None,
         funding_agency: str | Sequence[str] | None = None,
@@ -2725,7 +2725,7 @@ class TangoClient:
             fain: Federal Award Identification Number (exact). OR several with ``|``
             uri: Unique Record Identifier, carried by aggregate records (exact). OR several with ``|``
             uei: Recipient UEI (exact). OR several with ``|``
-            recipient: Recipient name or UEI. Each term matches the recipients closest to it by name; a term under three characters returns 400. OR several with ``|``
+            recipient: Recipient name or UEI. Each term matches the recipients closest to it by name; a term under three characters returns 400. A list ORs several
             search: Full-text search over identifiers, recipient names, assistance listing titles and descriptions, web-search style
             awarding_agency: Awarding agency (code, name or abbreviation). OR several with ``|``
             funding_agency: Funding agency or department, matched like ``awarding_agency``. OR several with ``|``
@@ -2770,7 +2770,7 @@ class TangoClient:
             fain=_pipe(fain),
             uri=_pipe(uri),
             uei=_pipe(uei),
-            recipient=recipient,
+            recipient=_pipe(recipient),
             search=search,
             awarding_agency=_pipe(awarding_agency),
             funding_agency=_pipe(funding_agency),
@@ -2857,7 +2857,7 @@ class TangoClient:
         fain: str | Sequence[str] | None = None,
         uri: str | Sequence[str] | None = None,
         uei: str | Sequence[str] | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         search: str | None = None,
         awarding_agency: str | Sequence[str] | None = None,
         funding_agency: str | Sequence[str] | None = None,
@@ -2906,7 +2906,7 @@ class TangoClient:
             fain=_pipe(fain),
             uri=_pipe(uri),
             uei=_pipe(uei),
-            recipient=recipient,
+            recipient=_pipe(recipient),
             search=search,
             awarding_agency=_pipe(awarding_agency),
             funding_agency=_pipe(funding_agency),
@@ -2993,7 +2993,7 @@ class TangoClient:
         fain: str | Sequence[str] | None = None,
         uri: str | Sequence[str] | None = None,
         uei: str | Sequence[str] | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         search: str | None = None,
         awarding_agency: str | Sequence[str] | None = None,
         funding_agency: str | Sequence[str] | None = None,
@@ -3042,7 +3042,7 @@ class TangoClient:
             fain=_pipe(fain),
             uri=_pipe(uri),
             uei=_pipe(uei),
-            recipient=recipient,
+            recipient=_pipe(recipient),
             search=search,
             awarding_agency=_pipe(awarding_agency),
             funding_agency=_pipe(funding_agency),
@@ -3133,7 +3133,7 @@ class TangoClient:
         fain: str | Sequence[str] | None = None,
         uri: str | Sequence[str] | None = None,
         uei: str | Sequence[str] | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         search: str | None = None,
         awarding_agency: str | Sequence[str] | None = None,
         funding_agency: str | Sequence[str] | None = None,
@@ -3182,7 +3182,7 @@ class TangoClient:
             fain=_pipe(fain),
             uri=_pipe(uri),
             uei=_pipe(uei),
-            recipient=recipient,
+            recipient=_pipe(recipient),
             search=search,
             awarding_agency=_pipe(awarding_agency),
             funding_agency=_pipe(funding_agency),
@@ -3274,9 +3274,9 @@ class TangoClient:
         ordering: str | Sequence[str] | None = None,
         piid: str | None = None,
         schedule: str | None = None,
-        search: str | None = None,
-        sin: str | None = None,
-        uei: str | None = None,
+        search: str | Sequence[str] | None = None,
+        sin: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List GSA eLibrary contracts (`/api/gsa_elibrary_contracts/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
@@ -3288,9 +3288,9 @@ class TangoClient:
             ("ordering", _comma(ordering)),
             ("piid", piid),
             ("schedule", schedule),
-            ("search", search),
-            ("sin", sin),
-            ("uei", uei),
+            ("search", _pipe(search)),
+            ("sin", _pipe(sin)),
+            ("uei", _pipe(uei)),
         ):
             if val is not None:
                 params[k] = val
@@ -4056,7 +4056,7 @@ class TangoClient:
         awarded: bool | None = None,
         awardee_uei: str | Sequence[str] | None = None,
         exact: bool = False,
-        domain: str | None = None,
+        domain: str | Sequence[str] | None = None,
         joiner: str = ".",
         opportunity_id: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
@@ -4090,7 +4090,7 @@ class TangoClient:
             set_aside: Set-aside type filter
             solicitation_number: Solicitation number filter
             exact: If True, ask the API for an exact count. A filtered list past 10,000 matches otherwise reports an estimate (``count_type == "approximate"``) that is only a lower bound. Requires Tango API 5.11.1
-            domain: Which listing to search; the API defaults to ``"sam"`` and returns 400 for a value it doesn't accept
+            domain: Which listing to search, or a list to combine (`["sam", "ebuy"]` sends `sam,ebuy`); the API defaults to `"sam"` and returns 400 for a value it doesn't accept
 
         Returns:
             A `PaginatedResponse` whose `results` hold one entry per row: a shaped opportunity for a row from the default SAM.gov listing, an `EbuyOpportunity` for a row from the eBuy listing (`domain` includes `"ebuy"`), and, when a combined listing returns SAM.gov rows, the plain dict the API sent, because the API doesn't apply `shape` to those. `upstream_warnings` lists the parts of a combined listing the API couldn't include in this page, such as `"ebuy: unavailable"`.
@@ -4105,7 +4105,7 @@ class TangoClient:
             ("agency", _pipe(agency)),
             ("awarded", awarded),
             ("awardee_uei", _pipe(awardee_uei)),
-            ("domain", domain),
+            ("domain", _comma(domain)),
             ("first_notice_date_after", first_notice_date_after),
             ("first_notice_date_before", first_notice_date_before),
             ("last_notice_date_after", last_notice_date_after),
@@ -4865,7 +4865,7 @@ class TangoClient:
         schedule: str | Sequence[str] | None = None,
         buyer_agency: str | Sequence[str] | None = None,
         agency: str | Sequence[str] | None = None,
-        contract_number: str | None = None,
+        contract_number: str | Sequence[str] | None = None,
         issue_date_after: str | None = None,
         issue_date_before: str | None = None,
         close_date_after: str | None = None,
@@ -4901,7 +4901,7 @@ class TangoClient:
             schedule: GSA schedule. OR several with ``|``
             buyer_agency: The buyer agency as eBuy names it (free text). OR several with ``|``
             agency: A Tango agency name, abbreviation, code or organization key, e.g. ``GSA``. Matches the whole organization subtree, so a department includes its sub-agencies. OR several with ``|``. Requires Tango API 5.3.0
-            contract_number: Narrow to requests posted under one of your own linked contracts. A contract not linked to your account returns an empty page, not an error
+            contract_number: Narrow to requests posted under one of your own linked contracts; a list ORs several. A contract not linked to your account returns an empty page, not an error
             issue_date_after: Issued on or after (YYYY-MM-DD)
             issue_date_before: Issued on or before (YYYY-MM-DD)
             close_date_after: Closes on or after (YYYY-MM-DD)
@@ -4923,7 +4923,7 @@ class TangoClient:
             ("schedule", _pipe(schedule)),
             ("buyer_agency", _pipe(buyer_agency)),
             ("agency", _pipe(agency)),
-            ("contract_number", contract_number),
+            ("contract_number", _pipe(contract_number)),
             ("issue_date_after", issue_date_after),
             ("issue_date_before", issue_date_before),
             ("close_date_after", close_date_after),
@@ -5866,12 +5866,12 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         state: str | Sequence[str] | None = None,
-        jurisdiction: str | None = None,
+        jurisdiction: str | Sequence[str] | None = None,
         status: str | Sequence[str] | None = None,
         active: bool | None = None,
         agency: str | Sequence[str] | None = None,
         solicitation_number: str | Sequence[str] | None = None,
-        solicitation_type: str | None = None,
+        solicitation_type: str | Sequence[str] | None = None,
         has_documents: bool | None = None,
         revision_kind: str | Sequence[str] | None = None,
         naics: str | Sequence[str] | None = None,
@@ -5916,9 +5916,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
             verbose: If True, sends `verbose=true`, adding `description` and `contact(*)` to the API's default shape; it matters only when no shape goes out, with `shape=""` or in `api_default` mode
             state: Two-letter state or territory code. Multi-value: ``TX|OK``
-            jurisdiction: Level of government — ``state``, ``local``,
-                ``education``, or ``unknown`` for aggregator rows that cannot
-                tell state from local
+            jurisdiction: Level of government — `state`, `local`, `education`, or `unknown` for aggregator rows that cannot tell state from local; a list ORs several
             status: Tango-derived liveness — ``open``, ``closed``, ``awarded``,
                 ``cancelled`` or ``unknown``. **Passing neither this nor**
                 ``active`` **returns open solicitations only.** ``unknown``
@@ -5932,9 +5930,7 @@ class TangoClient:
                 agencies have no entry in the federal organization tree
             solicitation_number: The number a human would quote. Null on roughly
                 a third of the corpus, where the portal publishes none
-            solicitation_type: ``rfp``, ``ifb``, ``rfq``, ``rfi``, ``itb``,
-                ``sole_source``, ``grant`` or ``other``. ``null`` (the portal
-                states no type) is a distinct answer from ``other``
+            solicitation_type: `rfp`, `ifb`, `rfq`, `rfi`, `itb`, `sole_source`, `grant`, or `other`; a list ORs several. `null` (the portal states no type) is a distinct answer from `other`
             has_documents: Whether the solicitation advertises at least one
                 document
             revision_kind: Kind of the most recent substantive revision —
@@ -5984,12 +5980,12 @@ class TangoClient:
 
         for key, val in (
             ("state", _pipe(state)),
-            ("jurisdiction", jurisdiction),
+            ("jurisdiction", _pipe(jurisdiction)),
             ("status", _pipe(status)),
             ("active", active),
             ("agency", _pipe(agency)),
             ("solicitation_number", _pipe(solicitation_number)),
-            ("solicitation_type", solicitation_type),
+            ("solicitation_type", _pipe(solicitation_type)),
             ("has_documents", has_documents),
             ("revision_kind", _pipe(revision_kind)),
             ("naics", _pipe(naics)),
@@ -7842,7 +7838,7 @@ class TangoClient:
         fiscal_year_lte: int | None = None,
         funding_agency: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
@@ -7865,7 +7861,7 @@ class TangoClient:
             ("fiscal_year_lte", fiscal_year_lte),
             ("funding_agency", _pipe(funding_agency)),
             ("prime_uei", prime_uei),
-            ("recipient", recipient),
+            ("recipient", _pipe(recipient)),
             ("sub_uei", sub_uei),
         ):
             if val is not None:

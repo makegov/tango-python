@@ -1,0 +1,757 @@
+{
+  "resources": {
+    "agencies": {
+      "comma_list": [],
+      "or_pipe": [
+        "search"
+      ],
+      "repeated": []
+    },
+    "agencies_contracts_awarding": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "agencies_contracts_funding": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "assistance/direct_payments": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "assistance_type",
+        "awarding_agency",
+        "business_funds_indicator",
+        "cfda_number",
+        "disaster_emergency_fund_code",
+        "fain",
+        "funding_agency",
+        "funding_opportunity_number",
+        "key",
+        "pop_country",
+        "pop_state",
+        "pop_zip",
+        "recipient",
+        "record_type",
+        "uei",
+        "uri"
+      ],
+      "repeated": []
+    },
+    "assistance/grants": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "assistance_type",
+        "awarding_agency",
+        "business_funds_indicator",
+        "cfda_number",
+        "disaster_emergency_fund_code",
+        "fain",
+        "funding_agency",
+        "funding_opportunity_number",
+        "key",
+        "pop_country",
+        "pop_state",
+        "pop_zip",
+        "recipient",
+        "record_type",
+        "uei",
+        "uri"
+      ],
+      "repeated": []
+    },
+    "assistance/loans": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "assistance_type",
+        "awarding_agency",
+        "business_funds_indicator",
+        "cfda_number",
+        "disaster_emergency_fund_code",
+        "fain",
+        "funding_agency",
+        "funding_opportunity_number",
+        "key",
+        "pop_country",
+        "pop_state",
+        "pop_zip",
+        "recipient",
+        "record_type",
+        "uei",
+        "uri"
+      ],
+      "repeated": []
+    },
+    "assistance/other": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "assistance_type",
+        "awarding_agency",
+        "business_funds_indicator",
+        "cfda_number",
+        "disaster_emergency_fund_code",
+        "fain",
+        "funding_agency",
+        "funding_opportunity_number",
+        "key",
+        "pop_country",
+        "pop_state",
+        "pop_zip",
+        "recipient",
+        "record_type",
+        "uei",
+        "uri"
+      ],
+      "repeated": []
+    },
+    "assistance/subgrants": {
+      "comma_list": [],
+      "or_pipe": [
+        "key",
+        "prime_assistance_group",
+        "recipient"
+      ],
+      "repeated": []
+    },
+    "assistance_direct_payments_subgrants": {
+      "comma_list": [],
+      "or_pipe": [
+        "key",
+        "prime_assistance_group",
+        "recipient"
+      ],
+      "repeated": []
+    },
+    "assistance_listings": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "budget/accounts": {
+      "comma_list": [
+        "account_category__in",
+        "agency_code__in",
+        "bea_category__in",
+        "bureau_name__in",
+        "federal_account_symbol__in",
+        "fiscal_year__in",
+        "subfunction_code__in"
+      ],
+      "or_pipe": [
+        "agency"
+      ],
+      "repeated": []
+    },
+    "business_types": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "contract_appeals": {
+      "comma_list": [],
+      "or_pipe": [
+        "appellant",
+        "board",
+        "decision_type",
+        "docket",
+        "judge"
+      ],
+      "repeated": []
+    },
+    "contracts": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "contracts_subawards": {
+      "comma_list": [],
+      "or_pipe": [
+        "awarding_agency",
+        "funding_agency",
+        "key",
+        "recipient"
+      ],
+      "repeated": []
+    },
+    "departments": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "dibbs/awards": {
+      "comma_list": [],
+      "or_pipe": [
+        "award_number",
+        "awardee_cage",
+        "delivery_order_number",
+        "entity",
+        "fsc",
+        "nsn",
+        "organization",
+        "part_number",
+        "purchase_request",
+        "search",
+        "solicitation"
+      ],
+      "repeated": []
+    },
+    "dibbs/rfps": {
+      "comma_list": [],
+      "or_pipe": [
+        "buyer_code",
+        "fsc",
+        "nsn",
+        "organization",
+        "part_number",
+        "search",
+        "solicitation"
+      ],
+      "repeated": []
+    },
+    "dibbs/rfqs": {
+      "comma_list": [],
+      "or_pipe": [
+        "fsc",
+        "nsn",
+        "organization",
+        "part_number",
+        "purchase_request",
+        "search",
+        "set_aside",
+        "solicitation",
+        "status_code"
+      ],
+      "repeated": []
+    },
+    "ebuy/requests": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "buyer_agency",
+        "contract_number",
+        "reference_number",
+        "request_type",
+        "rfq_id",
+        "schedule",
+        "search",
+        "sin",
+        "status"
+      ],
+      "repeated": []
+    },
+    "entities": {
+      "comma_list": [],
+      "or_pipe": [
+        "naics",
+        "psc",
+        "search",
+        "socioeconomic"
+      ],
+      "repeated": []
+    },
+    "entities_contracts": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "entities_idvs": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "entities_lcats": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "entities_otas": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "funding_agency",
+        "key",
+        "psc",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "entities_otidvs": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "funding_agency",
+        "key",
+        "psc",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "entities_products": {
+      "comma_list": [],
+      "or_pipe": [
+        "contract_number",
+        "gsin",
+        "offer_number",
+        "vendor_name"
+      ],
+      "repeated": []
+    },
+    "entities_subawards": {
+      "comma_list": [],
+      "or_pipe": [
+        "awarding_agency",
+        "funding_agency",
+        "key",
+        "recipient"
+      ],
+      "repeated": []
+    },
+    "entities_subgrants": {
+      "comma_list": [],
+      "or_pipe": [
+        "key",
+        "prime_assistance_group",
+        "recipient"
+      ],
+      "repeated": []
+    },
+    "exclusions": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "cage_code",
+        "classification_type",
+        "entity_uei",
+        "excluding_agency_code",
+        "excluding_agency_name",
+        "exclusion_program",
+        "exclusion_type",
+        "npi",
+        "search",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "federal_register": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "document_number",
+        "fr_agency",
+        "rin",
+        "type"
+      ],
+      "repeated": []
+    },
+    "forecasts": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "id",
+        "naics_code",
+        "naics_starts_with",
+        "search",
+        "source_system",
+        "status"
+      ],
+      "repeated": []
+    },
+    "grants": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "grant_id",
+        "search"
+      ],
+      "repeated": []
+    },
+    "gsa_elibrary_contracts": {
+      "comma_list": [],
+      "or_pipe": [
+        "search",
+        "sin",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "idvs": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "idvs_awards": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "idvs_idvs": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "idvs_lcats": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "idvs_products": {
+      "comma_list": [],
+      "or_pipe": [
+        "contract_number",
+        "gsin",
+        "offer_number",
+        "vendor_name"
+      ],
+      "repeated": []
+    },
+    "itdashboard": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "agency_name",
+        "search"
+      ],
+      "repeated": []
+    },
+    "mas_sins": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "naics": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "news/award_announcements": {
+      "comma_list": [],
+      "or_pipe": [
+        "action_type",
+        "agency",
+        "announcement_type",
+        "component",
+        "piid"
+      ],
+      "repeated": []
+    },
+    "notices": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "naics",
+        "notice_type",
+        "psc",
+        "set_aside",
+        "solicitation_number"
+      ],
+      "repeated": []
+    },
+    "offices": {
+      "comma_list": [],
+      "or_pipe": [
+        "search"
+      ],
+      "repeated": []
+    },
+    "opportunities": {
+      "comma_list": [
+        "domain"
+      ],
+      "or_pipe": [
+        "agency",
+        "awardee_uei",
+        "naics",
+        "notice_type",
+        "opportunity_id",
+        "place_of_performance",
+        "psc",
+        "set_aside",
+        "solicitation_number"
+      ],
+      "repeated": []
+    },
+    "organizations": {
+      "comma_list": [],
+      "or_pipe": [
+        "search"
+      ],
+      "repeated": [
+        "type"
+      ]
+    },
+    "otas": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "funding_agency",
+        "key",
+        "psc",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "otidvs": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "funding_agency",
+        "key",
+        "psc",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "otidvs_awards": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "funding_agency",
+        "key",
+        "psc",
+        "uei"
+      ],
+      "repeated": []
+    },
+    "pricing/products": {
+      "comma_list": [],
+      "or_pipe": [
+        "gsin",
+        "unspsc",
+        "uuid"
+      ],
+      "repeated": []
+    },
+    "pricing_lcats": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "protests": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "case_number",
+        "case_type",
+        "outcome",
+        "protester",
+        "search",
+        "solicitation_number",
+        "source_system"
+      ],
+      "repeated": []
+    },
+    "psc": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "reports": {
+      "comma_list": [],
+      "or_pipe": [
+        "report_number"
+      ],
+      "repeated": []
+    },
+    "sbir/solicitations": {
+      "comma_list": [],
+      "or_pipe": [],
+      "repeated": []
+    },
+    "sbir/topics": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency"
+      ],
+      "repeated": []
+    },
+    "sled/forecasts": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "contract_number",
+        "incumbent_name",
+        "procurement_category",
+        "procurement_method",
+        "search",
+        "state"
+      ],
+      "repeated": []
+    },
+    "sled/opportunities": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "category",
+        "category_code",
+        "external_id",
+        "jurisdiction",
+        "naics",
+        "native_id",
+        "nigp",
+        "platform",
+        "revision_kind",
+        "search",
+        "solicitation_number",
+        "solicitation_type",
+        "state",
+        "status",
+        "unspsc"
+      ],
+      "repeated": []
+    },
+    "subawards": {
+      "comma_list": [],
+      "or_pipe": [
+        "awarding_agency",
+        "funding_agency",
+        "key",
+        "recipient"
+      ],
+      "repeated": []
+    },
+    "vehicles": {
+      "comma_list": [],
+      "or_pipe": [
+        "agency",
+        "contract_type",
+        "set_aside",
+        "type_of_idc",
+        "vehicle_type"
+      ],
+      "repeated": []
+    },
+    "vehicles_orders": {
+      "comma_list": [
+        "ordering"
+      ],
+      "or_pipe": [
+        "awarding_agency",
+        "commercial_item_acquisition_procedures",
+        "funding_agency",
+        "key",
+        "naics",
+        "psc",
+        "set_aside",
+        "solicitation_identifier",
+        "uei"
+      ],
+      "repeated": []
+    }
+  },
+  "source": "tango origin/main 530ed705d"
+}

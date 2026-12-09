@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`TangoTimeoutError`**, a `TangoAPIError` subclass raised when a request gets no response within the client's `timeout`. Timeouts raised a bare `TangoAPIError`; code catching that still catches this. Exported from `tango`.
 - **`TangoClient` reads `TANGO_BASE_URL`** when `base_url` isn't passed, before falling back to `https://tango.makegov.com`. Only the webhooks CLI read it before.
 - **List values for multi-value filters.** A named filter the API reads several values from is typed `str | Sequence[str]`; the method joins a list or tuple with `|`, with commas for budget `*_in`, `group_by`, and `ordering`, or as repeated `type` keys on organizations (see `docs/CLIENT.md#list-parameters`).
+- **Lists on the remaining OR filters.** `recipient` on the assistance, subaward, and subgrant lists, `search` on `list_organizations()`, `uei`, `sin`, and `search` on `list_gsa_elibrary_contracts()`, `jurisdiction` and `solicitation_type` on `list_sled_opportunities()`, and `contract_number` on `list_ebuy_requests()` take a list joined with `|`.
+- **`list_subgrants()` encodes like the subgrant sub-routes.** `key` and `prime_assistance_group` take a list joined with `|`, and `ordering` one joined with commas; it sent all three as given. `list_opportunities(domain=...)` takes a list joined with commas.
 - **`PipeJoined`, `CommaJoined`, and `RepeatedKey`** say how a passthrough filter's several values go out; a plain list there raises `TangoValidationError`. Exported from `tango`.
 - **`joiner` on the 49 shaped methods that lacked it**, so `shape`, `flat`, `flat_lists`, and `joiner` always come as a set. Keyword-only, and sent only when it isn't the default `.`, so existing calls send the same request.
 - **`shape`, `flat`, `flat_lists`, and `joiner` on the agency, office, and department methods, `list_entity_lcats()`, and `list_idv_lcats()`.** Keyword-only and unset by default. `list_agencies()` and `get_agency()` return the API's dicts given any `shape`, `""` included, and `Agency` objects otherwise.
@@ -74,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal / Infra
 
+- **The filter conformance check checks each typed filter's list encoding.** `contracts/or_filters.json`, pinned from tango's filter code, says which params the API reads as `|`-joined, comma-joined, or repeated values, and a typed argument that encodes otherwise, or takes a list for a single-value param, fails the check.
 - **The filter conformance check covers the IDV, contract, and entity sub-routes.** It skips path arguments such as `uei`, reads a helper keyword (`key=subgrant_key`) as the param it sends, and baselines `contracts_subawards`' `include_retired` and `key` as for `subawards`.
 
 ## [1.21.0] - 2026-10-29

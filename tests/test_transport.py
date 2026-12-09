@@ -178,6 +178,28 @@ class TestListEncoding:
                 {"kind": ["deadline_change", "enrichment"]},
                 "kind=deadline_change%7Cenrichment",
             ),
+            ("list_subgrants", (), {"key": ["k1", "k2"]}, "key=k1%7Ck2"),
+            (
+                "list_subgrants",
+                (),
+                {"prime_assistance_group": ("grant", "loan")},
+                "prime_assistance_group=grant%7Cloan",
+            ),
+            ("list_subgrants", (), {"recipient": ["ACME", "Initech"]}, "recipient=ACME%7CInitech"),
+            (
+                "list_assistance_grants",
+                (),
+                {"recipient": ["ACME", "Initech"]},
+                "recipient=ACME%7CInitech",
+            ),
+            ("list_opportunities", (), {"domain": ["sam", "ebuy"]}, "domain=sam%2Cebuy"),
+            ("list_organizations", (), {"search": ["navy", "army"]}, "search=navy%7Carmy"),
+            (
+                "list_gsa_elibrary_contracts",
+                (),
+                {"sin": ["54151S", "518210C"]},
+                "sin=54151S%7C518210C",
+            ),
         ],
     )
     @patch("tango.client.httpx.Client.request")

@@ -39,7 +39,7 @@ A named filter the API reads several values from is typed `str | Sequence[str]`:
 | Parameter | A list is sent as | Example |
 |---|---|---|
 | A filter the API ORs (`naics`, `set_aside`, agency filters, keys, and the like) | Pipe-separated | `set_aside_type=["SBA", "8A"]` sends `set_aside=SBA\|8A` |
-| Budget `*_in` filters, metrics `group_by`, multi-field `ordering` | Comma-separated | `ordering=["-award_date", "piid"]` sends `ordering=-award_date,piid` |
+| Budget `*_in` filters, metrics `group_by`, `list_opportunities(domain=...)`, and `ordering` | Comma-separated | `ordering=["-award_date", "piid"]` sends `ordering=-award_date,piid` |
 | `list_organizations(type=...)` | Repeated keys | `type=["AGENCY", "OFFICE"]` sends `type=AGENCY&type=OFFICE` |
 
 A string always goes out exactly as you pass it, and a filter typed `str` alone, such as a date, takes no list.
