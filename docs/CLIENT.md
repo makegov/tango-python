@@ -24,7 +24,7 @@ client = TangoClient(
 |---|---|---|---|
 | `api_key` | `str \| None` | `None` | API key. Falls back to `TANGO_API_KEY` environment variable. |
 | `base_url` | `str \| None` | `None` | Base URL for the Tango API. Falls back to the `TANGO_BASE_URL` environment variable, then `"https://tango.makegov.com"`. |
-| `user_agent` | `str \| None` | `None` | Custom User-Agent string appended to the default. |
+| `user_agent` | `str \| None` | `None` | User-Agent header to send in place of the default, `tango-python/<version>`. |
 | `extra_headers` | `dict[str, str] \| None` | `None` | Additional HTTP headers sent with every request. |
 | `timeout` | `float \| httpx.Timeout` | `30.0` | Keyword-only. Seconds to wait on each request, or an `httpx.Timeout` for separate connect, read, write, and pool limits. |
 | `retries` | `int` | `3` | Keyword-only. How many times to retry a GET; `0` disables retries. See [Retry Semantics](#retry-semantics). |

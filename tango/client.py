@@ -376,7 +376,7 @@ class TangoClient:
             api_key: API key for authentication. If not provided, will attempt to load from
                     TANGO_API_KEY environment variable.
             base_url: Base URL for the API; defaults to the TANGO_BASE_URL environment variable, then https://tango.makegov.com.
-            user_agent: Custom User-Agent header value.
+            user_agent: User-Agent header value; defaults to `tango-python/<version>`, so the API can tell this SDK's requests apart.
             extra_headers: Additional headers to include in every request.
             timeout: Seconds to wait on each request before giving up, or an `httpx.Timeout` for per-phase limits. Defaults to 30.
             retries: GET retries after a timeout, connection error, 408, 5xx, or a 429 whose wait is 10 s or less; 0 disables. Defaults to 3.
@@ -398,8 +398,9 @@ class TangoClient:
         headers = {}
         if self.api_key:
             headers["X-API-KEY"] = self.api_key
-        if user_agent:
-            headers["User-Agent"] = user_agent
+        from tango import __version__
+
+        headers["User-Agent"] = user_agent or f"tango-python/{__version__}"
         if extra_headers:
             headers.update(extra_headers)
 

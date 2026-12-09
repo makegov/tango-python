@@ -1,5 +1,6 @@
 """Tests for TangoClient"""
 
+import importlib.metadata
 import json
 import warnings
 from datetime import UTC, date, datetime
@@ -2893,3 +2894,27 @@ class TestWebhookSamplePayloadAll:
 
         delivery = payload["samples"]["alerts.contract.match"]["sample_delivery"]
         assert delivery["timestamp"] == datetime(2026, 12, 9, 12, 0, 0, 123456, tzinfo=UTC)
+
+
+class TestUserAgent:
+    @staticmethod
+    def _sent_headers(client: TangoClient) -> httpx.Headers:
+        sent: list[httpx.Request] = []
+
+        def handle(transport, request):
+            sent.append(request)
+            return httpx.Response(200, json={"version": "5.20.1", "date": "2026-12-09"})
+
+        with patch("httpx.HTTPTransport.handle_request", handle):
+            client.get_version()
+        return sent[0].headers
+
+    def test_requests_name_the_sdk_and_its_version_by_default(self):
+        headers = self._sent_headers(TangoClient(api_key="k"))
+
+        assert headers["User-Agent"] == f"tango-python/{importlib.metadata.version('tango-python')}"
+
+    def test_user_agent_replaces_the_default(self):
+        headers = self._sent_headers(TangoClient(api_key="k", user_agent="my-app/1.0"))
+
+        assert headers["User-Agent"] == "my-app/1.0"
