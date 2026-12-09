@@ -264,15 +264,27 @@ def _error_reason(error_data: dict[str, Any]) -> str | None:
     return None
 
 
+def _warn_deprecated_param(
+    method: str, name: str, reason: str, instead: str = "", *, stacklevel: int = 3
+) -> None:
+    """Warn that a 1.x argument is accepted but not sent, and goes away in 2.0.0; `stacklevel` points the warning at the public method's caller."""
+    warnings.warn(
+        f"`{name}` on {method}() is deprecated and ignored: {reason}. It is removed in 2.0.0.{instead}",
+        DeprecationWarning,
+        stacklevel=stacklevel,
+    )
+
+
 def _warn_ignored_transaction_params(method: str, **deprecated: str | None) -> None:
     """Warn about the transaction-list args the SDK accepts but no longer sends: the endpoint pages by number and has no ordering, so the API answers either with a 400."""
     for name, value in deprecated.items():
-        if value:
-            replacement = " Pass `page=` instead." if name == "cursor" else ""
-            warnings.warn(
-                f"`{name}` on {method}() is deprecated and ignored: the transactions endpoint does not accept it.{replacement}",
-                DeprecationWarning,
-                stacklevel=3,
+        if value is not None:
+            _warn_deprecated_param(
+                method,
+                name,
+                "the transactions endpoint does not accept it",
+                " Pass `page=` instead." if name == "cursor" else "",
+                stacklevel=4,
             )
 
 
@@ -1326,8 +1338,8 @@ class TangoClient:
         Args:
             key: Contract key
             limit: Results per page (max 500)
-            cursor: Deprecated and ignored: transactions page by number, so pass `page` instead
-            ordering: Deprecated and ignored: transactions come in the API's own order
+            cursor: Deprecated and ignored, since transactions page by number; pass `page` instead. Removed in 2.0.0
+            ordering: Deprecated and ignored, since transactions come in the API's own order; removed in 2.0.0
             page: Page number, starting at 1; omitted, the API returns page 1
         """
         _warn_ignored_transaction_params(
@@ -1729,7 +1741,7 @@ class TangoClient:
         Args:
             key: IDV key
             limit: Results per page (max 500)
-            cursor: Deprecated and ignored: transactions page by number, so pass `page` instead
+            cursor: Deprecated and ignored, since transactions page by number; pass `page` instead. Removed in 2.0.0
             page: Page number, starting at 1; omitted, the API returns page 1
         """
         _warn_ignored_transaction_params("list_idv_transactions", cursor=cursor)
@@ -6077,9 +6089,9 @@ class TangoClient:
             opportunity_id: Solicitation UUID
             page: Page number
             limit: Results per page (max 100)
-            shape: Deprecated and ignored: the route is not shaped
-            flat: Deprecated and ignored: the route is not shaped
-            flat_lists: Deprecated and ignored: the route is not shaped
+            shape: Deprecated and ignored, since the route is not shaped; removed in 2.0.0
+            flat: Deprecated and ignored, since the route is not shaped; removed in 2.0.0
+            flat_lists: Deprecated and ignored, since the route is not shaped; removed in 2.0.0
             kind: Revision kind, plus ``enrichment``. Multi-value: use ``|``
             source_declared: Whether the portal's own amendment marker moved at
                 this emission. True on about 5% of revisions; everything else is
@@ -6087,12 +6099,10 @@ class TangoClient:
             observed_after: Observed on or after (YYYY-MM-DD)
             observed_before: Observed on or before (YYYY-MM-DD)
         """
-        for name, value in (("shape", shape), ("flat", flat), ("flat_lists", flat_lists)):
-            if value:
-                warnings.warn(
-                    f"`{name}` on list_sled_opportunity_revisions() is deprecated and ignored: the revisions endpoint is not shaped.",
-                    DeprecationWarning,
-                    stacklevel=2,
+        for name, passed in (("shape", shape is not None), ("flat", flat), ("flat_lists", flat_lists)):
+            if passed:
+                _warn_deprecated_param(
+                    "list_sled_opportunity_revisions", name, "the revisions endpoint is not shaped"
                 )
         params: dict[str, Any] = {"page": page, "limit": limit}
 
@@ -8087,15 +8097,20 @@ class TangoClient:
         top_k: int | None = None,
         include_extracted_text: bool | None = None,
     ) -> dict[str, Any]:
-        """Deprecated: the API retired attachment search, which answers 404; this method goes away in the next major version.
+        """Deprecated: the API retired attachment search, which answers 404; this method is removed in 2.0.0.
 
-        Sends only `q`; `top_k` and `include_extracted_text` are ignored, since the route reads neither.
+        Sends only `q`; `top_k` and `include_extracted_text` are ignored with a `DeprecationWarning` each, since the route reads neither.
         """
         warnings.warn(
-            "search_opportunity_attachments() is deprecated: the API retired attachment search and answers 404. It will be removed in the next major version.",
+            "search_opportunity_attachments() is deprecated: the API retired attachment search and answers 404. It is removed in 2.0.0.",
             DeprecationWarning,
             stacklevel=2,
         )
+        for name, value in (("top_k", top_k), ("include_extracted_text", include_extracted_text)):
+            if value is not None:
+                _warn_deprecated_param(
+                    "search_opportunity_attachments", name, "attachment search reads only `q`"
+                )
         if not q:
             raise TangoValidationError("search_opportunity_attachments(): q is required")
         return self._get("/api/opportunities/attachment-search/", {"q": q})

@@ -747,7 +747,7 @@ tx = client.list_idv_transactions("SOME_IDV_KEY", limit=100)
 tx_page_2 = client.list_idv_transactions("SOME_IDV_KEY", limit=100, page=2)
 ```
 
-Transactions page by number. `cursor` is deprecated and ignored, so pass `page`; `get_contract_transactions()` works the same way, and its `ordering` is deprecated and ignored too.
+Transactions page by number. `cursor` is deprecated and ignored, so pass `page`; `get_contract_transactions()` works the same way, and its `ordering` is deprecated and ignored too. Each emits a `DeprecationWarning` naming it and is removed in 2.0.0.
 
 ---
 
@@ -2037,7 +2037,7 @@ revisions = client.list_sled_opportunity_revisions(
 **Notes:**
 - `observed_at` is the scrape that saw the change, not the date the agency made it. No state portal emits amendment notices, so `kind` is Tango's inference from the diff on about 95% of revisions, resolution is that state's crawl cadence, and history starts when Tango began reading the jurisdiction.
 - Unlike the `revisions(*)` expand, this route serves `enrichment` rows — Tango's own detail fetch filling in coverage rather than an agency amendment. Pass `kind="enrichment"` for only those.
-- The route is not shaped: each row carries `observed_at`, `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`, and `shape`, `flat`, and `flat_lists` are deprecated and ignored. `changes` (the per-field before and after) is `None` when your plan doesn't include it; `changed_fields` names what moved at every plan.
+- The route is not shaped: each row carries `observed_at`, `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`, and `shape`, `flat`, and `flat_lists` are deprecated and ignored: each emits a `DeprecationWarning` naming it and is removed in 2.0.0. `changes` (the per-field before and after) is `None` when your plan doesn't include it; `changed_fields` names what moved at every plan.
 
 ### get_sled_coverage()
 
@@ -2724,7 +2724,7 @@ result = client.validate(identifier_type="uei", value="ABCDEF123456")
 
 ### search_opportunity_attachments()
 
-**Deprecated.** The API retired attachment search: the route answers 404 for every query. The method emits a `DeprecationWarning`, sends only `q`, and will be removed in the next major version.
+**Deprecated.** The API retired attachment search: the route answers 404 for every query. The method emits a `DeprecationWarning`, sends only `q`, and is removed in 2.0.0.
 
 ```python
 results = client.search_opportunity_attachments(q="cybersecurity")
@@ -2732,8 +2732,8 @@ results = client.search_opportunity_attachments(q="cybersecurity")
 
 **Parameters:**
 - `q` (str): Search query (required)
-- `top_k` (int, optional): Deprecated and ignored
-- `include_extracted_text` (bool, optional): Deprecated and ignored
+- `top_k` (int, optional): Deprecated and ignored, with a `DeprecationWarning`; removed in 2.0.0
+- `include_extracted_text` (bool, optional): Deprecated and ignored, with a `DeprecationWarning`; removed in 2.0.0
 
 **Returns:** dict with search results; in practice the call raises `TangoNotFoundError`
 
@@ -3104,7 +3104,7 @@ entity = client.get_entity("UEI_KEY", shape=ShapeConfig.ENTITIES_COMPREHENSIVE)
 | `ITDASHBOARD_INVESTMENTS_COMPREHENSIVE` | `get_itdashboard_investment` | Full investment fields: uii, agency_code, agency_name, bureau_code, bureau_name, investment_title, type_of_investment, part_of_it_portfolio, updated_time, url |
 | `SLED_OPPORTUNITIES_MINIMAL` | `list_sled_opportunities` | opportunity_id, solicitation_number, solicitation_type, title, state, jurisdiction, agency, status, status_reason, delisted_at, posted_date, response_deadline, source_url, has_documents, first_seen_at, last_change_seen_at (no `description` — detail-only on the API) |
 | `SLED_OPPORTUNITIES_COMPREHENSIVE` | `get_sled_opportunity` | Full solicitation with description, the raw portal status, the delisting timestamp, both deadlines, bid opening, category codes, and organization / contact / meta / attachments / revisions |
-| `SLED_REVISIONS_MINIMAL` | none (deprecated) | Deprecated: the revisions endpoint is not shaped, so no method sends it. Reading it emits a `DeprecationWarning`. |
+| `SLED_REVISIONS_MINIMAL` | none (deprecated) | Deprecated: the revisions endpoint is not shaped, so no method sends it. Reading it emits a `DeprecationWarning`; removed in 2.0.0. |
 | `SLED_FORECASTS_MINIMAL` | `list_sled_forecasts` | forecast_id, state, agency, title, estimated_advertisement_date, estimated_advertisement_raw, procurement_category, procurement_method, contract_number, incumbent_name, source_url, estimated_value(*) |
 | `SLED_FORECASTS_COMPREHENSIVE` | `get_sled_forecast` | Full forecast with description, contract_term, mbe_dbe_goal, delivery_location, and organization / contact / estimated_value |
 

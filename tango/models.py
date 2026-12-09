@@ -2117,10 +2117,10 @@ class ShapeConfig:
         "organization(*),contact(*),meta(*),attachments(*),revisions(*)"
     )
 
-    # Not shaped by the API, so no method sends it; removed in the next major version.
+    # Not shaped by the API, so no method sends it.
     SLED_REVISIONS_MINIMAL = _DeprecatedShape(
         "observed_at,sequence,kind,changed_fields,source_declared",
-        "the SLED revisions endpoint is not shaped, so list_sled_opportunity_revisions() no longer sends it.",
+        "the SLED revisions endpoint is not shaped, so list_sled_opportunity_revisions() no longer sends it. It is removed in 2.0.0.",
     )
 
     # Default for list_sled_forecasts()

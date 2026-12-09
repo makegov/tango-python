@@ -2858,3 +2858,59 @@ class TestAgencyFilterDiagnostics:
             client.list_contracts(awarding_agency="HUDD")
 
         assert "HUDD" in str(excinfo.value)
+
+
+class TestDeprecatedParams:
+    @pytest.mark.parametrize(
+        ("method", "args", "kwargs", "name"),
+        [
+            ("get_contract_transactions", ("C-1",), {"cursor": "abc"}, "cursor"),
+            ("get_contract_transactions", ("C-1",), {"ordering": "-action_date"}, "ordering"),
+            ("list_idv_transactions", ("IDV-1",), {"cursor": "abc"}, "cursor"),
+            ("list_sled_opportunity_revisions", ("O1",), {"shape": ""}, "shape"),
+            ("list_sled_opportunity_revisions", ("O1",), {"flat": True}, "flat"),
+            ("list_sled_opportunity_revisions", ("O1",), {"flat_lists": True}, "flat_lists"),
+            ("search_opportunity_attachments", ("cyber",), {"top_k": 5}, "top_k"),
+            (
+                "search_opportunity_attachments",
+                ("cyber",),
+                {"include_extracted_text": False},
+                "include_extracted_text",
+            ),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_each_warns_by_name_with_its_removal_version(
+        self, mock_request, method, args, kwargs, name
+    ):
+        _stub_empty_page(mock_request)
+
+        with pytest.warns(DeprecationWarning) as record:
+            getattr(TangoClient(api_key="k"), method)(*args, **kwargs)
+
+        named = [str(w.message) for w in record if str(w.message).startswith(f"`{name}`")]
+        assert len(named) == 1
+        assert f"`{name}` on {method}() is deprecated and ignored" in named[0]
+        assert "removed in 2.0.0" in named[0]
+        assert record[0].filename == __file__
+        assert name not in mock_request.call_args.kwargs["params"]
+
+    @pytest.mark.parametrize(
+        ("method", "args"),
+        [
+            ("get_contract_transactions", ("C-1",)),
+            ("list_idv_transactions", ("IDV-1",)),
+            ("list_sled_opportunity_revisions", ("O1",)),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_no_warning_when_none_is_passed(self, mock_request, method, args):
+        _stub_empty_page(mock_request)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            getattr(TangoClient(api_key="k"), method)(*args)
+
+    def test_the_retired_method_and_constant_name_2_0_0(self):
+        with pytest.warns(DeprecationWarning, match=r"removed in 2\.0\.0"):
+            ShapeConfig.SLED_REVISIONS_MINIMAL
