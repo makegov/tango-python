@@ -1,5 +1,7 @@
 """Tests for `TangoClient`'s HTTP layer: client options, request encoding, and how transport failures surface."""
 
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from unittest.mock import Mock, patch
 
 import httpx
@@ -351,3 +353,23 @@ class TestRetries:
 
         assert url == "https://files.example.com/a.pdf"
         assert mock_request.call_count == 2
+
+    @patch("tango.client.httpx.Client.request")
+    def test_honors_a_retry_after_http_date(self, mock_request, retry_sleep):
+        soon = format_datetime(datetime.now(UTC) + timedelta(seconds=5), usegmt=True)
+        mock_request.side_effect = [_status(503, headers={"Retry-After": soon}), _ok()]
+
+        TangoClient(api_key="k").list_agencies()
+
+        assert 3.0 <= retry_sleep.call_args.args[0] <= 5.0
+
+    @pytest.mark.parametrize("retry_after", ["soon", ""])
+    @patch("tango.client.httpx.Client.request")
+    def test_an_unusable_retry_after_falls_back_to_backoff(
+        self, mock_request, retry_sleep, retry_after
+    ):
+        mock_request.side_effect = [_status(503, headers={"Retry-After": retry_after}), _ok()]
+
+        TangoClient(api_key="k").list_agencies()
+
+        retry_sleep.assert_called_once_with(0.25)
