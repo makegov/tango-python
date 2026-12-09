@@ -858,6 +858,38 @@ class TestTangoClient:
         assert account["source_anomalies"] == [{"code": "some_future_code"}]
         assert account["account_category"] == "budgetary"
 
+    @patch("tango.client.httpx.Client.request")
+    def test_list_budget_accounts_default_shape_carries_attribution_fields(self, mock_request):
+        mock_response = Mock()
+        mock_response.is_success = True
+        mock_response.json.return_value = {
+            "count": 1,
+            "next": None,
+            "results": [
+                {
+                    "id": 7,
+                    "attribution_status": "estimated",
+                    "attribution_confidence": "low",
+                    "contract_obligated_estimated": "1250000.00",
+                }
+            ],
+        }
+        mock_response.content = b"{}"
+        mock_request.return_value = mock_response
+
+        page = TangoClient(api_key="test-key").list_budget_accounts()
+
+        sent = mock_request.call_args.kwargs["params"]["shape"].split(",")
+        assert sent[
+            sent.index("contract_obligated") + 1 : sent.index("contract_obligated") + 4
+        ] == [
+            "attribution_status",
+            "attribution_confidence",
+            "contract_obligated_estimated",
+        ]
+        assert page.results[0]["attribution_status"] == "estimated"
+        assert page.results[0]["contract_obligated_estimated"] == "1250000.00"
+
     @pytest.mark.parametrize(
         ("method", "route", "filters"),
         [

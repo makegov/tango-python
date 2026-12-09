@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`create_webhook_alert()` documents the frequencies the API accepts: `realtime`, `daily`, and `custom`.** It listed `weekly`, which the API rejects.
 - **`list_api_keys()` is annotated `list[dict[str, Any]]`.** The endpoint returns a bare array of `{name, key, created, is_active}`, not a dict; the value returned is unchanged.
 - **`list_organizations(type=...)` takes a list and sends it as repeated `type` keys.** The API reads several types that way and silently ignores `"A|B"`, so several types could not be requested before.
+- **`ShapeConfig.BUDGET_ACCOUNTS_MINIMAL` matches the API default it mirrors.** It adds `attribution_status`, `attribution_confidence`, and `contract_obligated_estimated`, so `list_budget_accounts()` and `get_budget_account()` return the data-quality signal by default.
 
 ## [1.21.0] - 2026-10-29
 
