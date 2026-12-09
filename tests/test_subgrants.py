@@ -1,5 +1,6 @@
 """Tests for the subgrant endpoints (`/api/assistance/subgrants/` and its per-award and per-entity lists)."""
 
+import inspect
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -44,6 +45,25 @@ LISTS = [
     ),
     ("list_entity_subgrants", "UEI123456789", "/api/entities/UEI123456789/subgrants/", "key"),
 ]
+
+CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
+
+# The contract publishes one per-award subgrant entry; the four per-award routes share its viewset.
+CONTRACT_ENTRY = {
+    "list_subgrants": "assistance/subgrants",
+    "list_assistance_grant_subgrants": "assistance_direct_payments_subgrants",
+    "list_assistance_loan_subgrants": "assistance_direct_payments_subgrants",
+    "list_assistance_direct_payment_subgrants": "assistance_direct_payments_subgrants",
+    "list_assistance_other_subgrants": "assistance_direct_payments_subgrants",
+    "list_entity_subgrants": "entities_subgrants",
+}
+
+SAMPLE = {
+    "str | None": "W911NF2510001",
+    "str | list[str] | None": "grant|loan",
+    "int | None": 2025,
+    "bool | None": True,
+}
 
 FILTERS = {
     "assistance_listing": "12.300",
@@ -130,13 +150,25 @@ class TestSubgrantLists:
         }
 
     @pytest.mark.parametrize(("method", "parent", "route", "key_arg"), LISTS)
-    def test_filters_match_the_api_contract(self, method, parent, route, key_arg):
-        contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
-        accepted = set(contract["resources"]["assistance/subgrants"]["runtime"]["filter_params"])
+    @patch("tango.client.httpx.Client.request")
+    def test_each_named_filter_is_a_param_the_route_reads(
+        self, mock_request, method, parent, route, key_arg
+    ):
+        _mock(mock_request)
+        named = [
+            param
+            for param in inspect.signature(getattr(TangoClient, method)).parameters.values()
+            if param.kind is param.KEYWORD_ONLY
+        ]
 
-        sent = set(FILTERS) - {"ordering"} | {"key"}
+        _call(method, parent, **{param.name: SAMPLE[str(param.annotation)] for param in named})
 
-        assert sent == accepted
+        runtime = CONTRACT["resources"][CONTRACT_ENTRY[method]]["runtime"]
+        read = set(runtime["filter_params"])
+        if runtime["ordering_fields"] or runtime["ordering_aliases"]:
+            read.add("ordering")
+        sent = set(mock_request.call_args.kwargs["params"]) - {"page", "limit", "shape"}
+        assert sent == read
 
     @pytest.mark.parametrize(("method", "parent", "route", "key_arg"), LISTS)
     @patch("tango.client.httpx.Client.request")
