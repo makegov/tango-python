@@ -5890,7 +5890,7 @@ class TangoClient:
         on_off_budget: str | None = None,
         subfunction_code: str | None = None,
         account_category: str | None = None,
-        account_category_in: str | None = None,
+        account_category_in: str | list[str] | None = None,
         data_through_period: int | None = None,
         data_through_period_gte: int | None = None,
         data_through_period_lte: int | None = None,
@@ -5979,6 +5979,13 @@ class TangoClient:
         agency: str | None = None,
         *,
         joiner: str = ".",
+        agency_code_in: str | list[str] | None = None,
+        bea_category_in: str | list[str] | None = None,
+        bureau_name_icontains: str | None = None,
+        bureau_name_in: str | list[str] | None = None,
+        federal_account_symbol_in: str | list[str] | None = None,
+        fiscal_year_in: str | list[int] | None = None,
+        subfunction_code_in: str | list[str] | None = None,
     ) -> PaginatedResponse:
         """List budget accounts (`/api/budget/accounts/`).
 
@@ -6007,8 +6014,14 @@ class TangoClient:
             account_category: Account category (exact), e.g. ``budgetary`` or
                 ``credit_financing``. Treat the value as an open string; new
                 categories may be added.
-            account_category_in: Comma-separated account categories to match
-                any of, e.g. ``"budgetary,credit_financing"``.
+            account_category_in: Account categories to match any of, as a list or a comma-separated string, e.g. ``"budgetary,credit_financing"``.
+            agency_code_in: Agency codes to match any of, as a list or a comma-separated string.
+            bea_category_in: BEA categories to match any of, as a list or a comma-separated string.
+            bureau_name_icontains: Bureau name contains (case-insensitive).
+            bureau_name_in: Bureau names to match any of, as a list or a comma-separated string.
+            federal_account_symbol_in: Federal account symbols to match any of, as a list or a comma-separated string.
+            fiscal_year_in: Fiscal years to match any of, as a list or a comma-separated string.
+            subfunction_code_in: Subfunction codes to match any of, as a list or a comma-separated string.
             data_through_period: File A period (1-12) the account-year's figures run through (exact). Also ``data_through_period_gte`` / ``data_through_period_lte``; a value below 12 means a partial year.
             data_through_period_isnull: ``True`` for accounts with no File A data, ``False`` for accounts with it.
             requested_ba: President's-budget requested BA (exact). Also
@@ -6082,6 +6095,13 @@ class TangoClient:
             ("subfunction_code", subfunction_code),
             ("account_category", account_category),
             ("account_category__in", account_category_in),
+            ("agency_code__in", agency_code_in),
+            ("bea_category__in", bea_category_in),
+            ("bureau_name__icontains", bureau_name_icontains),
+            ("bureau_name__in", bureau_name_in),
+            ("federal_account_symbol__in", federal_account_symbol_in),
+            ("fiscal_year__in", fiscal_year_in),
+            ("subfunction_code__in", subfunction_code_in),
             ("data_through_period", data_through_period),
             ("data_through_period__gte", data_through_period_gte),
             ("data_through_period__lte", data_through_period_lte),

@@ -77,3 +77,31 @@ class TestSubawardSubRouteFilters:
             "ordering": "-last_modified_date",
             **SUBAWARD_FILTERS,
         }
+
+
+class TestBudgetAccountInFilters:
+    @patch("tango.client.httpx.Client.request")
+    def test_in_filters_go_out_comma_joined(self, mock_request):
+        params = _sent(
+            mock_request,
+            "list_budget_accounts",
+            agency_code_in=["012", "097"],
+            bea_category_in="mandatory,discretionary",
+            bureau_name_icontains="forest",
+            bureau_name_in=["Forest Service", "Farm Service Agency"],
+            federal_account_symbol_in=["012-1106", "012-1115"],
+            fiscal_year_in=[2024, 2025],
+            subfunction_code_in=["302"],
+            account_category_in=["budgetary", "credit_financing"],
+        )
+
+        assert {k: v for k, v in params.items() if "__" in k} == {
+            "agency_code__in": "012,097",
+            "bea_category__in": "mandatory,discretionary",
+            "bureau_name__icontains": "forest",
+            "bureau_name__in": "Forest Service,Farm Service Agency",
+            "federal_account_symbol__in": "012-1106,012-1115",
+            "fiscal_year__in": "2024,2025",
+            "subfunction_code__in": "302",
+            "account_category__in": "budgetary,credit_financing",
+        }

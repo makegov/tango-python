@@ -4,15 +4,6 @@
     "entities": [
       "cage"
     ],
-    "budget/accounts": [
-      "agency_code__in",
-      "bea_category__in",
-      "bureau_name__icontains",
-      "bureau_name__in",
-      "federal_account_symbol__in",
-      "fiscal_year__in",
-      "subfunction_code__in"
-    ],
     "exclusions": [
       "is_fascsa_order"
     ],

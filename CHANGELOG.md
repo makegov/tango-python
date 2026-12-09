@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`shape`, `flat`, `flat_lists`, and `joiner` on `get_agency()`, `list_offices()`, `list_departments()`, `list_entity_lcats()`, and `list_idv_lcats()`.** Keyword-only and unset by default. `get_agency()` returns the shaped dict when given a `shape` and an `Agency` otherwise.
 - **`key` on `list_contracts()`, `list_idvs()`, `list_otas()`, and `list_otidvs()`, `id` on `list_forecasts()`, and `opportunity_id` on `list_opportunities()`.** Each filters by the identifier the detail route takes, OR several with `|`. Keyword-only and unset by default.
 - **Subaward filters on `get_contract_subawards()` and `list_entity_subawards()`**: `award_key`, `awarding_agency`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `prime_uei`, `recipient`, and `sub_uei`, as on `list_subawards()`. Keyword-only and unset by default.
+- **`agency_code_in`, `bea_category_in`, `bureau_name_icontains`, `bureau_name_in`, `federal_account_symbol_in`, `fiscal_year_in`, and `subfunction_code_in` on `list_budget_accounts()`.** The `*_in` filters take a list or a comma-separated string; `account_category_in` takes a list too. Keyword-only and unset by default.
 
 ### Changed
 

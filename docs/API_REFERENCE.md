@@ -2167,7 +2167,9 @@ accounts = client.list_budget_accounts(
 - `on_off_budget` - On/off budget flag (exact)
 - `subfunction_code` - Subfunction code (exact)
 - `account_category` - Account category (exact): `budgetary` or `credit_financing` today; treat it as an open string
-- `account_category_in` - Comma-separated account categories to match any of (e.g. `"budgetary,credit_financing"`)
+- `account_category_in` - Account categories to match any of, as a list or a comma-separated string (e.g. `"budgetary,credit_financing"`)
+- `agency_code_in`, `bea_category_in`, `bureau_name_in`, `federal_account_symbol_in`, `fiscal_year_in`, `subfunction_code_in` (keyword-only) - Values to match any of, as a list or a comma-separated string; sent as the API's `*__in` filters
+- `bureau_name_icontains` (keyword-only) - Bureau name contains (case-insensitive)
 - `data_through_period` - File A period (1-12) the account-year's figures run through (exact); below 12 the year is partial
 - `data_through_period_gte` / `data_through_period_lte` - `data_through_period` range
 - `data_through_period_isnull` - `True` for accounts with no File A data, `False` for accounts with it
