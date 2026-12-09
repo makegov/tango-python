@@ -31,9 +31,9 @@ All API errors inherit from this class.
 | `status_code` | `int \| None` | HTTP status code |
 | `response_data` | `dict` | Parsed response body (credentials redacted); `{}` when the body is empty or not JSON, such as a proxy's HTML error page |
 | `message` | `str` | Human-readable error message |
-| `detail` | `str \| None` | The API's explanation, naming the offending parameter or field |
-| `code` | `str \| None` | The API's stable error code, e.g. `unknown_query_param`, `invalid_value`, `tier_required`, `page_out_of_range` |
-| `issues` | `list[dict]` | One entry per rejected parameter or shape path: `path`, `location` (`query`, `shape`, or `body`), `reason`, and `suggestion` when the API has one; `[]` when the body has none |
+| `detail` | `str \| None` | The API's explanation: the body's `detail`, or its `error` when it has no `detail` |
+| `code` | `str \| None` | The API's stable error code, such as `tier_required` on a plan gate; `None` when the body has none |
+| `issues` | `list[dict]` | One entry per rejected shape path, as `{path, reason}`; `[]` when the body has none |
 
 ```python
 from tango import TangoClient
@@ -46,6 +46,20 @@ try:
 except TangoAPIError as e:
     print(f"API error {e.status_code}: {e.message}")
 ```
+
+### What the API sends today
+
+Most error bodies are `{"error": "<message>"}`, which the SDK exposes as `detail`. Only a plan gate (`403`, `"code": "tier_required"`) carries a `code`, and only a shape error carries `issues`, each `{"path": ..., "reason": ...}`:
+
+| Error | Body |
+|---|---|
+| Unknown query parameter (400) | `{"error": "Unknown query parameter: 'fiscal_yaer'. Did you mean: 'fiscal_yaer' -> 'fiscal_year'?"}` |
+| Invalid shape (400) | `{"error": "Invalid shape", "issues": [{"path": "recipient.uie", "reason": "unknown_field"}], "available_fields": {...}}` |
+| Plan gate (403) | `{"error": "This endpoint requires Small tier or above. Your current tier is Free.", "code": "tier_required", "required_tier": "Small", "current_tier": "Free", "upgrade_url": "..."}` |
+| Not found (404) | ``{"error": "Unable to find contract matching `CONT_AWD_X`."}`` |
+| Rate limited (429) | `{"detail": "Rate limit exceeded for burst. Please try again in 45 seconds.", "wait_in_seconds": 45}` |
+
+A `code` on every error, and `issues` with `location` and `suggestion` for rejected query parameters, arrive with makegov/tango#4385. Until then, branch on `code` only for `tier_required`, and treat `issues` as possibly empty.
 
 ### TangoAuthError (401)
 
@@ -76,17 +90,17 @@ except TangoNotFoundError:
 
 ### TangoValidationError (400)
 
-Raised for invalid request parameters (bad date format, unknown filter, etc.). Branch on `code` rather than the message text, and read `issues` for every rejected parameter.
+Raised for invalid request parameters (bad date format, unknown filter, invalid shape, etc.). `detail` carries the API's message; a shape error also lists each rejected path in `issues`.
 
 ```python
 from tango.exceptions import TangoValidationError
 
 try:
-    resp = client.list_contracts(limit=10)
+    resp = client.list_contracts(award_date_gte="2026-13-01", limit=10)
 except TangoValidationError as e:
-    if e.code == "unknown_query_param":
-        for issue in e.issues:
-            print(f"{issue['path']} is not accepted; try {issue.get('suggestion')}")
+    print(e.detail)
+    for issue in e.issues:
+        print(f"{issue['path']}: {issue['reason']}")
 ```
 
 ### TangoRateLimitError (429)

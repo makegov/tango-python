@@ -1,8 +1,10 @@
 """Tests for TangoClient"""
 
+import json
 import warnings
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import httpx
@@ -1505,6 +1507,47 @@ class TestDynamicModelsConvenienceMethods:
 # ============================================================================
 
 
+CONTRACT_SHAPE = json.loads(
+    (Path(__file__).resolve().parents[1] / "contracts" / "filter_shape_contract.json").read_text(
+        encoding="utf-8"
+    )
+)["resources"]["contracts"]["runtime"]["shape"]
+
+
+def _available_fields(tree):
+    """`available_fields` as the API renders a route's shape tree in a shape error."""
+    return {
+        "fields": sorted(set(tree["fields"]) | set(tree["expands"])),
+        "expands": {
+            name: _available_fields(child) for name, child in sorted(tree["expands"].items())
+        },
+        "wildcard_fields": False,
+    }
+
+
+# Error bodies as the API sends them today (tango src/api/lib/exceptions.py, permissions.py, throttles.py, views/errors.py).
+PROD_UNKNOWN_PARAM = {
+    "error": "Unknown query parameter: 'fiscal_yaer'. Did you mean: 'fiscal_yaer' -> 'fiscal_year'?"
+}
+PROD_SHAPE_ERROR = {
+    "error": "Invalid shape",
+    "issues": [{"path": "recipient.uie", "reason": "unknown_field"}],
+    "available_fields": _available_fields(CONTRACT_SHAPE),
+}
+PROD_TIER_REQUIRED = {
+    "error": "This endpoint requires Small tier or above. Your current tier is Free.",
+    "code": "tier_required",
+    "required_tier": "Small",
+    "current_tier": "Free",
+    "upgrade_url": "https://docs.makegov.com/getting-started/pricing/",
+}
+PROD_NOT_FOUND = {"error": "Unable to find contract matching `CONT_AWD_X`."}
+PROD_THROTTLED = {
+    "detail": "Rate limit exceeded for burst. Please try again in 45 seconds.",
+    "wait_in_seconds": 45,
+}
+
+
 class TestErrorHandling:
     """Test all error handling paths"""
 
@@ -1514,8 +1557,8 @@ class TestErrorHandling:
         mock_response = Mock()
         mock_response.is_success = False
         mock_response.status_code = 400
-        mock_response.content = b'{"error": "invalid params"}'
-        mock_response.json.return_value = {"error": "invalid params"}
+        mock_response.content = b"{}"
+        mock_response.json.return_value = PROD_UNKNOWN_PARAM
         mock_request.return_value = mock_response
 
         client = TangoClient(api_key="test-key")
@@ -1524,7 +1567,7 @@ class TestErrorHandling:
             client.list_agencies()
 
         assert exc_info.value.status_code == 400
-        assert exc_info.value.response_data == {"error": "invalid params"}
+        assert exc_info.value.response_data == PROD_UNKNOWN_PARAM
 
     @patch("tango.client.httpx.Client.request")
     def test_400_structured_shape_error(self, mock_request):
@@ -1563,8 +1606,8 @@ class TestErrorHandling:
         mock_response = Mock()
         mock_response.is_success = False
         mock_response.status_code = 400
-        mock_response.content = b'{"error": "invalid params"}'
-        mock_response.json.return_value = {"error": "invalid params"}
+        mock_response.content = b"{}"
+        mock_response.json.return_value = PROD_UNKNOWN_PARAM
         mock_request.return_value = mock_response
 
         client = TangoClient(api_key="test-key")
@@ -1837,60 +1880,80 @@ class TestErrorHandling:
         assert exc_info.value.code is None
         assert exc_info.value.issues == []
 
-    @patch("tango.client.httpx.Client.request")
-    def test_400_error_body_surfaces_detail_code_and_issues(self, mock_request):
-        body = {
-            "detail": "Unknown query parameter 'awarding_agnecy'. Did you mean 'awarding_agency'?",
-            "error": "Unknown query parameter 'awarding_agnecy'. Did you mean 'awarding_agency'?",
-            "code": "unknown_query_param",
-            "issues": [
-                {
-                    "path": "awarding_agnecy",
-                    "location": "query",
-                    "reason": "unknown_query_param",
-                    "suggestion": "awarding_agency",
-                }
-            ],
-        }
-        mock_request.return_value = httpx.Response(400, json=body)
-
-        with pytest.raises(TangoValidationError) as exc_info:
-            TangoClient(api_key="test-key").list_contracts(limit=1)
-
-        err = exc_info.value
-        assert str(err) == (
-            "Invalid request parameters: Unknown query parameter 'awarding_agnecy'. "
-            "Did you mean 'awarding_agency'?: awarding_agnecy (unknown_query_param)"
-        )
-        assert err.detail == body["detail"]
-        assert err.code == "unknown_query_param"
-        assert err.issues == body["issues"]
-        assert err.response_data == body
-
     @pytest.mark.parametrize(
-        ("status", "error_class", "code"),
+        ("status", "body", "error_class", "message", "detail", "code", "issues"),
         [
-            (401, TangoAuthError, "not_authenticated"),
-            (403, TangoAPIError, "tier_required"),
-            (404, TangoNotFoundError, "page_out_of_range"),
-            (429, TangoRateLimitError, "throttled"),
-            (503, TangoAPIError, "maintenance"),
+            (
+                400,
+                PROD_UNKNOWN_PARAM,
+                TangoValidationError,
+                f"Invalid request parameters: {PROD_UNKNOWN_PARAM['error']}",
+                PROD_UNKNOWN_PARAM["error"],
+                None,
+                [],
+            ),
+            (
+                400,
+                PROD_SHAPE_ERROR,
+                TangoValidationError,
+                "Invalid request parameters: Invalid shape: recipient.uie (unknown_field)",
+                "Invalid shape",
+                None,
+                [{"path": "recipient.uie", "reason": "unknown_field"}],
+            ),
+            (
+                403,
+                PROD_TIER_REQUIRED,
+                TangoAPIError,
+                f"API request failed with status 403: {PROD_TIER_REQUIRED['error']}",
+                PROD_TIER_REQUIRED["error"],
+                "tier_required",
+                [],
+            ),
+            (
+                404,
+                PROD_NOT_FOUND,
+                TangoNotFoundError,
+                "Resource not found",
+                PROD_NOT_FOUND["error"],
+                None,
+                [],
+            ),
+            (
+                429,
+                PROD_THROTTLED,
+                TangoRateLimitError,
+                PROD_THROTTLED["detail"],
+                PROD_THROTTLED["detail"],
+                None,
+                [],
+            ),
         ],
     )
     @patch("tango.client.httpx.Client.request")
-    def test_error_body_detail_and_code_on_every_status(
-        self, mock_request, status, error_class, code
+    def test_prod_error_bodies(
+        self, mock_request, status, body, error_class, message, detail, code, issues
     ):
-        body = {"detail": f"{code} happened.", "error": f"{code} happened.", "code": code}
         mock_request.return_value = httpx.Response(status, json=body)
 
         with pytest.raises(error_class) as exc_info:
-            TangoClient(api_key="test-key").list_agencies()
+            TangoClient(api_key="test-key", retries=0).get_contract("CONT_AWD_X")
 
-        assert exc_info.value.status_code == status
-        assert exc_info.value.detail == f"{code} happened."
-        assert exc_info.value.code == code
-        assert exc_info.value.response_data == body
+        err = exc_info.value
+        assert type(err) is error_class
+        assert str(err) == message
+        assert err.status_code == status
+        assert err.detail == detail
+        assert err.code == code
+        assert err.issues == issues
+        assert err.response_data == body
+
+    def test_a_prod_shape_error_carries_the_routes_fields(self):
+        error = TangoValidationError("Invalid shape", 400, PROD_SHAPE_ERROR)
+
+        assert error.available_fields is not None
+        assert "recipient" in error.available_fields["fields"]
+        assert "uei" in error.available_fields["expands"]["recipient"]["fields"]
 
     @patch("tango.client.httpx.Client.request")
     def test_network_error(self, mock_request):

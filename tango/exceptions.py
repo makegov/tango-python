@@ -24,22 +24,24 @@ class TangoAPIError(Exception):
 
     @property
     def detail(self) -> str | None:
-        """The API's human-readable explanation, naming the offending parameter or field."""
-        val = self.response_data.get("detail")
-        return val if isinstance(val, str) else None
+        """The API's human-readable explanation: the body's `detail`, or its `error` when it has no `detail`, which is how most errors arrive today."""
+        for key in ("detail", "error"):
+            val = self.response_data.get(key)
+            if isinstance(val, str):
+                return val
+        return None
 
     @property
     def code(self) -> str | None:
-        """The API's stable machine-readable error code, e.g. `unknown_query_param`, `invalid_value`, or `tier_required`."""
+        """The API's stable machine-readable error code, such as `tier_required` on a plan gate; `None` when the body has none, as most do today."""
         val = self.response_data.get("code")
         return val if isinstance(val, str) else None
 
     @property
     def issues(self) -> list[dict[str, Any]]:
-        """Structured issues from the API response, one per rejected parameter or shape path.
+        """Structured issues from the API response, one per rejected parameter or shape path; `[]` when the body has none.
 
-        Each entry carries `path`, `location` (`query`, `shape`, or `body`) and `reason`, plus `suggestion` when the API has one, e.g. `{"path": "awarding_agnecy", "location": "query", "reason": "unknown_query_param", "suggestion": "awarding_agency"}`.
-        Empty list when the response carried no structured issues.
+        Today only a shape error sends them, each as `{"path": "recipient.uie", "reason": "unknown_field"}`; later API releases add `location` and `suggestion` and send them for rejected query parameters too.
         """
         val = self.response_data.get("issues")
         if not isinstance(val, list):

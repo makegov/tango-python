@@ -3136,9 +3136,11 @@ Base exception for all Tango API errors.
 - `message` (str): Error message
 - `status_code` (int, optional): HTTP status code
 - `response_data` (dict): Parsed response body; `{}` when the body is empty or not JSON
-- `detail` (str, optional): The API's explanation, naming the offending parameter or field
-- `code` (str, optional): The API's stable error code, e.g. `unknown_query_param`, `invalid_value`, `tier_required`, `page_out_of_range`
-- `issues` (list of dict): One entry per rejected parameter or shape path (`path`, `location`, `reason`, and `suggestion` when the API has one); `[]` when the body has none
+- `detail` (str, optional): The API's explanation: the body's `detail`, or its `error` when it has no `detail`
+- `code` (str, optional): The API's stable error code, such as `tier_required` on a plan gate; `None` when the body has none
+- `issues` (list of dict): One entry per rejected shape path, as `{path, reason}`; `[]` when the body has none
+
+Today's API sends most errors as `{"error": "..."}`, `code` only on plan gates, and `issues` only on shape errors. `code` on every error and `issues` with `location` and `suggestion` for rejected query parameters arrive with makegov/tango#4385; see [Error Handling](ERRORS.md#what-the-api-sends-today).
 
 ### TangoAuthError
 
