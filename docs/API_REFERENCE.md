@@ -2215,6 +2215,7 @@ quarters = client.get_budget_account_quarters(12345, limit=25)
 - `id` (str | int): Budget account id.
 - `tas` (str, optional): Narrow to a single Treasury Account Symbol.
 - `limit` (int): Results per page (max 100).
+- `page` (int, keyword-only, optional): Page number, starting at 1; omitted, the API returns page 1.
 
 **Returns:** [PaginatedResponse](#paginatedresponse) of quarterly flow records.
 
@@ -2234,6 +2235,7 @@ recipients = client.get_budget_account_recipients(
 - `id` (str | int): Budget account id.
 - `funding_organization_id` (str, optional): Narrow to a single funding office (Organization UUID).
 - `limit` (int): Results per page (max 100).
+- `page` (int, keyword-only, optional): Page number, starting at 1; omitted, the API returns page 1.
 
 **Returns:** [PaginatedResponse](#paginatedresponse) of `(funding_office, recipient)` flow records.
 

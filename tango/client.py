@@ -5815,6 +5815,8 @@ class TangoClient:
         id: str | int,
         tas: str | None = None,
         limit: int = 25,
+        *,
+        page: int | None = None,
     ) -> PaginatedResponse:
         """Get quarterly TAS-grain flow for a budget account.
 
@@ -5824,8 +5826,11 @@ class TangoClient:
             id: Budget account id.
             tas: Narrow to a single Treasury Account Symbol.
             limit: Results per page (max 100).
+            page: Page number, starting at 1; omitted, the API returns page 1.
         """
         params: dict[str, Any] = {"limit": min(limit, 100)}
+        if page is not None:
+            params["page"] = page
         if tas:
             params["tas"] = tas
         data = self._get(f"/api/budget/accounts/{id}/quarters/", params)
@@ -5843,6 +5848,8 @@ class TangoClient:
         id: str | int,
         funding_organization_id: str | None = None,
         limit: int = 25,
+        *,
+        page: int | None = None,
     ) -> PaginatedResponse:
         """Get funding-office x recipient contract-flow detail for a budget account.
 
@@ -5853,8 +5860,11 @@ class TangoClient:
             funding_organization_id: Narrow to a single funding office
                 (Organization UUID).
             limit: Results per page (max 100).
+            page: Page number, starting at 1; omitted, the API returns page 1.
         """
         params: dict[str, Any] = {"limit": min(limit, 100)}
+        if page is not None:
+            params["page"] = page
         if funding_organization_id:
             params["funding_organization_id"] = funding_organization_id
         data = self._get(f"/api/budget/accounts/{id}/recipients/", params)

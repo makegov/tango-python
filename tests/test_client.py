@@ -838,6 +838,30 @@ class TestTangoClient:
         assert account["account_category"] == "budgetary"
 
     @pytest.mark.parametrize(
+        ("method", "route", "filters"),
+        [
+            ("get_budget_account_quarters", "quarters", {"tas": "012-1234"}),
+            ("get_budget_account_recipients", "recipients", {"funding_organization_id": "u-1"}),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_budget_account_sub_routes_send_page(self, mock_request, method, route, filters):
+        mock_response = Mock()
+        mock_response.is_success = True
+        mock_response.json.return_value = {"count": 0, "next": None, "results": []}
+        mock_response.content = b"{}"
+        mock_request.return_value = mock_response
+        client = TangoClient(api_key="test-key")
+
+        getattr(client, method)(7, **filters)
+        first_page = mock_request.call_args.kwargs["params"]
+        getattr(client, method)(7, page=3, **filters)
+
+        assert mock_request.call_args.kwargs["url"].endswith(f"/api/budget/accounts/7/{route}/")
+        assert first_page == {"limit": 25, **filters}
+        assert mock_request.call_args.kwargs["params"] == {"limit": 25, "page": 3, **filters}
+
+    @pytest.mark.parametrize(
         ("method", "args"),
         [("list_vehicles", ()), ("get_vehicle", ("11111111-1111-1111-1111-111111111111",))],
     )
