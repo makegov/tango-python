@@ -602,6 +602,10 @@ class TangoClient:
             raise TangoValidationError(
                 f"joiner={joiner!r} can occur inside a field name, so flat keys couldn't be split back apart; use punctuation such as '.', '/', or '__'"
             )
+        if joiner != _DEFAULT_JOINER and not flat:
+            raise TangoValidationError(
+                f"joiner={joiner!r} only applies with flat=True, which joins nested keys"
+            )
         if shape:
             params["shape"] = shape
         if flat:

@@ -155,6 +155,14 @@ class TestJoiner:
 
         mock_request.assert_not_called()
 
+    @pytest.mark.parametrize(("method", "args", "shape"), JOINER_ROUTES)
+    @patch("tango.client.httpx.Client.request")
+    def test_a_custom_joiner_without_flat_is_refused(self, mock_request, method, args, shape):
+        with pytest.raises(TangoValidationError, match="only applies with flat=True"):
+            _call(method, args, shape, joiner="__")
+
+        mock_request.assert_not_called()
+
     @pytest.mark.parametrize("joiner", ["/", "::", "__", "-_-"])
     @patch("tango.client.httpx.Client.request")
     def test_a_joiner_no_field_name_holds_unflattens_the_row(self, mock_request, joiner):
