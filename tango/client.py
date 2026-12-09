@@ -75,6 +75,8 @@ from tango.shapes import (
     build_parser_registry_from_client,
 )
 
+_DEFAULT_BASE_URL = "https://tango.makegov.com"
+
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
 _COUNT_TYPE_KEY = "_tango_count_type"
 
@@ -149,7 +151,7 @@ class TangoClient:
     def __init__(
         self,
         api_key: str | None = None,
-        base_url: str = "https://tango.makegov.com",
+        base_url: str | None = None,
         user_agent: str | None = None,
         extra_headers: dict[str, str] | None = None,
         *,
@@ -161,14 +163,14 @@ class TangoClient:
         Args:
             api_key: API key for authentication. If not provided, will attempt to load from
                     TANGO_API_KEY environment variable.
-            base_url: Base URL for the API
+            base_url: Base URL for the API. If not provided, reads the TANGO_BASE_URL environment variable, then falls back to https://tango.makegov.com.
             user_agent: Custom User-Agent header value.
             extra_headers: Additional headers to include in every request.
             timeout: Seconds to wait on each request before giving up, or an `httpx.Timeout` for per-phase limits. Defaults to 30.
         """
         # Load API key from environment if not provided
         self.api_key = api_key or os.getenv("TANGO_API_KEY")
-        self.base_url = base_url.rstrip("/")
+        self.base_url = (base_url or os.getenv("TANGO_BASE_URL") or _DEFAULT_BASE_URL).rstrip("/")
 
         # Build headers
         headers = {}

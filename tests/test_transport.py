@@ -82,3 +82,31 @@ class TestTransportErrors:
 
         with pytest.raises(TangoTimeoutError):
             TangoClient(api_key="k").get_ebuy_attachment_url("RFQ1", 1)
+
+
+class TestBaseUrl:
+    def test_reads_tango_base_url_when_none_is_passed(self, monkeypatch):
+        monkeypatch.setenv("TANGO_BASE_URL", "https://staging.example.com/")
+
+        assert TangoClient(api_key="k").base_url == "https://staging.example.com"
+
+    def test_an_explicit_base_url_wins_over_the_environment(self, monkeypatch):
+        monkeypatch.setenv("TANGO_BASE_URL", "https://staging.example.com")
+
+        assert TangoClient(api_key="k", base_url="https://other.example.com").base_url == (
+            "https://other.example.com"
+        )
+
+    def test_defaults_to_production(self, monkeypatch):
+        monkeypatch.delenv("TANGO_BASE_URL", raising=False)
+
+        assert TangoClient(api_key="k").base_url == "https://tango.makegov.com"
+
+    @patch("tango.client.httpx.Client.request")
+    def test_requests_go_to_the_environment_host(self, mock_request, monkeypatch):
+        monkeypatch.setenv("TANGO_BASE_URL", "https://staging.example.com")
+        mock_request.return_value = _ok()
+
+        TangoClient(api_key="k").list_agencies()
+
+        assert mock_request.call_args.kwargs["url"] == "https://staging.example.com/api/agencies/"

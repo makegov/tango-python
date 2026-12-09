@@ -56,7 +56,7 @@ client = TangoClient(api_key="your-api-key", base_url="https://custom.api.url")
 
 **Parameters:**
 - `api_key` (str, optional): Your Tango API key. If not provided, will load from `TANGO_API_KEY` environment variable.
-- `base_url` (str, optional): Base URL for the API. Defaults to `https://tango.makegov.com`.
+- `base_url` (str, optional): Base URL for the API. If not provided, reads the `TANGO_BASE_URL` environment variable, then defaults to `https://tango.makegov.com`.
 - `timeout` (float | httpx.Timeout, keyword-only): Seconds to wait on each request. Defaults to 30.
 
 ---

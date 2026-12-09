@@ -63,6 +63,8 @@ client = TangoClient(api_key="your-api-key")
 client = TangoClient()
 ```
 
+The base URL defaults to `https://tango.makegov.com`; pass `base_url=` or set `TANGO_BASE_URL` to point the client elsewhere.
+
 ## Core Concepts
 
 ### Dynamic Response Shaping

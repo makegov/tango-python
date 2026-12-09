@@ -11,7 +11,7 @@ from tango import TangoClient
 
 client = TangoClient(
     api_key="your-api-key",           # or set TANGO_API_KEY env var
-    base_url="https://tango.makegov.com",  # default
+    base_url="https://tango.makegov.com",  # or set TANGO_BASE_URL env var
     user_agent="my-app/1.0",          # optional custom User-Agent
     extra_headers={"X-Custom": "val"},  # optional additional headers
     timeout=30.0,                     # seconds per request (keyword-only)
@@ -21,7 +21,7 @@ client = TangoClient(
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `api_key` | `str \| None` | `None` | API key. Falls back to `TANGO_API_KEY` environment variable. |
-| `base_url` | `str` | `"https://tango.makegov.com"` | Base URL for the Tango API. |
+| `base_url` | `str \| None` | `None` | Base URL for the Tango API. Falls back to the `TANGO_BASE_URL` environment variable, then `"https://tango.makegov.com"`. |
 | `user_agent` | `str \| None` | `None` | Custom User-Agent string appended to the default. |
 | `extra_headers` | `dict[str, str] \| None` | `None` | Additional HTTP headers sent with every request. |
 | `timeout` | `float \| httpx.Timeout` | `30.0` | Keyword-only. Seconds to wait on each request, or an `httpx.Timeout` for separate connect, read, write, and pool limits. |

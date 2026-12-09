@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`alerts.award_announcement.match` is an alertable event type** (Tango API 5.14.0). `create_webhook_alert(query_type="award_announcement", ...)` works.
 - **`timeout=` on `TangoClient`.** Seconds to wait on each request, or an `httpx.Timeout` for per-phase limits. Keyword-only and defaults to 30, the value the client always used.
 - **`TangoTimeoutError`**, a `TangoAPIError` subclass raised when a request gets no response within the client's `timeout`. Timeouts raised a bare `TangoAPIError`; code catching that still catches this. Exported from `tango`.
+- **`TangoClient` reads `TANGO_BASE_URL`** when `base_url` isn't passed, before falling back to `https://tango.makegov.com`. Only the webhooks CLI read it before.
 
 ### Changed
 
