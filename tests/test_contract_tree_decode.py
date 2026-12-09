@@ -103,6 +103,9 @@ def _leaf_forms(resource: str, raw: str) -> list[Any]:
     """Each value a leaf can take: its scalar forms, or an object for a freeform or code-object path."""
     paths = OBSERVED[resource]
     entry = paths.get(raw)
+    if entry is None and "." in raw:
+        # A field the contract names inside a map the record collapsed takes the wildcard's forms.
+        entry = paths.get(raw.rsplit(".", 1)[0] + ".*")
     if entry is None or entry["non_null"] == 0:
         return [None]
     element = paths.get(f"{raw}[]") if "array" in entry["types"] else entry

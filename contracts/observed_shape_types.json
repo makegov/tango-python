@@ -13831,7 +13831,67 @@
       },
       "funding": {
         "is_list": false,
-        "kind": "map"
+        "kind": "object"
+      },
+      "funding.fy2020_contribution": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2020_internal_funding": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2021_contribution": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2021_internal_funding": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2022_contribution": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2022_internal_funding": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2023_contribution": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2023_internal_funding": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2024_contribution": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2024_internal_funding": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2025_contribution": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
+      },
+      "funding.fy2025_internal_funding": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "Decimal"
       },
       "funding_sources": {
         "is_list": true,

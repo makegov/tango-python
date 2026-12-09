@@ -9,7 +9,7 @@ Each path's SDK type comes from that record by one rule per concept, so a concep
 - money and ratios are `Decimal`, whether prod sends a number or a numeric string;
 - `Y`/`N` flags (FLAG_PATHS, whose values the pinned record doesn't carry) are `bool`;
 - dates are `date` and datetimes `datetime`; a path sending both is `datetime`;
-- an object sent as JSON text is an object, and a map keyed by data (`<map>.*`) or an upstream record (UPSTREAM_PATHS) is a map.
+- an object sent as JSON text is an object, and a map keyed by data (`<map>.*`) or an upstream record (UPSTREAM_PATHS) is a map, unless the contract names the map's fields, which then take the wildcard's type.
 
 A path no row filled or sent takes its type from tango's model field where UNOBSERVED names it, and is otherwise left out, so the overlay types it from its name.
 A sub-route's or nested copy's path takes the type of the path it copies, from every copy's rows together.
@@ -206,11 +206,23 @@ def freeform_prefixes(tree: dict[str, Any] | None, prefix: str = "") -> list[str
     return found
 
 
+def named_fields(tree: dict[str, Any] | None, prefix: str = "") -> dict[str, list[str]]:
+    """The fields the shape tree names under each of its expands, by path."""
+    found: dict[str, list[str]] = {}
+    for name, child in ((tree or {}).get("expands") or {}).items():
+        fields = [f for f in child.get("fields") or [] if f != "*"]
+        if fields:
+            found[f"{prefix}{name}"] = fields
+        found.update(named_fields(child, f"{prefix}{name}."))
+    return found
+
+
 def derive_resource(
     resource: str,
     paths: dict[str, dict[str, Any]],
     folded: dict[str, dict[str, dict[str, Any]]],
     freeform: list[str],
+    named: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     """Each of a resource's paths typed from the folded observation of the concept it copies."""
 
@@ -231,6 +243,17 @@ def derive_resource(
             continue
         path = raw.replace("[]", "")
         key = _bare(canonical(resource, raw))
+        if path in maps and f"{raw}.*" in paths and (named or {}).get(path):
+            # The contract fixes this object's fields; the record collapsed it only because their names look like data, so each named field takes the wildcard's type.
+            out[path] = {"is_list": "array" in own["types"], "kind": "object"}
+            wildcard = paths[f"{raw}.*"]
+            for field in (named or {})[path]:
+                out[f"{path}.{field}"] = {
+                    "is_list": False,
+                    "kind": "scalar",
+                    "type": scalar_type(resource, f"{path}.{field}", wildcard),
+                }
+            continue
         if path in maps:
             out[path] = {"is_list": "array" in own["types"], "kind": "map"}
             continue
@@ -273,7 +296,11 @@ def derive(pinned: dict[str, Any], contract: dict[str, Any]) -> dict[str, Any]:
     trees = {res: (r.get("runtime") or {}).get("shape") for res, r in contract["resources"].items()}
     folded = observations(pinned)
     return {
-        res: {"paths": derive_resource(res, paths, folded, freeform_prefixes(trees.get(res)))}
+        res: {
+            "paths": derive_resource(
+                res, paths, folded, freeform_prefixes(trees.get(res)), named_fields(trees.get(res))
+            )
+        }
         for res, paths in sorted(pinned["resources"].items())
     }
 

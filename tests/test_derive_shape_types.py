@@ -140,6 +140,23 @@ def test_a_map_keyed_by_data_keeps_no_key_paths(derive):
     assert paths == {"funding": {"is_list": False, "kind": "map"}}
 
 
+def test_a_collapsed_map_whose_fields_the_contract_names_keeps_them(derive):
+    tree = {
+        "fields": [],
+        "expands": {"funding": {"fields": ["fy2024_contribution"], "expands": {}}},
+    }
+
+    paths = derive.derive(
+        {"resources": {"widgets": {"funding": _entry("object"), "funding.*": _entry("number")}}},
+        {"resources": {"widgets": {"runtime": {"shape": tree}}}},
+    )["widgets"]["paths"]
+
+    assert paths == {
+        "funding": {"is_list": False, "kind": "object"},
+        "funding.fy2024_contribution": {"is_list": False, "kind": "scalar", "type": "Decimal"},
+    }
+
+
 def test_an_upstream_record_stays_a_map(derive, monkeypatch):
     monkeypatch.setattr(derive, "UPSTREAM_PATHS", {("widgets", "synopsis")})
 

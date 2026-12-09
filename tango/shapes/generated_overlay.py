@@ -429,6 +429,45 @@ FROM_SCHEMA: dict[str, FieldSchema] = {
     "truncated": FieldSchema(name="truncated", type=str, is_optional=True, is_list=False),
 }
 
+FUNDING_SCHEMA: dict[str, FieldSchema] = {
+    "fy2020_contribution": FieldSchema(
+        name="fy2020_contribution", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2020_internal_funding": FieldSchema(
+        name="fy2020_internal_funding", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2021_contribution": FieldSchema(
+        name="fy2021_contribution", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2021_internal_funding": FieldSchema(
+        name="fy2021_internal_funding", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2022_contribution": FieldSchema(
+        name="fy2022_contribution", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2022_internal_funding": FieldSchema(
+        name="fy2022_internal_funding", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2023_contribution": FieldSchema(
+        name="fy2023_contribution", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2023_internal_funding": FieldSchema(
+        name="fy2023_internal_funding", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2024_contribution": FieldSchema(
+        name="fy2024_contribution", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2024_internal_funding": FieldSchema(
+        name="fy2024_internal_funding", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2025_contribution": FieldSchema(
+        name="fy2025_contribution", type=Decimal, is_optional=True, is_list=False
+    ),
+    "fy2025_internal_funding": FieldSchema(
+        name="fy2025_internal_funding", type=Decimal, is_optional=True, is_list=False
+    ),
+}
+
 FUNDING_DETAILS_SCHEMA: dict[str, FieldSchema] = {
     "award_ceiling": FieldSchema(
         name="award_ceiling", type=Decimal, is_optional=True, is_list=False
@@ -1091,6 +1130,7 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "FederalObligations2": FEDERAL_OBLIGATIONS2_SCHEMA,
     "Files": FILES_SCHEMA,
     "From": FROM_SCHEMA,
+    "Funding": FUNDING_SCHEMA,
     "FundingDetails": FUNDING_DETAILS_SCHEMA,
     "Grant2": GRANT2_SCHEMA,
     "GrantorContact": GRANTOR_CONTACT_SCHEMA,
@@ -2134,7 +2174,9 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "details": FieldSchema(
             name="details", type=dict, is_optional=True, is_list=False, nested_model="Details"
         ),
-        "funding": FieldSchema(name="funding", type=dict, is_optional=True, is_list=False),
+        "funding": FieldSchema(
+            name="funding", type=dict, is_optional=True, is_list=False, nested_model="Funding"
+        ),
         "organization_id": FieldSchema(
             name="organization_id", type=str, is_optional=True, is_list=False
         ),

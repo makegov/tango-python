@@ -449,7 +449,6 @@ Each field whose decoded value changed since 1.21.0, at the model that owns it; 
 | `ITDashboardInvestment` | `agency_code` | `int` | `str` |
 | `ITDashboardInvestment` | `bureau_code` | `int` | `str` |
 | `ITDashboardInvestment` | `details.national_security_system_identifier` | `int` | `str` |
-| `ITDashboardInvestment` | `funding` | a typed record | `dict` |
 | `MasSin` | `expiration_date` | `str` | `date` |
 | `Naics` | `code` | `int` | `str` |
 | `Naics` | `federal_obligations.active` | `dict` | a typed record |
