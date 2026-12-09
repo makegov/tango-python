@@ -20,7 +20,7 @@ from tango import TangoClient
 
 client = TangoClient(api_key="your-api-key")
 
-# Without shaping - returns ALL fields (slower, larger)
+# Without a shape - the SDK sends its minimal preset (see Default shapes below)
 contracts = client.list_contracts(limit=10)
 
 # With shaping - returns only what you specify (faster, smaller)
@@ -38,9 +38,34 @@ for contract in contracts.results:
     print(f"{contract['piid']}: {contract['recipient']['display_name']}")
 ```
 
+## Default shapes
+
+A shaped method called without `shape` still sends one. Which one is the client's `default_shape_mode`:
+
+| Mode | What a call with no `shape` sends | What comes back |
+|---|---|---|
+| `"minimal"` (the default) | The route's `ShapeConfig` preset, e.g. `CONTRACTS_MINIMAL` for `list_contracts()` and `ENTITIES_COMPREHENSIVE` for `get_entity()` | Typed rows with dict and attribute access |
+| `"api_default"` | No shape, so the API applies its own default fields | The plain dicts the API sent |
+
+MINIMAL means the SDK's own preset: a small field set, validated against the SDK's schemas at release, so a default call stays fast and its rows stay typed. The API's default is usually wider and can change with the API. Switch modes on the client:
+
+```python
+from tango import TangoClient
+
+client = TangoClient(default_shape_mode="api_default")
+client.default_shape_mode  # "api_default"; TangoClient() gives "minimal"
+```
+
+Per call, in either mode:
+
+- `shape="..."` (a string or a `ShapeConfig` constant) is sent as given; an explicit shape always wins.
+- `shape=""` sends no shape, so the API applies its own default, and rows come back as plain dicts.
+
+The mode applies to every shaped `list_*`, `get_*`, and `iterate_*` method. Routes with no SDK preset, such as `get_agency()` or `list_naics()`, send no shape unless you pass one, whatever the mode.
+
 ## Predefined shapes (ShapeConfig)
 
-Instead of writing shape strings by hand, you can use the SDK’s predefined constants. Each list/get method has a default minimal shape when you omit `shape`; you can also pass a constant explicitly.
+Instead of writing shape strings by hand, you can use the SDK’s predefined constants. In the default `"minimal"` mode each list/get method sends its preset when you omit `shape` (see [Default shapes](#default-shapes)); you can also pass a constant explicitly.
 
 ```python
 from tango import TangoClient, ShapeConfig

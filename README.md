@@ -93,6 +93,20 @@ for contract in contracts.results:
 
 ```
 
+### Default shapes
+
+A shaped call that passes no `shape` sends the route's `ShapeConfig` preset: a small, validated field set (`CONTRACTS_MINIMAL` for `list_contracts()`, for example), parsed into typed rows. That's the `"minimal"` mode, and it's the default. `default_shape_mode="api_default"` sends no shape instead, so the API applies its own default fields, and rows come back as the plain dicts it sent.
+
+```python
+client = TangoClient(default_shape_mode="api_default")  # the default is "minimal"
+
+client.list_contracts()                                     # no shape sent: the API's default fields
+client.list_contracts(shape=ShapeConfig.CONTRACTS_MINIMAL)  # a shape you pass always wins
+client.list_contracts(shape="")                             # "" asks for the API's default in either mode
+```
+
+The mode only changes calls that pass no `shape`; see [Default shapes](docs/SHAPES.md#default-shapes).
+
 ## API Methods
 
 ### Agencies

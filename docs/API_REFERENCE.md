@@ -60,8 +60,24 @@ client = TangoClient(api_key="your-api-key", base_url="https://custom.api.url")
 - `base_url` (str, optional): Base URL for the API. If not provided, reads the `TANGO_BASE_URL` environment variable, then defaults to `https://tango.makegov.com`.
 - `timeout` (float | httpx.Timeout, keyword-only): Seconds to wait on each request. Defaults to 30.
 - `retries` (int, keyword-only): How many times to retry a GET after a timeout, a connection error, a 408, a 5xx, or a 429 whose wait is 10 seconds or less. Writes are never retried; `0` disables retries. Defaults to 3. See [Retry Semantics](CLIENT.md#retry-semantics).
+- `default_shape_mode` (`"minimal"` | `"api_default"`, keyword-only): What a shaped call sends when it passes no `shape`. Defaults to `"minimal"`. See [Default shapes](#default-shapes).
 
 Any filter that takes several values also accepts a Python list; see [List parameters](CLIENT.md#list-parameters) for how each is encoded.
+
+### Default shapes
+
+Every shaped `list_*`, `get_*`, and `iterate_*` method picks a shape when the call passes none, from the client's `default_shape_mode`:
+
+- `"minimal"` (the default): the route's `ShapeConfig` preset, listed under [ShapeConfig](#shapeconfig-predefined-shapes) (`CONTRACTS_MINIMAL` for `list_contracts()`, for example). It's a small field set the SDK validates against its schemas, and rows come back typed.
+- `"api_default"`: no shape, so the API applies its own default fields; rows come back as the plain dicts the API sent.
+
+```python
+from tango import DEFAULT_SHAPE_MODES, TangoClient
+
+client = TangoClient(default_shape_mode="api_default")  # one of DEFAULT_SHAPE_MODES
+```
+
+Per call, in either mode, `shape="..."` is sent as given and `shape=""` sends no shape, so the API's default applies. Any other mode raises `ValueError`. `DefaultShapeMode` is the `Literal` type for the setting.
 
 ---
 
@@ -3035,7 +3051,7 @@ from tango import TangoClient, ShapeConfig
 
 client = TangoClient()
 
-# List methods default to the minimal shape when shape is omitted
+# In the default "minimal" mode, a call with no shape sends the method's preset (see Default shapes)
 contracts = client.list_contracts(limit=10)  # uses CONTRACTS_MINIMAL
 
 # Or pass the constant explicitly

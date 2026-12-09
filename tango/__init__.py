@@ -1,6 +1,6 @@
 """Tango API Python SDK"""
 
-from .client import TangoClient
+from .client import DEFAULT_SHAPE_MODES, DefaultShapeMode, TangoClient
 from .exceptions import (
     TangoAPIError,
     TangoAttachmentLinkError,
@@ -74,6 +74,8 @@ from .webhooks.receiver import Delivery, WebhookReceiver
 __version__ = "1.21.0"
 __all__ = [
     "TangoClient",
+    "DEFAULT_SHAPE_MODES",
+    "DefaultShapeMode",
     "TangoAPIError",
     "TangoAuthError",
     "TangoNotFoundError",

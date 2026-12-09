@@ -16,6 +16,7 @@ client = TangoClient(
     extra_headers={"X-Custom": "val"},  # optional additional headers
     timeout=30.0,                     # seconds per request (keyword-only)
     retries=3,                        # GET retries; 0 disables (keyword-only)
+    default_shape_mode="minimal",     # or "api_default" (keyword-only)
 )
 ```
 
@@ -27,6 +28,7 @@ client = TangoClient(
 | `extra_headers` | `dict[str, str] \| None` | `None` | Additional HTTP headers sent with every request. |
 | `timeout` | `float \| httpx.Timeout` | `30.0` | Keyword-only. Seconds to wait on each request, or an `httpx.Timeout` for separate connect, read, write, and pool limits. |
 | `retries` | `int` | `3` | Keyword-only. How many times to retry a GET; `0` disables retries. See [Retry Semantics](#retry-semantics). |
+| `default_shape_mode` | `"minimal" \| "api_default"` | `"minimal"` | Keyword-only. What a shaped call sends when it passes no `shape`: the route's `ShapeConfig` preset, or no shape so the API applies its own default. See [Default shapes](SHAPES.md#default-shapes). |
 
 The client uses [httpx](https://www.python-httpx.org/) under the hood. The API key is sent as an `X-API-KEY` header on every request.
 

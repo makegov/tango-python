@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
-from tango import TangoClient
+from tango import ShapeConfig, TangoClient
 from tango.models import Agency
 
 LIST_PAGE = {"count": 0, "next": None, "previous": None, "results": []}
@@ -232,3 +232,90 @@ class TestShapingOnUnshapedMethods:
                 "website": "https://www.gsa.gov",
             },
         }
+
+
+_OMITTED = object()
+
+MODE_ROUTES = [
+    ("list_contracts", (), ShapeConfig.CONTRACTS_MINIMAL),
+    ("get_contract", ("CONT_AWD_1",), ShapeConfig.CONTRACTS_MINIMAL),
+]
+
+MODE_CASES = [
+    pytest.param(_OMITTED, _OMITTED, "preset", id="unset-mode-no-shape"),
+    pytest.param("minimal", _OMITTED, "preset", id="minimal-no-shape"),
+    pytest.param("api_default", _OMITTED, None, id="api-default-no-shape"),
+    pytest.param("minimal", "key,piid", "key,piid", id="minimal-explicit-shape"),
+    pytest.param("api_default", "key,piid", "key,piid", id="api-default-explicit-shape"),
+    pytest.param("minimal", "", None, id="minimal-explicit-api-default"),
+    pytest.param("api_default", "", None, id="api-default-explicit-api-default"),
+]
+
+WIDE_ROW = {"key": "CONT_AWD_1", "piid": "P1", "obligated": "12.50", "not_in_any_preset": True}
+
+
+def _client(mode):
+    if mode is _OMITTED:
+        return TangoClient(api_key="k")
+    return TangoClient(api_key="k", default_shape_mode=mode)
+
+
+class TestDefaultShapeMode:
+    def test_the_mode_defaults_to_minimal(self):
+        assert TangoClient(api_key="k").default_shape_mode == "minimal"
+
+    def test_an_unknown_mode_is_refused(self):
+        with pytest.raises(ValueError, match="default_shape_mode"):
+            TangoClient(api_key="k", default_shape_mode="everything")
+
+    @pytest.mark.parametrize(("method", "args", "preset"), MODE_ROUTES)
+    @pytest.mark.parametrize(("mode", "shape", "expected"), MODE_CASES)
+    @patch("tango.client.httpx.Client.request")
+    def test_the_sent_shape_follows_the_mode_unless_the_call_names_one(
+        self, mock_request, mode, shape, expected, method, args, preset
+    ):
+        _mock(mock_request, method)
+        kwargs = {} if shape is _OMITTED else {"shape": shape}
+
+        getattr(_client(mode), method)(*args, **kwargs)
+
+        sent = mock_request.call_args.kwargs["params"] or {}
+        assert sent.get("shape") == (preset if expected == "preset" else expected)
+
+    @pytest.mark.parametrize(
+        ("mode", "shape"),
+        [
+            pytest.param("api_default", _OMITTED, id="api-default-no-shape"),
+            pytest.param("minimal", "", id="minimal-explicit-api-default"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_the_api_default_payload_comes_back_whole(self, mock_request, mode, shape):
+        kwargs = {} if shape is _OMITTED else {"shape": shape}
+        client = _client(mode)
+        _mock(mock_request, "list_contracts")
+        mock_request.return_value.json.return_value = {
+            "count": 1,
+            "next": None,
+            "results": [dict(WIDE_ROW)],
+        }
+        rows = client.list_contracts(**kwargs).results
+        mock_request.return_value.json.return_value = dict(WIDE_ROW)
+        detail = client.get_contract("CONT_AWD_1", **kwargs)
+
+        assert rows == [WIDE_ROW]
+        assert detail == WIDE_ROW
+
+    @patch("tango.client.httpx.Client.request")
+    def test_an_iterator_follows_the_mode(self, mock_request):
+        _mock(mock_request, "list_contracts")
+        mock_request.return_value.json.return_value = {
+            "count": 1,
+            "next": None,
+            "results": [dict(WIDE_ROW)],
+        }
+
+        rows = list(_client("api_default").iterate_contracts())
+
+        assert "shape" not in mock_request.call_args.kwargs["params"]
+        assert rows == [WIDE_ROW]

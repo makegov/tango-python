@@ -280,6 +280,10 @@ def _iterator[**P, T](
 # Funding-organization keys the metrics endpoints accept in `group_by`.
 MetricsGroupBy = Literal["agency", "department"]
 
+# What a shaped call sends when the caller passes no `shape`: the route's `ShapeConfig` preset, or no shape so the API applies its own default.
+DefaultShapeMode = Literal["minimal", "api_default"]
+DEFAULT_SHAPE_MODES: tuple[DefaultShapeMode, ...] = ("minimal", "api_default")
+
 
 class TangoClient:
     """Tango API Client"""
@@ -293,6 +297,7 @@ class TangoClient:
         *,
         timeout: float | httpx.Timeout = 30.0,
         retries: int = 3,
+        default_shape_mode: DefaultShapeMode = "minimal",
     ):
         """
         Initialize the Tango API client
@@ -305,10 +310,16 @@ class TangoClient:
             extra_headers: Additional headers to include in every request.
             timeout: Seconds to wait on each request before giving up, or an `httpx.Timeout` for per-phase limits. Defaults to 30.
             retries: GET retries after a timeout, connection error, 408, 5xx, or a 429 whose wait is 10 s or less; 0 disables. Defaults to 3.
+            default_shape_mode: What a shaped call with no `shape` sends: `"minimal"` (the default), the route's `ShapeConfig` preset; `"api_default"`, none.
         """
         if retries < 0:
             raise ValueError("retries must be 0 or more")
+        if default_shape_mode not in DEFAULT_SHAPE_MODES:
+            raise ValueError(
+                f"default_shape_mode must be one of {', '.join(map(repr, DEFAULT_SHAPE_MODES))}"
+            )
         self.retries = retries
+        self.default_shape_mode = default_shape_mode
         # Load API key from environment if not provided
         self.api_key = api_key or os.getenv("TANGO_API_KEY")
         self.base_url = (base_url or os.getenv("TANGO_BASE_URL") or _DEFAULT_BASE_URL).rstrip("/")
@@ -530,6 +541,12 @@ class TangoClient:
     # Shape Parsing Utilities
     # ============================================================================
 
+    def _default_shape(self, shape: str | None, preset: str) -> str:
+        """The shape a call sends: the caller's own (`""` being the API's default), else `preset` in `minimal` mode and `""` in `api_default` mode."""
+        if shape is not None:
+            return shape
+        return preset if self.default_shape_mode == "minimal" else ""
+
     @staticmethod
     def _apply_shaping(
         params: dict[str, Any], shape: str | None, flat: bool, flat_lists: bool, joiner: str
@@ -572,6 +589,9 @@ class TangoClient:
             TypeGenerationError: If type generation fails
             ModelInstantiationError: If instance creation fails
         """
+        # No shape went out, so the API sent its own default fields; hand them back as the plain dict.
+        if not shape:
+            return data
 
         # Parse shape string
         shape_spec = self._shape_parser.parse(shape)
@@ -878,8 +898,7 @@ class TangoClient:
         `type` takes one organization type or a list, sent as repeated `type` keys; the API ignores `"AGENCY|OFFICE"`.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape is None:
-            shape = ShapeConfig.ORGANIZATIONS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.ORGANIZATIONS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -929,8 +948,7 @@ class TangoClient:
     ) -> Any:
         """Get a single organization by fh_key (`/api/organizations/{fh_key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.ORGANIZATIONS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.ORGANIZATIONS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -994,9 +1012,7 @@ class TangoClient:
             cursor: Cursor token for pagination (from previous response.cursor).
                    If not provided, starts from the beginning.
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape).
-                   Use None to disable shaping, ShapeConfig.CONTRACTS_MINIMAL for minimal,
-                   or provide custom shape string
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response using dot notation
             flat_lists: If True, flatten arrays using indexed keys (e.g., items.0.field)
             joiner: Separator for flattened keys when `flat` is True
@@ -1060,8 +1076,7 @@ class TangoClient:
             if limit == 25 and "limit" in filter_dict:
                 params["limit"] = filter_dict.pop("limit", 25)
 
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1167,8 +1182,7 @@ class TangoClient:
     ) -> Any:
         """Get a single contract by key (`/api/contracts/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1208,8 +1222,7 @@ class TangoClient:
         Takes `list_subawards()`'s filters as keyword-only arguments.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape is None:
-            shape = ShapeConfig.SUBAWARDS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1345,8 +1358,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
 
-        if shape is None:
-            shape = ShapeConfig.IDVS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1420,8 +1432,7 @@ class TangoClient:
     ) -> Any:
         """Get a single IDV by award key (`/api/idvs/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.IDVS_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.IDVS_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1489,8 +1500,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
 
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1628,8 +1638,7 @@ class TangoClient:
         if cursor:
             params["cursor"] = cursor
 
-        if shape is None:
-            shape = ShapeConfig.IDVS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1754,8 +1763,7 @@ class TangoClient:
         params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.OTAS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1818,8 +1826,7 @@ class TangoClient:
     ) -> Any:
         """Get a single OTA by key (`/api/otas/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.OTAS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1866,8 +1873,7 @@ class TangoClient:
         params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.OTIDVS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1930,8 +1936,7 @@ class TangoClient:
     ) -> Any:
         """Get a single OTIDV by key (`/api/otidvs/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.OTIDVS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -1993,8 +1998,7 @@ class TangoClient:
         params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -2070,8 +2074,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List subawards (`/api/subawards/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape is None:
-            shape = ShapeConfig.SUBAWARDS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -2120,8 +2123,7 @@ class TangoClient:
     ) -> Any:
         """Get a single subaward by key (`/api/subawards/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SUBAWARDS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -2153,8 +2155,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """Shared body of the subgrant lists, which differ only in the route."""
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape is None:
-            shape = ShapeConfig.SUBGRANTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SUBGRANTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for name, val in filters:
             if val is not None:
@@ -2663,8 +2664,7 @@ class TangoClient:
         if not key:
             raise TangoValidationError("Subgrant key is required")
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SUBGRANTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SUBGRANTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/assistance/subgrants/{quote(key, safe='')}/", params)
         if not shape:
@@ -2694,8 +2694,7 @@ class TangoClient:
         params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.ASSISTANCE_AWARDS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.ASSISTANCE_AWARDS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -2738,8 +2737,7 @@ class TangoClient:
         if not key:
             raise TangoValidationError("Award key is required")
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.ASSISTANCE_AWARDS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.ASSISTANCE_AWARDS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3384,8 +3382,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List GSA eLibrary contracts (`/api/gsa_elibrary_contracts/`)."""
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape is None:
-            shape = ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3434,8 +3431,7 @@ class TangoClient:
     ) -> Any:
         """Get a single GSA eLibrary contract by UUID (`/api/gsa_elibrary_contracts/{uuid}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3490,8 +3486,7 @@ class TangoClient:
         ``performance_risk=True`` returns investments with at least one NOT MET metric.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape is None:
-            shape = ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3549,8 +3544,7 @@ class TangoClient:
     ) -> Any:
         """Get a single IT Dashboard investment by UII (`/api/itdashboard/{uii}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.ITDASHBOARD_INVESTMENTS_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.ITDASHBOARD_INVESTMENTS_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3647,10 +3641,8 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.VEHICLES_MINIMAL
-        else:
-            self._warn_deprecated_vehicle_shape(shape)
+        self._warn_deprecated_vehicle_shape(shape)
+        shape = self._default_shape(shape, ShapeConfig.VEHICLES_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3724,10 +3716,8 @@ class TangoClient:
         """Get a Vehicle by UUID."""
         params: dict[str, Any] = {}
 
-        if shape is None:
-            shape = ShapeConfig.VEHICLES_COMPREHENSIVE
-        else:
-            self._warn_deprecated_vehicle_shape(shape)
+        self._warn_deprecated_vehicle_shape(shape)
+        shape = self._default_shape(shape, ShapeConfig.VEHICLES_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3765,8 +3755,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.VEHICLE_AWARDEES_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.VEHICLE_AWARDEES_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3817,8 +3806,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.VEHICLE_ORDERS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.VEHICLE_ORDERS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -3998,8 +3986,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.ENTITIES_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.ENTITIES_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4065,8 +4052,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params = {}
-        if shape is None:
-            shape = ShapeConfig.ENTITIES_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.ENTITIES_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4168,8 +4154,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.FORECASTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.FORECASTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4230,8 +4215,7 @@ class TangoClient:
     ) -> Any:
         """Get a single forecast by id (`/api/forecasts/{id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.FORECASTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.FORECASTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4314,8 +4298,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.OPPORTUNITIES_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OPPORTUNITIES_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4390,8 +4373,7 @@ class TangoClient:
     ) -> Any:
         """Get a single opportunity by id (`/api/opportunities/{opportunity_id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.OPPORTUNITIES_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OPPORTUNITIES_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4458,8 +4440,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.NOTICES_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.NOTICES_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4517,8 +4498,7 @@ class TangoClient:
     ) -> Any:
         """Get a single notice by id (`/api/notices/{notice_id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.NOTICES_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.NOTICES_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4590,8 +4570,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.PROTESTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.PROTESTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4660,8 +4639,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.PROTESTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.PROTESTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4745,8 +4723,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.CONTRACT_APPEALS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.CONTRACT_APPEALS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4812,8 +4789,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.CONTRACT_APPEALS_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.CONTRACT_APPEALS_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4893,8 +4869,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.FEDERAL_REGISTER_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.FEDERAL_REGISTER_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -4970,8 +4945,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.FEDERAL_REGISTER_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.FEDERAL_REGISTER_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5062,8 +5036,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.AWARD_ANNOUNCEMENTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.AWARD_ANNOUNCEMENTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5142,8 +5115,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.AWARD_ANNOUNCEMENTS_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.AWARD_ANNOUNCEMENTS_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5223,8 +5195,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.EBUY_REQUESTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.EBUY_REQUESTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5296,8 +5267,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.EBUY_REQUESTS_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.EBUY_REQUESTS_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5446,8 +5416,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.DIBBS_RFQS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_RFQS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5519,8 +5488,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.DIBBS_RFQS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_RFQS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5588,8 +5556,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.DIBBS_RFPS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_RFPS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5657,8 +5624,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.DIBBS_RFPS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_RFPS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5739,8 +5705,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.DIBBS_AWARDS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_AWARDS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5815,8 +5780,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.DIBBS_AWARDS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_AWARDS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5903,8 +5867,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.EXCLUSIONS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.EXCLUSIONS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -5979,8 +5942,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.EXCLUSIONS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.EXCLUSIONS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6054,8 +6016,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.SBIR_TOPICS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SBIR_TOPICS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6125,8 +6086,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SBIR_TOPICS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SBIR_TOPICS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6192,8 +6152,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.SBIR_SOLICITATIONS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SBIR_SOLICITATIONS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6263,8 +6222,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SBIR_SOLICITATIONS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SBIR_SOLICITATIONS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6404,8 +6362,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.SLED_OPPORTUNITIES_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SLED_OPPORTUNITIES_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6495,8 +6452,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6674,8 +6630,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.SLED_FORECASTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SLED_FORECASTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6746,8 +6701,7 @@ class TangoClient:
             joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SLED_FORECASTS_COMPREHENSIVE
+        shape = self._default_shape(shape, ShapeConfig.SLED_FORECASTS_COMPREHENSIVE)
         if shape:
             params["shape"] = shape
             if flat:
@@ -6965,8 +6919,7 @@ class TangoClient:
                 have no ``enacted_ba`` sorted last.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape is None:
-            shape = ShapeConfig.BUDGET_ACCOUNTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.BUDGET_ACCOUNTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -7172,8 +7125,7 @@ class TangoClient:
     ) -> Any:
         """Get a single budget account by id (`/api/budget/accounts/{id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.BUDGET_ACCOUNTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.BUDGET_ACCOUNTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -7311,8 +7263,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.GRANTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.GRANTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -7370,8 +7321,7 @@ class TangoClient:
     ) -> Any:
         """Get a single grant by its grant id (`/api/grants/{grant_id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.GRANTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.GRANTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -8191,9 +8141,7 @@ class TangoClient:
         params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            # Conservative minimal default — caller can override per-call.
-            shape = "key,piid,award_date,recipient(display_name)"
+        shape = self._default_shape(shape, "key,piid,award_date,recipient(display_name)")
         if shape:
             params["shape"] = shape
             if flat:
@@ -8240,8 +8188,7 @@ class TangoClient:
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         return self._entity_subresource_contracts(
             uei,
             "contracts",
@@ -8275,8 +8222,7 @@ class TangoClient:
         """List IDVs held by an entity (`/api/entities/{uei}/idvs/`)."""
         if not uei:
             raise TangoValidationError("UEI is required")
-        if shape is None:
-            shape = ShapeConfig.IDVS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
         return self._entity_subresource_contracts(
             uei,
             "idvs",
@@ -8310,8 +8256,7 @@ class TangoClient:
         """List OTAs held by an entity (`/api/entities/{uei}/otas/`)."""
         if not uei:
             raise TangoValidationError("UEI is required")
-        if shape is None:
-            shape = ShapeConfig.OTAS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
         return self._entity_subresource_contracts(
             uei,
             "otas",
@@ -8345,8 +8290,7 @@ class TangoClient:
         """List OTIDVs held by an entity (`/api/entities/{uei}/otidvs/`)."""
         if not uei:
             raise TangoValidationError("UEI is required")
-        if shape is None:
-            shape = ShapeConfig.OTIDVS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
         return self._entity_subresource_contracts(
             uei,
             "otidvs",
@@ -8393,8 +8337,7 @@ class TangoClient:
         if not uei:
             raise TangoValidationError("UEI is required")
         params: dict[str, Any] = {"page": page, "limit": limit}
-        if shape is None:
-            shape = ShapeConfig.SUBAWARDS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
@@ -8570,8 +8513,7 @@ class TangoClient:
         params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         if shape:
             params["shape"] = shape
             if flat:
