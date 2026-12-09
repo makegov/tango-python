@@ -77,6 +77,11 @@ from tango.shapes import (
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
 _COUNT_TYPE_KEY = "_tango_count_type"
 
+
+class _RepeatedParam(list[str]):
+    """A query value httpx sends as one `key=value` pair per item, for filters the API reads as repeated keys rather than `a|b`."""
+
+
 # Every field `SledRevisionSerializer` sends. The revisions route is not shaped, so this decodes rows client-side and is never sent.
 _SLED_REVISION_FIELDS = "observed_at,sequence,kind,changed_fields,changes,source_declared"
 
@@ -625,9 +630,12 @@ class TangoClient:
         level: int | None = None,
         parent: str | None = None,
         search: str | None = None,
-        type: str | None = None,
+        type: str | list[str] | None = None,
     ) -> PaginatedResponse:
-        """List organizations (`/api/organizations/`)."""
+        """List organizations (`/api/organizations/`).
+
+        `type` takes one organization type (`"DEPARTMENT"`, `"AGENCY"`, `"MAJOR COMMAND"`, `"SUB COMMAND"`, or `"OFFICE"`) or a list of them, sent as repeated `type` keys. The API ignores a value it doesn't recognize, so `"AGENCY|OFFICE"` matches nothing.
+        """
         params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
         if shape is None:
             shape = ShapeConfig.ORGANIZATIONS_MINIMAL
@@ -648,7 +656,7 @@ class TangoClient:
         if search is not None:
             params["search"] = search
         if type is not None:
-            params["type"] = type
+            params["type"] = _RepeatedParam([type] if isinstance(type, str) else type)
         data = self._get("/api/organizations/", params)
         results = [
             self._parse_response_with_shape(obj, shape, Organization, flat, flat_lists)

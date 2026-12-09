@@ -188,7 +188,7 @@ organizations = client.list_organizations(
 - `level` - Filter by organization level
 - `parent` - Filter by parent organization
 - `search` - Search term
-- `type` - Filter by organization type
+- `type` - Filter by organization type (`DEPARTMENT`, `AGENCY`, `MAJOR COMMAND`, `SUB COMMAND`, or `OFFICE`); pass a list for several, sent as repeated `type` keys. The API ignores an unrecognized value, so `"AGENCY|OFFICE"` matches nothing.
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with organization dictionaries
 

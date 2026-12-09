@@ -240,6 +240,27 @@ class TestTangoClient:
         assert orgs.count == 1
         assert orgs.results[0]["key"] == "ORG1"
 
+    @pytest.mark.parametrize(
+        ("type_arg", "query"),
+        [
+            ("AGENCY", "type=AGENCY"),
+            (["AGENCY", "MAJOR COMMAND"], "type=AGENCY&type=MAJOR+COMMAND"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_list_organizations_sends_type_as_repeated_keys(self, mock_request, type_arg, query):
+        mock_response = Mock()
+        mock_response.is_success = True
+        mock_response.json.return_value = {"count": 0, "next": None, "results": []}
+        mock_response.content = b"{}"
+        mock_request.return_value = mock_response
+
+        TangoClient(api_key="test-key").list_organizations(type=type_arg, shape="")
+
+        kwargs = mock_request.call_args.kwargs
+        sent = httpx.Request("GET", kwargs["url"], params=kwargs["params"]).url.query.decode()
+        assert sent == f"page=1&limit=25&{query}"
+
     @patch("tango.client.httpx.Client.request")
     def test_list_otas_with_default_shape(self, mock_request):
         """Test list_otas uses default minimal shape and cursor pagination"""
