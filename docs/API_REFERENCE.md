@@ -492,6 +492,16 @@ otidvs = client.list_otidvs(
 otidv = client.get_otidv("OTIDV_KEY", shape=ShapeConfig.OTIDVS_MINIMAL)
 ```
 
+### list_otidv_awards()
+
+Lists child awards under an OTIDV, with keyset pagination.
+
+```python
+awards = client.list_otidv_awards("OTIDV_KEY", limit=25, fiscal_year_gte=2024, ordering="-award_date")
+```
+
+Takes the `list_otas()` filters as keyword-only arguments, plus `award_key`, which filters child awards by their own key and goes out as the API's `key`.
+
 ---
 
 ## Subawards
@@ -692,7 +702,10 @@ Lists child awards (contracts) under an IDV.
 
 ```python
 awards = client.list_idv_awards("SOME_IDV_KEY", limit=25)
+awards = client.list_idv_awards("SOME_IDV_KEY", awarding_agency="4700", obligated_gte="100000")
 ```
+
+Every filter the route reads is a keyword-only argument under its API name, the same set as `list_contracts()`'s API params: `award_date`, `award_date_gte`, `award_date_lte`, `award_type`, `awarding_agency`, `commercial_item_acquisition_procedures`, `expiring_gte`, `expiring_lte`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `naics`, `obligated_gte`, `obligated_lte`, `ordering`, `piid`, `pop_end_date_gte`, `pop_end_date_lte`, `pop_start_date_gte`, `pop_start_date_lte`, `psc`, `recipient`, `search`, `set_aside`, `solicitation_identifier`, and `uei`. `award_key` filters child awards by their own key and goes out as `key`. `filters` and extra keyword arguments still pass through; a named argument wins on a clash.
 
 ### list_idv_child_idvs()
 
@@ -700,7 +713,10 @@ Lists child IDVs under an IDV.
 
 ```python
 children = client.list_idv_child_idvs("SOME_IDV_KEY", limit=25)
+children = client.list_idv_child_idvs("SOME_IDV_KEY", idv_type="B", ordering="-obligated")
 ```
+
+Takes `list_idvs()`'s filters as keyword-only arguments, except `idv_key`, which filters child IDVs by their own key and goes out as `key`. Extra keyword arguments still pass through as query params.
 
 ### list_idv_transactions()
 

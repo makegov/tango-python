@@ -91,6 +91,8 @@ RESOURCE_TO_METHOD: dict[str, str | None] = {
     "departments": "list_departments",
     "business_types": "list_business_types",
     "assistance_listings": "list_assistance_listings",
+    # Sub-routes are keyed `<parent>_<child>` in the contract.
+    "otidvs_awards": "list_otidv_awards",
 }
 
 # Params the API genuinely accepts but the contract omits, so they would read as

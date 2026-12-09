@@ -1371,12 +1371,43 @@ class TangoClient:
         flat_lists: bool = False,
         joiner: str = ".",
         filters: SearchFilters | dict[str, Any] | None = None,
+        *,
+        award_date: str | None = None,
+        award_date_gte: str | None = None,
+        award_date_lte: str | None = None,
+        award_type: str | None = None,
+        awarding_agency: str | None = None,
+        commercial_item_acquisition_procedures: str | None = None,
+        expiring_gte: str | None = None,
+        expiring_lte: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | None = None,
+        award_key: str | None = None,
+        naics: str | None = None,
+        obligated_gte: str | None = None,
+        obligated_lte: str | None = None,
+        ordering: str | None = None,
+        piid: str | None = None,
+        pop_end_date_gte: str | None = None,
+        pop_end_date_lte: str | None = None,
+        pop_start_date_gte: str | None = None,
+        pop_start_date_lte: str | None = None,
+        psc: str | None = None,
+        recipient: str | None = None,
+        search: str | None = None,
+        set_aside: str | None = None,
+        solicitation_identifier: str | None = None,
+        uei: str | None = None,
         **kwargs: Any,
     ) -> PaginatedResponse:
         """
         List child awards (contracts) under an IDV (`/api/idvs/{key}/awards/`).
 
         This endpoint behaves like `/api/contracts/`, but scoped to a specific IDV.
+
+        Every filter the route reads is a keyword-only argument under its API name, except `award_key`, which filters child awards by their own key and goes out as `key`. `filters` and extra keyword arguments still pass through, mapped like `list_contracts()`; the named arguments win on a clash.
         """
         # Reuse list_contracts mapping and behavior by calling the endpoint directly.
         params: dict[str, Any] = {"limit": limit}
@@ -1422,6 +1453,38 @@ class TangoClient:
                 continue
             api_params[api_param_mapping.get(k, k)] = v
         params.update(api_params)
+        for name, val in (
+            ("award_date", award_date),
+            ("award_date_gte", award_date_gte),
+            ("award_date_lte", award_date_lte),
+            ("award_type", award_type),
+            ("awarding_agency", awarding_agency),
+            ("commercial_item_acquisition_procedures", commercial_item_acquisition_procedures),
+            ("expiring_gte", expiring_gte),
+            ("expiring_lte", expiring_lte),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", funding_agency),
+            ("key", award_key),
+            ("naics", naics),
+            ("obligated_gte", obligated_gte),
+            ("obligated_lte", obligated_lte),
+            ("ordering", ordering),
+            ("piid", piid),
+            ("pop_end_date_gte", pop_end_date_gte),
+            ("pop_end_date_lte", pop_end_date_lte),
+            ("pop_start_date_gte", pop_start_date_gte),
+            ("pop_start_date_lte", pop_start_date_lte),
+            ("psc", psc),
+            ("recipient", recipient),
+            ("search", search),
+            ("set_aside", set_aside),
+            ("solicitation_identifier", solicitation_identifier),
+            ("uei", uei),
+        ):
+            if val is not None:
+                params[name] = val
 
         data = self._get(f"/api/idvs/{key}/awards/", params)
         raw_results = data.get("results") or []
@@ -1450,9 +1513,38 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
+        *,
+        award_date: str | None = None,
+        award_date_gte: str | None = None,
+        award_date_lte: str | None = None,
+        awarding_agency: str | None = None,
+        commercial_item_acquisition_procedures: str | None = None,
+        expiring_gte: str | None = None,
+        expiring_lte: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | None = None,
+        idv_type: str | None = None,
+        idv_key: str | None = None,
+        last_date_to_order_gte: str | None = None,
+        last_date_to_order_lte: str | None = None,
+        naics: str | None = None,
+        ordering: str | None = None,
+        piid: str | None = None,
+        pop_start_date_gte: str | None = None,
+        pop_start_date_lte: str | None = None,
+        psc: str | None = None,
+        recipient: str | None = None,
+        search: str | None = None,
+        set_aside: str | None = None,
+        uei: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
-        """List child IDVs under an IDV (`/api/idvs/{key}/idvs/`)."""
+        """List child IDVs under an IDV (`/api/idvs/{key}/idvs/`).
+
+        Every filter the route reads is a keyword-only argument under its API name, except `idv_key`, which filters child IDVs by their own key and goes out as `key`. Extra keyword arguments still pass through as query params; the named arguments win on a clash.
+        """
         params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
@@ -1469,6 +1561,35 @@ class TangoClient:
                 params["flat_lists"] = "true"
 
         params.update({k: v for k, v in filters.items() if v is not None})
+        for name, val in (
+            ("award_date", award_date),
+            ("award_date_gte", award_date_gte),
+            ("award_date_lte", award_date_lte),
+            ("awarding_agency", awarding_agency),
+            ("commercial_item_acquisition_procedures", commercial_item_acquisition_procedures),
+            ("expiring_gte", expiring_gte),
+            ("expiring_lte", expiring_lte),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", funding_agency),
+            ("idv_type", idv_type),
+            ("key", idv_key),
+            ("last_date_to_order_gte", last_date_to_order_gte),
+            ("last_date_to_order_lte", last_date_to_order_lte),
+            ("naics", naics),
+            ("ordering", ordering),
+            ("piid", piid),
+            ("pop_start_date_gte", pop_start_date_gte),
+            ("pop_start_date_lte", pop_start_date_lte),
+            ("psc", psc),
+            ("recipient", recipient),
+            ("search", search),
+            ("set_aside", set_aside),
+            ("uei", uei),
+        ):
+            if val is not None:
+                params[name] = val
 
         data = self._get(f"/api/idvs/{key}/idvs/", params)
         raw_results = data.get("results") or []
@@ -1745,6 +1866,27 @@ class TangoClient:
         flat_lists: bool = False,
         joiner: str = ".",
         ordering: str | None = None,
+        *,
+        award_date: str | None = None,
+        award_date_gte: str | None = None,
+        award_date_lte: str | None = None,
+        awarding_agency: str | None = None,
+        expiring_gte: str | None = None,
+        expiring_lte: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | None = None,
+        award_key: str | None = None,
+        piid: str | None = None,
+        pop_end_date_gte: str | None = None,
+        pop_end_date_lte: str | None = None,
+        pop_start_date_gte: str | None = None,
+        pop_start_date_lte: str | None = None,
+        psc: str | None = None,
+        recipient: str | None = None,
+        search: str | None = None,
+        uei: str | None = None,
     ) -> PaginatedResponse:
         """List child awards under an OTIDV (`/api/otidvs/{key}/awards/`).
 
@@ -1757,6 +1899,9 @@ class TangoClient:
             flat_lists: If True, flatten arrays using indexed keys.
             joiner: Separator used when flattening.
             ordering: Server-side sort (prefix with '-' for descending).
+            award_key: Child award key, sent as `key`; join several with `|`.
+
+        The other keyword-only filters (`award_date`, `award_date_gte`, `award_date_lte`, `awarding_agency`, `expiring_gte`, `expiring_lte`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `piid`, `pop_end_date_gte`, `pop_end_date_lte`, `pop_start_date_gte`, `pop_start_date_lte`, `psc`, `recipient`, `search`, and `uei`) match `list_otas()`.
         """
         params: dict[str, Any] = {"limit": limit}
         if cursor:
@@ -1773,6 +1918,30 @@ class TangoClient:
                 params["flat_lists"] = "true"
         if ordering:
             params["ordering"] = ordering
+        for name, val in (
+            ("award_date", award_date),
+            ("award_date_gte", award_date_gte),
+            ("award_date_lte", award_date_lte),
+            ("awarding_agency", awarding_agency),
+            ("expiring_gte", expiring_gte),
+            ("expiring_lte", expiring_lte),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", funding_agency),
+            ("key", award_key),
+            ("piid", piid),
+            ("pop_end_date_gte", pop_end_date_gte),
+            ("pop_end_date_lte", pop_end_date_lte),
+            ("pop_start_date_gte", pop_start_date_gte),
+            ("pop_start_date_lte", pop_start_date_lte),
+            ("psc", psc),
+            ("recipient", recipient),
+            ("search", search),
+            ("uei", uei),
+        ):
+            if val is not None:
+                params[name] = val
         data = self._get(f"/api/otidvs/{key}/awards/", params)
         raw_results = data.get("results") or []
         results = [

@@ -105,3 +105,108 @@ class TestBudgetAccountInFilters:
             "subfunction_code__in": "302",
             "account_category__in": "budgetary,credit_financing",
         }
+
+
+AWARD_FILTERS = {
+    "award_date": "2025-01-15",
+    "award_date_gte": "2025-01-01",
+    "award_date_lte": "2025-12-31",
+    "awarding_agency": "4700",
+    "expiring_gte": "2026-01-01",
+    "expiring_lte": "2026-12-31",
+    "fiscal_year": 2025,
+    "fiscal_year_gte": 2024,
+    "fiscal_year_lte": 2026,
+    "funding_agency": "097",
+    "piid": "47QTCA25D0001",
+    "pop_start_date_gte": "2025-02-01",
+    "pop_start_date_lte": "2025-03-01",
+    "psc": "D302",
+    "recipient": "acme",
+    "search": "cloud",
+    "uei": "ABCDEF123456",
+}
+
+
+class TestAwardSubRouteFilters:
+    @patch("tango.client.httpx.Client.request")
+    def test_idv_awards_send_every_filter_under_the_api_name(self, mock_request):
+        extra = {
+            "award_type": "C",
+            "commercial_item_acquisition_procedures": "A|E",
+            "naics": "541511",
+            "obligated_gte": "1000",
+            "obligated_lte": "50000",
+            "ordering": "-award_date",
+            "pop_end_date_gte": "2026-01-01",
+            "pop_end_date_lte": "2026-06-30",
+            "set_aside": "SBA",
+            "solicitation_identifier": "SOL-1",
+        }
+
+        params = _sent(
+            mock_request,
+            "list_idv_awards",
+            "IDV_1",
+            award_key="CONT_AWD_9",
+            **AWARD_FILTERS,
+            **extra,
+        )
+
+        assert mock_request.call_args.kwargs["url"].endswith("/api/idvs/IDV_1/awards/")
+        assert params == {"limit": 25, "key": "CONT_AWD_9", **AWARD_FILTERS, **extra}
+
+    @patch("tango.client.httpx.Client.request")
+    def test_idv_awards_named_filters_win_over_the_passthrough(self, mock_request):
+        params = _sent(
+            mock_request,
+            "list_idv_awards",
+            "IDV_1",
+            filters={"naics_code": "111111", "keyword": "legacy"},
+            naics="541511",
+        )
+
+        assert params["naics"] == "541511"
+        assert params["search"] == "legacy"
+
+    @patch("tango.client.httpx.Client.request")
+    def test_child_idvs_send_every_filter_under_the_api_name(self, mock_request):
+        extra = {
+            "commercial_item_acquisition_procedures": "A",
+            "idv_type": "B",
+            "last_date_to_order_gte": "2027-01-01",
+            "last_date_to_order_lte": "2028-01-01",
+            "naics": "541511",
+            "ordering": "-obligated",
+            "set_aside": "8A",
+        }
+
+        params = _sent(
+            mock_request, "list_idv_child_idvs", "IDV_1", idv_key="IDV_2", **AWARD_FILTERS, **extra
+        )
+
+        assert mock_request.call_args.kwargs["url"].endswith("/api/idvs/IDV_1/idvs/")
+        assert params == {"limit": 25, "key": "IDV_2", **AWARD_FILTERS, **extra}
+
+    @patch("tango.client.httpx.Client.request")
+    def test_otidv_awards_send_every_filter_under_the_api_name(self, mock_request):
+        extra = {"pop_end_date_gte": "2026-01-01", "pop_end_date_lte": "2026-06-30"}
+
+        params = _sent(
+            mock_request,
+            "list_otidv_awards",
+            "OTIDV_1",
+            award_key="OTA_9",
+            ordering="award_date",
+            **AWARD_FILTERS,
+            **extra,
+        )
+
+        assert mock_request.call_args.kwargs["url"].endswith("/api/otidvs/OTIDV_1/awards/")
+        assert params == {
+            "limit": 25,
+            "ordering": "award_date",
+            "key": "OTA_9",
+            **AWARD_FILTERS,
+            **extra,
+        }
