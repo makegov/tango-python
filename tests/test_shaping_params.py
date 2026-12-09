@@ -63,8 +63,11 @@ JOINER_ROUTES = [
     ("list_psc", (), "code,description"),
     ("get_psc", ("D302",), "code,description"),
     ("get_agency", ("4700",), "code,name,department(name)"),
+    ("list_agencies", (), "code,name"),
     ("list_offices", (), "office_code,office_name"),
+    ("get_office", ("4732FA",), "code,name"),
     ("list_departments", (), "code,name"),
+    ("get_department", ("047",), "code,name"),
     ("list_entity_lcats", ("UEI123",), "uuid,labor_category"),
     ("list_idv_lcats", ("IDV1",), "uuid,labor_category"),
     ("get_contract", ("CONT_AWD_1",), None),
@@ -191,6 +194,7 @@ class TestShapingOnUnshapedMethods:
     @pytest.mark.parametrize(
         ("method", "args", "route"),
         [
+            ("list_agencies", (), "/api/agencies/"),
             ("list_offices", (), "/api/offices/"),
             ("list_departments", (), "/api/departments/"),
             ("list_entity_lcats", ("UEI123",), "/api/entities/UEI123/lcats/"),
@@ -217,6 +221,60 @@ class TestShapingOnUnshapedMethods:
             "flat": "true",
             "flat_lists": "true",
         }
+
+    @pytest.mark.parametrize(
+        ("method", "route"),
+        [("get_office", "/api/offices/4732FA/"), ("get_department", "/api/departments/4732FA/")],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_detail_shape_params_go_out_and_the_dict_comes_back_as_sent(
+        self, mock_request, method, route
+    ):
+        _mock(mock_request, method)
+        body = {"code": "4732FA", "agency.name": "Federal Acquisition Service"}
+        mock_request.return_value.json.return_value = body
+        client = TangoClient(api_key="k")
+
+        getattr(client, method)("4732FA")
+        default = mock_request.call_args.kwargs["params"]
+        result = getattr(client, method)("4732FA", shape="code,agency(name)", flat=True)
+
+        assert mock_request.call_args.kwargs["url"].endswith(route)
+        assert default == {}
+        assert mock_request.call_args.kwargs["params"] == {
+            "shape": "code,agency(name)",
+            "flat": "true",
+        }
+        assert result == body
+
+    @patch("tango.client.httpx.Client.request")
+    def test_list_agencies_rows_are_agencies_without_a_shape(self, mock_request):
+        _mock(mock_request, "list_agencies")
+        mock_request.return_value.json.return_value = {
+            **LIST_PAGE,
+            "count": 1,
+            "results": [{"code": "4700", "name": "General Services Administration"}],
+        }
+
+        rows = TangoClient(api_key="k").list_agencies().results
+
+        assert isinstance(rows[0], Agency)
+        assert rows[0].code == "4700"
+
+    @patch("tango.client.httpx.Client.request")
+    def test_list_agencies_rows_are_unflattened_dicts_with_a_shape(self, mock_request):
+        _mock(mock_request, "list_agencies")
+        mock_request.return_value.json.return_value = {
+            **LIST_PAGE,
+            "count": 1,
+            "results": [{"code": "4700", "department.name": "General Services Administration"}],
+        }
+
+        rows = TangoClient(api_key="k").list_agencies(shape="code,department(name)", flat=True)
+
+        assert rows.results == [
+            {"code": "4700", "department": {"name": "General Services Administration"}}
+        ]
 
     @patch("tango.client.httpx.Client.request")
     def test_get_agency_returns_an_agency_without_a_shape(self, mock_request):

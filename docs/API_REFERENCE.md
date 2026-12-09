@@ -97,8 +97,10 @@ agencies = client.list_agencies(page=1, limit=25)
 - `page` (int): Page number (default: 1)
 - `limit` (int): Results per page (default: 25, max: 100)
 - `search` (str, optional): Search term to filter agencies by name
+- `shape` (str, keyword-only, optional): Response shape, e.g. `"code,name,department(name)"`. Omitted, the API applies its own default.
+- `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with `Agency` dataclass objects
+**Returns:** [PaginatedResponse](#paginatedresponse) with `Agency` dataclass objects, or, when `shape` is given (`""` included), the dicts the API sent (unflattened when `flat=True`)
 
 **Example:**
 ```python
@@ -122,7 +124,7 @@ agency = client.get_agency("GSA")
 - `shape` (str, keyword-only, optional): Response shape, e.g. `"code,name,department(name,cgac,website)"`. Omitted, the API applies its own default.
 - `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** `Agency` dataclass with agency details, or, when `shape` is given, the shaped dict the API sent (unflattened when `flat=True`)
+**Returns:** `Agency` dataclass with agency details, or, when `shape` is given (`""` included), the shaped dict the API sent (unflattened when `flat=True`)
 
 **Example:**
 ```python
@@ -172,8 +174,10 @@ office = client.get_office(code="4732XX")
 
 **Parameters:**
 - `code` (str): Office code
+- `shape` (str, keyword-only, optional): Response shape, e.g. `"code,name,agency(code,name)"`. Omitted, the API applies its own default.
+- `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** Dictionary with office details
+**Returns:** The office dict the API sent
 
 ---
 
@@ -2528,6 +2532,8 @@ Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Gui
 ```python
 dept = client.get_department("097")
 ```
+
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Returns the dict the API sent.
 
 ---
 

@@ -789,23 +789,39 @@ class TangoClient:
 
     # Agency endpoints
     def list_agencies(
-        self, page: int = 1, limit: int = 25, search: str | None = None
+        self,
+        page: int = 1,
+        limit: int = 25,
+        search: str | None = None,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
     ) -> PaginatedResponse:
-        """List all agencies"""
+        """List all agencies (`/api/agencies/`).
+
+        With `shape` omitted the API applies its own default and rows are `Agency` instances; with any `shape`, `""` included, rows are the dicts the API sent, unflattened when `flat` is True.
+        """
         params: dict[str, Any] = {"page": page, "limit": limit}
         if search:
             params["search"] = search
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/agencies/", params)
+        rows = [
+            self._unflatten_response(row, joiner=joiner) if flat else row for row in data["results"]
+        ]
+        results: list[Any] = (
+            rows
+            if shape is not None
+            else [ag for ag in (self._parse_agency(row) for row in rows) if ag is not None]
+        )
         return PaginatedResponse(
             count=data["count"],
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=[
-                ag
-                for ag in (self._parse_agency(agency) for agency in data["results"])
-                if ag is not None
-            ],
+            results=results,
             meta=data.get("meta"),
         )
 
@@ -897,9 +913,19 @@ class TangoClient:
 
     iterate_offices = _iterator(list_offices, "page")
 
-    def get_office(self, code: str) -> dict[str, Any]:
-        """Get a single office by code (`/api/offices/{code}/`)."""
-        return self._get(f"/api/offices/{code}/")
+    def get_office(
+        self,
+        code: str,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> dict[str, Any]:
+        """Get a single office by code (`/api/offices/{code}/`) as the dict the API sent; omit `shape` for the API's default."""
+        params: dict[str, Any] = {}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        return self._get(f"/api/offices/{code}/", params)
 
     def list_organizations(
         self,
@@ -7292,11 +7318,21 @@ class TangoClient:
 
     iterate_departments = _iterator(list_departments, "page")
 
-    def get_department(self, code: str) -> dict[str, Any]:
-        """Get a department by code (`/api/departments/{code}/`)."""
+    def get_department(
+        self,
+        code: str,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> dict[str, Any]:
+        """Get a department by code (`/api/departments/{code}/`) as the dict the API sent; omit `shape` for the API's default."""
         if not code:
             raise TangoValidationError("Department code is required")
-        return self._get(f"/api/departments/{code}/")
+        params: dict[str, Any] = {}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        return self._get(f"/api/departments/{code}/", params)
 
     def list_psc(
         self,
