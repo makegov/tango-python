@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`limit` is sent as given.** List methods clamped it to 100 (500 on transactions) before sending; the API clamps to each endpoint's own maximum instead, which is higher on some routes and tiers. A `limit` above the maximum still returns the maximum.
 - **GET requests retry transient failures (`retries=`, default 3).** Timeouts, connection errors, 408s, 5xx, and 429s with a wait of 10 s or less retry with backoff; writes never retry, and `retries=0` turns it off (see `docs/CLIENT.md#retry-semantics`).
 - **The assistance transactions and listings sub-routes return typed rows.** Each is an `AssistanceTransaction` or `AssistanceAwardListing`, still a dict, with attribute access; amounts are now `Decimal` instead of `float`, and dates are `date` or `datetime` instead of strings.
+- **Every shaped method sends `joiner` only when it isn't the default `.`.** The methods that already took `joiner` sent `joiner=.` with every `flat=True` request; the API's separator defaults to `.`, so responses are unchanged.
 
 ### Deprecated
 

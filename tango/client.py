@@ -84,7 +84,7 @@ from tango.shapes import (
 
 _DEFAULT_BASE_URL = "https://tango.makegov.com"
 
-# The API's flattening separator. Methods that gained `joiner` later send it only when the caller picks another, so defaults are unchanged.
+# The API's flattening separator. `joiner` goes out only when the caller picks another.
 _DEFAULT_JOINER = "."
 
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
@@ -1173,7 +1173,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1351,7 +1351,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1426,7 +1426,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1495,7 +1495,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1634,7 +1634,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1760,7 +1760,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1824,7 +1824,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1872,7 +1872,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1936,7 +1936,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -1999,7 +1999,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -2126,7 +2126,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -2700,7 +2700,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -2744,7 +2744,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -3390,7 +3390,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -3440,7 +3440,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -3496,7 +3496,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -3555,7 +3555,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -3655,7 +3655,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -3732,7 +3732,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -3771,7 +3771,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -3823,7 +3823,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -4236,7 +4236,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -4396,7 +4396,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -4523,7 +4523,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -7178,7 +7178,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -7376,7 +7376,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -8198,7 +8198,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
@@ -8576,7 +8576,7 @@ class TangoClient:
             params["shape"] = shape
             if flat:
                 params["flat"] = "true"
-                if joiner:
+                if joiner and joiner != _DEFAULT_JOINER:
                     params["joiner"] = joiner
             if flat_lists:
                 params["flat_lists"] = "true"
