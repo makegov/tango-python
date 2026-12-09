@@ -1943,7 +1943,7 @@ class TangoClient:
             key: The OTIDV key.
             limit: Results per page (max 100).
             cursor: Cursor token for keyset pagination.
-            shape: Response shape string (defaults to minimal contract shape).
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects using dot notation.
             flat_lists: If True, flatten arrays using indexed keys.
             joiner: Separator used when flattening.
@@ -2166,7 +2166,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to `ShapeConfig.SUBGRANTS_MINIMAL`)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SUBGRANTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in the shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -2498,7 +2498,7 @@ class TangoClient:
 
         Args:
             key: The subgrant report UUID
-            shape: Response shape string (defaults to `ShapeConfig.SUBGRANTS_MINIMAL`)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SUBGRANTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in the shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -2651,7 +2651,7 @@ class TangoClient:
         Args:
             cursor: Cursor token from a previous response's ``cursor``; omit for the first page
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to ``ShapeConfig.ASSISTANCE_AWARDS_MINIMAL``, the API's own default)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.ASSISTANCE_AWARDS_MINIMAL` by default, the API's own default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when ``flat`` is True
@@ -3722,7 +3722,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.ENTITIES_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -3794,7 +3794,7 @@ class TangoClient:
 
         Args:
             key: Entity identifier (UEI or CAGE code)
-            shape: Response shape string (defaults to comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.ENTITIES_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -3873,7 +3873,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.FORECASTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -3994,7 +3994,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.OPPORTUNITIES_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4133,7 +4133,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.NOTICES_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4249,7 +4249,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.PROTESTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4325,7 +4325,7 @@ class TangoClient:
 
         Args:
             case_id: Deterministic case UUID (from source_system + base_case_number)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.PROTESTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4375,7 +4375,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACT_APPEALS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4461,7 +4461,7 @@ class TangoClient:
 
         Args:
             appeal_id: Decision UUID
-            shape: Response shape string (defaults to the comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACT_APPEALS_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4515,7 +4515,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.FEDERAL_REGISTER_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4603,7 +4603,7 @@ class TangoClient:
 
         Args:
             document_uuid: Document UUID
-            shape: Response shape string (defaults to the comprehensive shape). Name ``full_text`` here to get the document's plain text, which can run to several MB
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.FEDERAL_REGISTER_COMPREHENSIVE` by default), and `""` sends none. Name `full_text` here to get the document's plain text, which can run to several MB
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4665,7 +4665,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape, which leaves out ``text``)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.AWARD_ANNOUNCEMENTS_MINIMAL` by default, which leaves out `text`), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4759,7 +4759,7 @@ class TangoClient:
 
         Args:
             announcement_uuid: Announcement UUID
-            shape: Response shape string (defaults to the comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.AWARD_ANNOUNCEMENTS_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4816,7 +4816,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.EBUY_REQUESTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -4897,7 +4897,7 @@ class TangoClient:
 
         Args:
             rfq_id: Request id, e.g. ``RFQ1835158``
-            shape: Response shape string (defaults to the comprehensive shape: every field plus the ``organization`` and ``attachments`` expands)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.EBUY_REQUESTS_COMPREHENSIVE` by default: every field plus the `organization` and `attachments` expands), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5019,7 +5019,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_RFQS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5104,7 +5104,7 @@ class TangoClient:
 
         Args:
             uuid: RFQ UUID
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_RFQS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5149,7 +5149,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_RFPS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5226,7 +5226,7 @@ class TangoClient:
 
         Args:
             uuid: RFP UUID
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_RFPS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5281,7 +5281,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_AWARDS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5368,7 +5368,7 @@ class TangoClient:
 
         Args:
             uuid: Award UUID
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_AWARDS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5424,7 +5424,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.EXCLUSIONS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5516,7 +5516,7 @@ class TangoClient:
 
         Args:
             exclusion_key: Deterministic exclusion key
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.EXCLUSIONS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5567,7 +5567,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SBIR_TOPICS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5646,7 +5646,7 @@ class TangoClient:
 
         Args:
             topic_id: Topic id
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SBIR_TOPICS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5691,7 +5691,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SBIR_SOLICITATIONS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5768,7 +5768,7 @@ class TangoClient:
 
         Args:
             solicitation_id: Solicitation id
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SBIR_SOLICITATIONS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -5838,11 +5838,11 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SLED_OPPORTUNITIES_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
-            verbose: If True, sends `verbose=true`, adding `description` and `contact(*)` to the API's default shape; it matters with `shape=""`
+            verbose: If True, sends `verbose=true`, adding `description` and `contact(*)` to the API's default shape; it matters only when no shape goes out, with `shape=""` or in `api_default` mode
             state: Two-letter state or territory code. Multi-value: ``TX|OK``
             jurisdiction: Level of government — ``state``, ``local``,
                 ``education``, or ``unknown`` for aggregator rows that cannot
@@ -5984,7 +5984,7 @@ class TangoClient:
 
         Args:
             opportunity_id: Solicitation UUID
-            shape: Response shape string (defaults to the comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -6131,7 +6131,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SLED_FORECASTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -6219,7 +6219,7 @@ class TangoClient:
 
         Args:
             forecast_id: Forecast UUID
-            shape: Response shape string (defaults to the comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SLED_FORECASTS_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True
@@ -6361,7 +6361,7 @@ class TangoClient:
         Args:
             page: Page number.
             limit: Results per page (max 100).
-            shape: Response shape string (defaults to minimal shape).
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.BUDGET_ACCOUNTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects using dot notation.
             flat_lists: If True, flatten arrays using indexed keys.
             joiner: Separator for flattened keys when `flat` is True
@@ -6744,7 +6744,7 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.GRANTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when `flat` is True

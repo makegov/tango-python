@@ -590,7 +590,7 @@ vehicles = client.list_vehicles(
 - `limit` (int): Results per page (default: 25, max: 100)
 - `search` (str, optional): Vehicle-level search term
 - `ordering` (str, optional): Server-side sort. Allowed: `vehicle_obligations`, `latest_award_date`. Prefix with `-` for descending.
-- `shape` (str, optional): Shape string (defaults to `ShapeConfig.VEHICLES_MINIMAL`)
+- `shape` (str, optional): Shape string; omitted, the client's `default_shape_mode` picks it (`ShapeConfig.VEHICLES_MINIMAL` by default)
 - `flat` (bool): Flatten nested objects in shaped response
 - `flat_lists` (bool): Flatten arrays using indexed keys
 - `joiner` (str): Joiner used when `flat=True` (default: `"."`)
@@ -640,7 +640,7 @@ orders = client.list_vehicle_orders(
 - `page` (int): Page number (default: 1)
 - `limit` (int): Results per page (default: 25, max: 100)
 - `ordering` (str, optional): Server-side sort. Allowed: `award_date` (default), `obligated`, `total_contract_value`. Prefix with `-` for descending.
-- `shape` (str, optional): Shape string (defaults to `ShapeConfig.VEHICLE_ORDERS_MINIMAL`)
+- `shape` (str, optional): Shape string; omitted, the client's `default_shape_mode` picks it (`ShapeConfig.VEHICLE_ORDERS_MINIMAL` by default)
 - `flat`, `flat_lists`, `joiner`: as on other vehicles methods
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with order (Contract) dictionaries
@@ -1954,7 +1954,7 @@ solicitations = client.list_sled_opportunities(
 - `response_deadline_after` / `response_deadline_before` - Deadline range
 - `first_seen_after` / `first_seen_before` - When Tango first observed it. The polling primitive
 - `change_seen_after` - When Tango *observed* the last substantive change. A scrape date, not an amendment date
-- `verbose` (bool, keyword-only) - Sends `verbose=true`, which widens the API's own list default with `description` and `contact(*)`. It only matters with `shape=""`, which hands the shape to the API; the SDK's default shape otherwise applies
+- `verbose` (bool, keyword-only) - Sends `verbose=true`, which widens the API's own list default with `description` and `contact(*)`. It only matters when no shape goes out, with `shape=""` or a client in `"api_default"` mode, which hand the shape to the API; otherwise the SDK's preset or your `shape` applies
 - `modified_after` / `modified_before` - When the Tango row last changed
 - `platform` / `native_id` / `external_id` - Support filters for reproducing a record with us. Not in any response shape and not stable values
 - `search` - Ranked full-text search over title, agency, identifiers, category labels and description, widened by the solicitations whose *attachment text* matched (min 2 characters)
@@ -2568,7 +2568,7 @@ investments = client.list_itdashboard_investments(
 
 **Notes:**
 - Filter tier-gating: `search` is free; `agency_code`, `type_of_investment` require Pro; `agency_name`, `cio_rating`, `performance_risk` require Business+.
-- Shape defaults to `ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL`.
+- With no `shape`, the client's `default_shape_mode` picks it: `ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL` by default.
 
 ### get_itdashboard_investment()
 
