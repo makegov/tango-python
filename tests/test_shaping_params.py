@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from tango import ShapeConfig, TangoClient
+from tango.exceptions import TangoValidationError
 from tango.models import Agency
 
 LIST_PAGE = {"count": 0, "next": None, "previous": None, "results": []}
@@ -137,6 +138,32 @@ class TestJoiner:
         params = mock_request.call_args.kwargs["params"]
         assert params["flat"] == "true"
         assert "joiner" not in params
+
+    @pytest.mark.parametrize("joiner", ["_", "", "x", "_1", "date"])
+    @pytest.mark.parametrize(("method", "args", "shape"), JOINER_ROUTES)
+    @patch("tango.client.httpx.Client.request")
+    def test_a_joiner_that_can_sit_inside_a_field_name_is_refused(
+        self, mock_request, method, args, shape, joiner
+    ):
+        _mock(mock_request, method)
+
+        with pytest.raises(TangoValidationError, match="can occur inside a field name"):
+            _call(method, args, shape, flat=True, joiner=joiner)
+
+        mock_request.assert_not_called()
+
+    @pytest.mark.parametrize("joiner", ["/", "::", "__", "-_-"])
+    @patch("tango.client.httpx.Client.request")
+    def test_a_joiner_no_field_name_holds_unflattens_the_row(self, mock_request, joiner):
+        _mock(mock_request, "list_contracts")
+        mock_request.return_value.json.return_value = {
+            **LIST_PAGE,
+            "results": [{"award_date": "2026-01-02", f"recipient{joiner}uei": "ABC123DEF456"}],
+        }
+
+        rows = TangoClient(api_key="k").list_contracts(shape="", flat=True, joiner=joiner).results
+
+        assert rows == [{"award_date": "2026-01-02", "recipient": {"uei": "ABC123DEF456"}}]
 
     @patch("tango.client.httpx.Client.request")
     def test_a_shaped_row_unflattens_on_the_callers_joiner(self, mock_request):

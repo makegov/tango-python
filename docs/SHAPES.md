@@ -278,7 +278,7 @@ for contract in contracts.results:
     print(contract['recipient.uei'])
 ```
 
-Every method that takes `shape` also takes `flat`, `flat_lists`, and `joiner`. `joiner` sets the separator the API puts between flattened keys (default `.`), and the SDK unflattens shaped results on the same separator. A non-default `joiner` is sent only with `flat=True`. All three go out with or without a `shape`, so `shape=""` and `"api_default"` mode flatten the API's default fields too.
+Every method that takes `shape` also takes `flat`, `flat_lists`, and `joiner`. `joiner` sets the separator the API puts between flattened keys (default `.`), and the SDK unflattens shaped results on the same separator. A non-default `joiner` is sent only with `flat=True`. All three go out with or without a `shape`, so `shape=""` and `"api_default"` mode flatten the API's default fields too. A `joiner` made only of letters, digits, and single underscores, such as `_`, raises `TangoValidationError` before any request, since it can sit inside a field name like `award_date`; `__` is safe, because no field name contains it.
 
 ```python
 appeals = client.list_contract_appeals(shape="docket,board(name)", flat=True, joiner="__")

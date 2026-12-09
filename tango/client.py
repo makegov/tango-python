@@ -2,6 +2,7 @@
 
 import inspect
 import os
+import re
 import time
 import warnings
 from collections.abc import Callable, Iterator
@@ -87,6 +88,9 @@ _DEFAULT_BASE_URL = "https://tango.makegov.com"
 
 # The API's flattening separator. `joiner` goes out only when the caller picks another.
 _DEFAULT_JOINER = "."
+
+# Field names are letters, digits, and single underscores: Django forbids `__` in a field name, so a joiner made of these characters is ambiguous unless it holds `__`.
+_FIELD_NAME_CHARS = re.compile(r"[A-Za-z0-9_]+")
 
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
 _COUNT_TYPE_KEY = "_tango_count_type"
@@ -567,6 +571,10 @@ class TangoClient:
         params: dict[str, Any], shape: str | None, flat: bool, flat_lists: bool, joiner: str
     ) -> None:
         """Add the shaping params to a request. `flat`, `flat_lists`, and `joiner` go out with or without a shape: the API flattens its own default fields too."""
+        if not joiner or (_FIELD_NAME_CHARS.fullmatch(joiner) and "__" not in joiner):
+            raise TangoValidationError(
+                f"joiner={joiner!r} can occur inside a field name, so flat keys couldn't be split back apart; use punctuation such as '.', '/', or '__'"
+            )
         if shape:
             params["shape"] = shape
         if flat:
