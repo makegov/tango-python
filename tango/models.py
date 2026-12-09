@@ -1967,9 +1967,6 @@ class PaginatedResponse[T]:
             Each ``resolved_filters`` entry that resolved also carries ``matched_by`` (Tango API 5.9.0+), saying how the token matched: ``"key"`` (an organization UUID), ``"code"`` (a 3-digit CGAC or 4-digit FPDS code), ``"name"`` (the organization's name, including a department's everyday name, a spelling variant or a rename), ``"alias"`` (an abbreviation or the organization's own alias) or ``"fuzzy"`` (a looser text match, worth checking against the resolved ``name``).
             An entry that did not resolve has no ``matched_by``.
             See :meth:`agency_warnings`, :meth:`unresolved_agency_tokens` and :meth:`resolved_agencies`.
-        page_metadata: Always ``None`` — the API has never emitted a
-            ``page_metadata`` key. Retained so existing attribute access keeps
-            working; use ``meta`` instead.
         count_type: ``"exact"`` or ``"approximate"``, from the API's ``X-Results-CountType`` header; ``None`` when the endpoint doesn't send it.
             The contract, IDV, opportunity and notice lists can switch to a query-planner estimate past 1,000 matches, which can be well off.
         upstream_warnings: The parts of a combined opportunities listing (`domain="sam,ebuy"`) the API couldn't include in this page, such as `"ebuy: unavailable"`; `None` when the page is complete or the endpoint doesn't send them.
@@ -1992,7 +1989,6 @@ class PaginatedResponse[T]:
     results: list[T]
     cursor: str | None = None
     meta: dict[str, Any] | None = None
-    page_metadata: dict[str, Any] | None = None
     count_type: str | None = None
     upstream_warnings: list[str] | None = None
 

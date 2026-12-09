@@ -1457,7 +1457,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -1608,7 +1607,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -1712,7 +1710,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -1740,7 +1737,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -1821,7 +1817,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -1917,7 +1912,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -2029,7 +2023,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -7639,7 +7632,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -7998,7 +7990,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
