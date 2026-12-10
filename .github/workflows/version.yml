@@ -1,0 +1,85 @@
+name: Version and release
+
+# Every merge to main folds changelog.d/ into `## [Unreleased]`; a `version:*` label on any PR merged since the last `v*` tag also cuts a release.
+#
+# `release-plan` picks the highest label, skipping `skip version`; `release-cut` graduates the changelog, commits, tags, releases, and dispatches.
+#
+# GITHUB_TOKEN pushes start no workflow, so `release-cut` runs publish.yml on the tag and docs-dispatch.yml on main itself.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: "Bump type; 'auto' reads the version:* labels since the last tag"
+        required: true
+        default: auto
+        type: choice
+        options: [auto, patch, minor, major]
+
+# Queued, never cancelled: a cancelled run would drop the fold or tag it was about to push.
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: write # release-cut runs publish.yml and docs-dispatch.yml
+
+jobs:
+  # Purpose: Folds changelog fragments on every merge to main, and releases when a merged PR carries a version label.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # `main`, not the triggering SHA: a run queued behind another must start from that run's commit, or its push is non-fast-forward.
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: makegov/actions/changelog-fold@v1
+        with:
+          push: "false"
+
+      - name: Read the current version
+        id: current
+        run: |
+          set -euo pipefail
+          version="$(python3 scripts/bump_version.py --current)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Plan the release
+        id: plan
+        uses: makegov/actions/release-plan@v1
+        with:
+          version-type: ${{ inputs.version_type || 'auto' }}
+          current-version: ${{ steps.current.outputs.version }}
+          github-token: ${{ github.token }}
+
+      - name: Install uv
+        if: steps.plan.outputs.release == 'true'
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version: "latest"
+
+      # The script edits uv.lock's own version line, and `uv lock --check` proves the lock still matches pyproject.toml before a tag exists.
+      - name: Bump the version
+        if: steps.plan.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/bump_version.py "$VERSION"
+          uv lock --check
+
+      - uses: makegov/actions/release-cut@v1
+        with:
+          release: ${{ steps.plan.outputs.release }}
+          version: ${{ steps.plan.outputs.version }}
+          dispatch: publish.yml
+          dispatch-main: docs-dispatch.yml
+          github-token: ${{ github.token }}

@@ -576,6 +576,16 @@ uv run mypy tango/
 uv run ruff format tango/ && uv run ruff check tango/ && uv run mypy tango/
 ```
 
+### Changelog and releases
+
+A PR that changes code adds its changelog entry as a fragment, `changelog.d/<branch>.md` (the branch name with each `/` turned into `-`), instead of editing `CHANGELOG.md`. [changelog.d/README.md](changelog.d/README.md) has the format; MakeGov contributors can scaffold one with `mgt changelog new`, and anyone can write it by hand. When the PR merges, a workflow folds the fragment into `## [Unreleased]`.
+
+Labels on merged PRs decide releases:
+
+- **`version:patch`, `version:minor`, or `version:major`** releases the PR when it merges: the workflow bumps the version, turns `## [Unreleased]` into a dated `## [X.Y.Z]` section, tags `vX.Y.Z`, creates the GitHub Release, and publishes to PyPI. Nobody pushes a tag by hand. Pick the label by SemVer: `major` for a breaking change to the public surface, `minor` for new surface, and `patch` for fixes.
+- **No label, or `skip version`**, releases nothing; the PR ships with the next labeled release. When several PRs merged since the last release, the highest label among them wins.
+- **On demand:** Actions ▸ _Version and release_ ▸ _Run workflow_, with `patch`, `minor`, or `major` (`auto` reads the labels).
+
 ### Project Structure
 
 ```
@@ -675,8 +685,9 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 4. Run type checking: `uv run mypy tango/`
 5. Run tests: `uv run pytest`
 6. (Optional) Run [filter and shape conformance](scripts/README.md#filter-and-shape-conformance) if you have the tango API manifest; CI will run it on push/PR
-7. Commit your changes (`git commit -m 'Add amazing feature'`)
-8. Push to the branch (`git push origin feature/amazing-feature`)
-9. Open a Pull Request
+7. Add a [changelog fragment](#changelog-and-releases) at `changelog.d/<branch>.md`
+8. Commit your changes (`git commit -m 'Add amazing feature'`)
+9. Push to the branch (`git push origin feature/amazing-feature`)
+10. Open a Pull Request
 
 For a single command that runs formatting, linting, type checking, and tests (and conformance when the manifest is present), use: `uv run python scripts/pr_review.py --mode full`
