@@ -1,0 +1,199 @@
+name: Version and release
+
+# Every merge to main folds changelog.d/ into `## [Unreleased]`; a `version:*` label on any PR merged since the last `v*` tag also cuts a release.
+#
+# The highest label wins and `skip version` drops a PR from the tally. Counting since the last tag lets the next merge catch up a failed run.
+#
+# GITHUB_TOKEN pushes start no workflow, so this run dispatches publish.yml and docs-dispatch.yml itself.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: "Bump type; 'auto' reads the version:* labels since the last tag"
+        required: true
+        default: auto
+        type: choice
+        options: [auto, patch, minor, major]
+
+# Queued, never cancelled: a cancelled run would drop the fold or tag it was about to push.
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: write # gh workflow run publish.yml / docs-dispatch.yml
+
+jobs:
+  # Purpose: Folds changelog fragments on every merge to main, and releases when a merged PR carries a version label.
+  release:
+    name: Fold, bump, tag, and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # `main`, not the triggering SHA: a run queued behind another must start from that run's commit, or its push is non-fast-forward.
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      # Stages the folded CHANGELOG.md and the fragment deletions; this job commits them.
+      - name: Fold changelog fragments
+        id: fold
+        uses: makegov/mg-tools/.github/actions/changelog-fold@main
+        with:
+          push: "false"
+
+      # Every `${{ }}` value reaches the scripts through `env:`, never inline.
+      - name: Decide the bump
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCED: ${{ inputs.version_type }}
+        run: |
+          set -euo pipefail
+          last_tag="$(git tag --list 'v*' --sort=-v:refname | head -n1)"
+          echo "last_tag=$last_tag" >> "$GITHUB_OUTPUT"
+
+          if [[ -n "${FORCED:-}" && "$FORCED" != auto ]]; then
+            echo "Forced $FORCED bump from workflow_dispatch."
+            echo "type=$FORCED" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # A squash merge ends its subject with `(#N)` and a merge commit starts with `Merge pull request #N`; any other `#N` is an issue reference.
+          prs="$(git log "${last_tag:+$last_tag..}HEAD" --pretty=%s \
+                 | sed -nE -e 's/^Merge pull request #([0-9]+) .*/\1/p' -e 's/.*\(#([0-9]+)\)$/\1/p' \
+                 | sort -un)"
+
+          best=0
+          for pr in $prs; do
+            if ! labels="$(gh pr view "$pr" --json labels --jq '.labels[].name')"; then
+              echo "::warning::#$pr is not a readable pull request; it doesn't count toward the bump."
+              continue
+            fi
+            if grep -qxF 'skip version' <<<"$labels"; then
+              echo "#$pr: skip version"
+              continue
+            fi
+            rank=0
+            if grep -qxF 'version:major' <<<"$labels"; then rank=3
+            elif grep -qxF 'version:minor' <<<"$labels"; then rank=2
+            elif grep -qxF 'version:patch' <<<"$labels"; then rank=1
+            fi
+            echo "#$pr: rank $rank"
+            if (( rank > best )); then best=$rank; fi
+          done
+
+          case "$best" in
+            3) echo "type=major" >> "$GITHUB_OUTPUT" ;;
+            2) echo "type=minor" >> "$GITHUB_OUTPUT" ;;
+            1) echo "type=patch" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "No version:* label on a PR merged since ${last_tag:-the first commit}; nothing to release."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+      - name: Commit and push the fold
+        if: steps.bump.outputs.skip == 'true' && steps.fold.outputs.folded != '0'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- CHANGELOG.md changelog.d
+          git commit -m "chore(changelog): fold fragments [skip ci]"
+          git push origin HEAD:main
+
+      - name: Install uv
+        if: steps.bump.outputs.skip != 'true'
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version: "latest"
+
+      - name: Bump the version and graduate the changelog
+        if: steps.bump.outputs.skip != 'true'
+        id: version
+        env:
+          BUMP_TYPE: ${{ steps.bump.outputs.type }}
+        run: |
+          set -euo pipefail
+          version="$(python3 scripts/bump_version.py "$BUMP_TYPE")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # The script edits uv.lock's own version line; this proves the lock still matches pyproject.toml.
+          uv lock --check
+
+      # Stage `changelog.d` too, or the folded fragments stay on main and fold twice. `--atomic` keeps the tag off the remote if main moved.
+      - name: Commit, tag, and push
+        if: steps.bump.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- pyproject.toml tango/__init__.py uv.lock CHANGELOG.md changelog.d
+          git commit -m "chore(release): v$VERSION [skip ci]"
+          git tag -a "v$VERSION" -m "v$VERSION"
+          git push --atomic origin HEAD:main "v$VERSION"
+
+      - name: Create the GitHub Release
+        if: steps.bump.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          LAST_TAG: ${{ steps.bump.outputs.last_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > "$notes"
+          if [[ -n "$LAST_TAG" ]]; then
+            echo "**Full changelog:** https://github.com/$REPO/compare/$LAST_TAG...v$VERSION" >> "$notes"
+          fi
+          gh release create "v$VERSION" --title "v$VERSION" --notes-file "$notes" --verify-tag --latest
+
+      # A release created with GITHUB_TOKEN doesn't fire publish.yml's `release` trigger, so the dispatch is what publishes.
+      - name: Publish to PyPI
+        if: steps.bump.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh workflow run publish.yml --ref "v$VERSION"
+
+      - name: Notify the docs site
+        if: steps.bump.outputs.skip != 'true' || steps.fold.outputs.folded != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs-dispatch.yml --ref main
+
+      - name: Summary
+        if: always()
+        env:
+          FOLDED: ${{ steps.fold.outputs.folded }}
+          FRAGMENTS: ${{ steps.fold.outputs.fragments }}
+          SKIP: ${{ steps.bump.outputs.skip }}
+          BUMP_TYPE: ${{ steps.bump.outputs.type }}
+          VERSION: ${{ steps.version.outputs.version }}
+          LAST_TAG: ${{ steps.bump.outputs.last_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            if [[ -n "$FOLDED" && "$FOLDED" != 0 ]]; then
+              echo "- **Folded:** $FOLDED fragment(s): $FRAGMENTS"
+            fi
+            if [[ "$SKIP" == true ]]; then
+              echo "- **Released:** nothing; no \`version:*\` label on a PR merged since ${LAST_TAG:-the first commit}."
+            elif [[ -n "$VERSION" ]]; then
+              echo "- **Released:** [v$VERSION](https://github.com/$REPO/releases/tag/v$VERSION) ($BUMP_TYPE bump from ${LAST_TAG:-nothing})"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
