@@ -68,7 +68,7 @@ jobs:
         if: steps.changes.outputs.has_external == 'true'
         id: relay
         env:
-          ROLE_ARN: ${{ vars.SDK_DOCS_DISPATCH_ROLE_ARN }}
+          ROLE_ARN: ${{ secrets.SDK_DOCS_DISPATCH_ROLE_ARN }}
         run: |
           if [ -n "$ROLE_ARN" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -81,7 +81,7 @@ jobs:
         if: steps.relay.outputs.ready == 'true'
         uses: aws-actions/configure-aws-credentials@8df5847569e6427dd6c4fb1cf565c83acfa8afa7 # v6.0.0
         with:
-          role-to-assume: ${{ vars.SDK_DOCS_DISPATCH_ROLE_ARN }}
+          role-to-assume: ${{ secrets.SDK_DOCS_DISPATCH_ROLE_ARN }}
           aws-region: us-east-1
 
       # `aws lambda invoke` exits 0 when the function itself raises, so the job fails on `FunctionError` instead.
