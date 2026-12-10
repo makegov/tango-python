@@ -10261,15 +10261,90 @@
       },
       "primary_address": {
         "is_list": false,
-        "kind": "map"
+        "kind": "object"
+      },
+      "primary_address.addressLine1": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "primary_address.addressLine2": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "primary_address.city": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "primary_address.countryCode": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "primary_address.stateOrProvinceCode": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "primary_address.zipCode": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
       },
       "references": {
         "is_list": false,
-        "kind": "map"
+        "kind": "object"
+      },
+      "references.exclusionName": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "references.type": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
       },
       "secondary_address": {
         "is_list": false,
-        "kind": "map"
+        "kind": "object"
+      },
+      "secondary_address.addressLine1": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "secondary_address.addressLine2": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "secondary_address.city": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "secondary_address.countryCode": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "secondary_address.stateOrProvinceCode": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "secondary_address.zipCode": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
+      },
+      "secondary_address.zipCodePlus4": {
+        "is_list": false,
+        "kind": "scalar",
+        "type": "str"
       },
       "suffix": {
         "is_list": false,

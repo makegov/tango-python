@@ -386,7 +386,7 @@ class TestReferenceData:
         )
         client = TangoClient(api_key="x", base_url="https://t.example")
         out = client.list_departments(limit=2)
-        assert out.results == [{"code": "97"}]
+        assert out.results[0]["code"] == "97"
         assert mock_request.call_args[1]["url"].endswith("/api/departments/")
 
     def test_get_department(self, mock_request: Mock) -> None:

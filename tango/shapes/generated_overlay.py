@@ -46,11 +46,6 @@ AGENCY2_SCHEMA: dict[str, FieldSchema] = {
     "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
 }
 
-AGENCY3_SCHEMA: dict[str, FieldSchema] = {
-    "from": FieldSchema(name="from", type=str, is_optional=True, is_list=False),
-    "to": FieldSchema(name="to", type=str, is_optional=True, is_list=False),
-}
-
 ANCESTORS_SCHEMA: dict[str, FieldSchema] = {
     "fh_key": FieldSchema(name="fh_key", type=str, is_optional=True, is_list=False),
     "level": FieldSchema(name="level", type=int, is_optional=True, is_list=False),
@@ -206,55 +201,6 @@ CATEGORY_CODES_SCHEMA: dict[str, FieldSchema] = {
     "scheme": FieldSchema(name="scheme", type=str, is_optional=True, is_list=False),
 }
 
-CATEGORY_CODES2_SCHEMA: dict[str, FieldSchema] = {
-    "from": FieldSchema(name="from", type=str, is_optional=True, is_list=True),
-    "to": FieldSchema(name="to", type=str, is_optional=True, is_list=True),
-}
-
-CHANGES_SCHEMA: dict[str, FieldSchema] = {
-    "agency": FieldSchema(
-        name="agency", type=dict, is_optional=True, is_list=False, nested_model="Agency3"
-    ),
-    "category_codes": FieldSchema(
-        name="category_codes",
-        type=dict,
-        is_optional=True,
-        is_list=False,
-        nested_model="CategoryCodes2",
-    ),
-    "contact_email": FieldSchema(
-        name="contact_email", type=dict, is_optional=True, is_list=False, nested_model="Agency3"
-    ),
-    "contact_name": FieldSchema(
-        name="contact_name", type=dict, is_optional=True, is_list=False, nested_model="Agency3"
-    ),
-    "contact_phone": FieldSchema(
-        name="contact_phone", type=dict, is_optional=True, is_list=False, nested_model="Agency3"
-    ),
-    "description": FieldSchema(
-        name="description", type=dict, is_optional=True, is_list=False, nested_model="Description"
-    ),
-    "due_date": FieldSchema(
-        name="due_date", type=dict, is_optional=True, is_list=False, nested_model="DueDate"
-    ),
-    "files": FieldSchema(
-        name="files", type=dict, is_optional=True, is_list=False, nested_model="Files"
-    ),
-    "posted_date": FieldSchema(
-        name="posted_date", type=dict, is_optional=True, is_list=False, nested_model="DueDate"
-    ),
-    "solicitation_number": FieldSchema(
-        name="solicitation_number",
-        type=dict,
-        is_optional=True,
-        is_list=False,
-        nested_model="Agency3",
-    ),
-    "title": FieldSchema(
-        name="title", type=dict, is_optional=True, is_list=False, nested_model="Agency3"
-    ),
-}
-
 CHILDREN_SCHEMA: dict[str, FieldSchema] = {
     "cgac": FieldSchema(name="cgac", type=str, is_optional=True, is_list=False),
     "code": FieldSchema(name="code", type=str, is_optional=True, is_list=False),
@@ -299,13 +245,6 @@ DEPARTMENT2_SCHEMA: dict[str, FieldSchema] = {
     "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
     "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
     "website": FieldSchema(name="website", type=str, is_optional=True, is_list=False),
-}
-
-DESCRIPTION_SCHEMA: dict[str, FieldSchema] = {
-    "from": FieldSchema(
-        name="from", type=dict, is_optional=True, is_list=False, nested_model="From"
-    ),
-    "to": FieldSchema(name="to", type=dict, is_optional=True, is_list=False, nested_model="From"),
 }
 
 DETAILS_SCHEMA: dict[str, FieldSchema] = {
@@ -389,11 +328,6 @@ DOCUMENTS_SCHEMA: dict[str, FieldSchema] = {
     "s3_key": FieldSchema(name="s3_key", type=str, is_optional=True, is_list=False),
 }
 
-DUE_DATE_SCHEMA: dict[str, FieldSchema] = {
-    "from": FieldSchema(name="from", type=datetime, is_optional=True, is_list=False),
-    "to": FieldSchema(name="to", type=datetime, is_optional=True, is_list=False),
-}
-
 ESTIMATED_VALUE_SCHEMA: dict[str, FieldSchema] = {
     "max": FieldSchema(name="max", type=Decimal, is_optional=True, is_list=False),
     "min": FieldSchema(name="min", type=Decimal, is_optional=True, is_list=False),
@@ -416,17 +350,6 @@ FEDERAL_OBLIGATIONS2_SCHEMA: dict[str, FieldSchema] = {
     "total": FieldSchema(
         name="total", type=dict, is_optional=True, is_list=False, nested_model="Active2"
     ),
-}
-
-FILES_SCHEMA: dict[str, FieldSchema] = {
-    "added": FieldSchema(name="added", type=str, is_optional=True, is_list=True),
-    "removed": FieldSchema(name="removed", type=str, is_optional=True, is_list=True),
-    "replaced": FieldSchema(name="replaced", type=str, is_optional=True, is_list=True),
-}
-
-FROM_SCHEMA: dict[str, FieldSchema] = {
-    "length": FieldSchema(name="length", type=int, is_optional=True, is_list=False),
-    "truncated": FieldSchema(name="truncated", type=str, is_optional=True, is_list=False),
 }
 
 FUNDING_SCHEMA: dict[str, FieldSchema] = {
@@ -867,19 +790,6 @@ RESOLVED_PROTESTER_SCHEMA: dict[str, FieldSchema] = {
     "uei": FieldSchema(name="uei", type=str, is_optional=True, is_list=False),
 }
 
-REVISIONS_SCHEMA: dict[str, FieldSchema] = {
-    "changed_fields": FieldSchema(name="changed_fields", type=str, is_optional=True, is_list=True),
-    "changes": FieldSchema(
-        name="changes", type=dict, is_optional=True, is_list=False, nested_model="Changes"
-    ),
-    "kind": FieldSchema(name="kind", type=str, is_optional=True, is_list=False),
-    "observed_at": FieldSchema(name="observed_at", type=datetime, is_optional=True, is_list=False),
-    "sequence": FieldSchema(name="sequence", type=int, is_optional=True, is_list=False),
-    "source_declared": FieldSchema(
-        name="source_declared", type=bool, is_optional=True, is_list=False
-    ),
-}
-
 SBA_BUSINESS_TYPES_SCHEMA: dict[str, FieldSchema] = {
     "code": FieldSchema(name="code", type=str, is_optional=True, is_list=False),
     "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
@@ -1102,7 +1012,6 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "AdditionalInfo": ADDITIONAL_INFO_SCHEMA,
     "Address": ADDRESS_SCHEMA,
     "Agency2": AGENCY2_SCHEMA,
-    "Agency3": AGENCY3_SCHEMA,
     "Ancestors": ANCESTORS_SCHEMA,
     "Appendix": APPENDIX_SCHEMA,
     "Archive": ARCHIVE_SCHEMA,
@@ -1114,22 +1023,16 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "BudgetAppropriation": BUDGET_APPROPRIATION_SCHEMA,
     "BudgetSpending": BUDGET_SPENDING_SCHEMA,
     "CategoryCodes": CATEGORY_CODES_SCHEMA,
-    "CategoryCodes2": CATEGORY_CODES2_SCHEMA,
-    "Changes": CHANGES_SCHEMA,
     "Children": CHILDREN_SCHEMA,
     "Current": CURRENT_SCHEMA,
     "Decisions2": DECISIONS2_SCHEMA,
     "Department2": DEPARTMENT2_SCHEMA,
-    "Description": DESCRIPTION_SCHEMA,
     "Details": DETAILS_SCHEMA,
     "Display": DISPLAY_SCHEMA,
     "Documents": DOCUMENTS_SCHEMA,
-    "DueDate": DUE_DATE_SCHEMA,
     "EstimatedValue": ESTIMATED_VALUE_SCHEMA,
     "FederalObligations": FEDERAL_OBLIGATIONS_SCHEMA,
     "FederalObligations2": FEDERAL_OBLIGATIONS2_SCHEMA,
-    "Files": FILES_SCHEMA,
-    "From": FROM_SCHEMA,
     "Funding": FUNDING_SCHEMA,
     "FundingDetails": FUNDING_DETAILS_SCHEMA,
     "Grant2": GRANT2_SCHEMA,
@@ -1160,7 +1063,6 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "Request": REQUEST_SCHEMA,
     "ResolvedAgency": RESOLVED_AGENCY_SCHEMA,
     "ResolvedProtester": RESOLVED_PROTESTER_SCHEMA,
-    "Revisions": REVISIONS_SCHEMA,
     "SbaBusinessTypes": SBA_BUSINESS_TYPES_SCHEMA,
     "SizeStandards": SIZE_STANDARDS_SCHEMA,
     "Solicitation": SOLICITATION_SCHEMA,
@@ -1936,13 +1838,6 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="organization_id", type=str, is_optional=True, is_list=False
         ),
         "prefix": FieldSchema(name="prefix", type=str, is_optional=True, is_list=False),
-        "primary_address": FieldSchema(
-            name="primary_address", type=dict, is_optional=True, is_list=False
-        ),
-        "references": FieldSchema(name="references", type=dict, is_optional=True, is_list=False),
-        "secondary_address": FieldSchema(
-            name="secondary_address", type=dict, is_optional=True, is_list=False
-        ),
         "suffix": FieldSchema(name="suffix", type=str, is_optional=True, is_list=False),
         "termination_date": FieldSchema(
             name="termination_date", type=date, is_optional=True, is_list=False
@@ -2952,9 +2847,6 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         ),
         "response_deadline_original": FieldSchema(
             name="response_deadline_original", type=datetime, is_optional=True, is_list=False
-        ),
-        "revisions": FieldSchema(
-            name="revisions", type=dict, is_optional=True, is_list=True, nested_model="Revisions"
         ),
         "snippet": FieldSchema(name="snippet", type=str, is_optional=True, is_list=False),
         "solicitation_number": FieldSchema(

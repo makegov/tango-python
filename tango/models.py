@@ -156,12 +156,19 @@ class RepeatedKey(_ListValue):
 # ============================================================================
 
 
-@dataclass
-class Department:
-    """Schema definition for Department (not used for instances)"""
+class Department(ShapedModel):
+    """A federal department: a row of `/api/departments/`, and an agency's or office's `department`, a dict with typed attribute access.
 
-    name: str
-    code: str
+    `code` is the CGAC code as a string, though the API sends an integer.
+    """
+
+    code: str | None
+    name: str | None
+    abbreviation: str | None
+    cgac: str | None
+    description: str | None
+    congressional_justification: str | None
+    website: str | None
 
 
 @dataclass
@@ -211,14 +218,79 @@ class PSCCode:
     description: str | None = None
 
 
-@dataclass
-class BusinessType:
-    """Schema definition for Business Type (not used for instances)"""
+class BusinessType(ShapedModel):
+    """A SAM business type: a row of `/api/business_types/`, a dict with typed attribute access."""
 
-    code: str
-    name: str
-    description: str | None = None
-    business_type_code: str | None = None
+    code: str | None
+    name: str | None
+
+
+class Naics(ShapedModel):
+    """A NAICS code: a row of `/api/naics/`, a dict with typed attribute access.
+
+    `size_standards` and `federal_obligations` come only when the shape, or a size-standard filter, asks for them.
+    """
+
+    code: str | None
+    description: str | None
+    size_standards: ShapedModel | None
+    federal_obligations: ShapedModel | None
+
+
+class PSC(ShapedModel):
+    """A Product Service Code: a row of `/api/psc/`, a dict with typed attribute access."""
+
+    code: str | None
+    parent: str | None
+    category: str | None
+    level_1_category: str | None
+    level_1_category_code: str | None
+    level_2_category: str | None
+    level_2_category_code: str | None
+    current: ShapedModel | None
+    historical: list[ShapedModel] | None
+
+
+class MasSin(ShapedModel):
+    """A GSA MAS Special Item Number: a row of `/api/mas_sins/`, a dict with typed attribute access."""
+
+    sin: str | None
+    title: str | None
+    description: str | None
+    large_category_code: str | None
+    large_category_name: str | None
+    sub_category_code: str | None
+    sub_category_name: str | None
+    psc_code: str | None
+    naics_codes: list[str] | None
+    service_comm_code: str | None
+    set_aside_code: str | None
+    expiration_date: date | None
+    olm: bool | None
+    state_local: bool | None
+    tdr: bool | None
+
+
+class Lcat(ShapedModel):
+    """One GSA CALC labor-category rate: a row of an entity's or an IDV's `/lcats/` sub-route, a dict with typed attribute access."""
+
+    uuid: str | None
+    labor_category: str | None
+    current_price: Decimal | None
+    education_level: str | None
+    min_years_experience: int | None
+    experience_range: str | None
+    security_clearance: str | None
+    worksite: str | None
+    schedule: str | None
+    sin: str | None
+    category: str | None
+    subcategory: str | None
+    contract_start: date | None
+    contract_end: date | None
+    business_size: ShapedModel | None
+    idv: ShapedModel | None
+    recipient: ShapedModel | None
 
 
 @dataclass
@@ -235,13 +307,19 @@ class RecipientProfile:
     location: Location | None = None
 
 
-@dataclass
-class Office:
-    """Schema definition for Office (not used for instances)"""
+class Office(ShapedModel):
+    """A contracting office: a row of `/api/offices/`, a dict with typed attribute access."""
 
-    code: str
-    name: str | None = None
-    agency: str | None = None
+    code: str | None
+    name: str | None
+    office_code: str | None
+    office_name: str | None
+    agency_code: str | None
+    agency_name: str | None
+    department_code: str | None
+    department_name: str | None
+    agency: ShapedModel | None
+    department: ShapedModel | None
 
 
 @dataclass
@@ -712,25 +790,17 @@ class Protest:
     dockets: list[dict[str, Any]] | None = None
 
 
-@dataclass
-class AssistanceListing:
-    """Schema definition for Assistance Listing (not used for instances)"""
+class AssistanceListing(ShapedModel):
+    """An Assistance Listing (CFDA program): a row of `/api/assistance_listings/`, a dict with typed attribute access."""
 
-    number: str
-    title: str
-    cfda_number: str | None = None
-    popular_name: str | None = None
-    federal_agency: str | None = None
-    authorization: str | None = None
-    objectives: str | None = None
-    types_of_assistance: list[str] | None = None
-    uses_and_use_restrictions: str | None = None
-    applicant_eligibility: str | None = None
-    beneficiary_eligibility: str | None = None
-    website_address: str | None = None
-    url: str | None = None
-    published_date: date | None = None
-    archived_date: date | None = None
+    number: str | None
+    title: str | None
+    popular_name: str | None
+    objectives: str | None
+    applicant_eligibility: str | None
+    benefit_eligibility: str | None
+    published_date: date | None
+    archived_date: date | None
 
 
 @dataclass
@@ -1264,6 +1334,28 @@ class SledOpportunity:
     raw: dict[str, Any] | None = None
 
 
+class SledRevisionChanges(ShapedModel):
+    """A SLED revision's `changes`: each field that moved, keyed by name, and no other, so read one that may not have moved with `.get()`.
+
+    A text field, a date, and `category_codes` each hold `from` and `to` (read them as `changes["title"]["from"]`, since `from` is a keyword); `description` holds its text, or a `{truncated, length}` record when it ran past 500 characters; `files` holds the `added`, `removed`, and `replaced` paths.
+    """
+
+    _sparse = True
+
+    title: ShapedModel | None
+    description: ShapedModel | None
+    source_status: ShapedModel | None
+    due_date: ShapedModel | None
+    posted_date: ShapedModel | None
+    category_codes: ShapedModel | None
+    agency: ShapedModel | None
+    contact_name: ShapedModel | None
+    contact_email: ShapedModel | None
+    contact_phone: ShapedModel | None
+    solicitation_number: ShapedModel | None
+    files: ShapedModel | None
+
+
 class SledOpportunityRevision(ShapedModel):
     """One observed change to a SLED solicitation: a row of `/api/sled/opportunities/{opportunity_id}/revisions/`, a dict with typed attribute access.
 
@@ -1276,7 +1368,7 @@ class SledOpportunityRevision(ShapedModel):
     sequence: int | None
     kind: str | None
     changed_fields: list[str] | None
-    changes: dict[str, Any] | None
+    changes: SledRevisionChanges | None
     source_declared: bool | None
 
 

@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Subgrant` shape schema and `ShapeConfig.SUBGRANTS_MINIMAL`**, the subgrant twin of `SUBAWARDS_MINIMAL` and the subgrant methods' default shape. `Subgrant` is exported from `tango`.
 - **Typed records for the routes the API doesn't shape**: `AwardTransaction`, `BudgetAccountQuarter`, `BudgetAccountRecipient`, `EntityBudgetFlow` and its `BudgetFlow*` parts, `MetricsResponse`, `MetricsRow`, `VersionInfo`, and `SledCoverage` with its parts, exported from `tango`.
 - **`disabled_reason` and `disabled_at` on `WebhookEndpoint`**, why and when Tango switched the endpoint off, and **`delivery_id` on a sample delivery**. The API sent both, and the SDK dropped them.
+- **`exact=` on `list_idv_awards()` and `list_idv_child_idvs()`.** Sends `exact=true` for an exact `count` instead of the estimate a filtered list past 10,000 matches reports, as `list_idvs()` does. Keyword-only and off by default.
+- **`Naics`, `PSC`, `BusinessType`, `Department`, `Office`, `MasSin`, `AssistanceListing`, `Lcat`, and `SledRevisionChanges`**, the typed records the reference, labor-category, and SLED revision routes now return, exported from `tango`.
 
 ### Changed
 
@@ -85,6 +87,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Webhook and API key timestamps are `datetime`s**: a `WebhookEndpoint`'s `created_at` and `updated_at`, a `WebhookAlert`'s `created_at` and `last_checked_at`, and a sample delivery's `timestamp` were strings, and `list_api_keys()` returns `ApiKey`s whose `created` is a `datetime`.
 - **Removed `WebhookTestDeliveryResult.response_body`.** The API withholds the receiver's response body, so it was always `None`.
 - **A bare `transactions` leaf's snapshot fields are typed.** The stored transactions, which an IDV's `awards(key,transactions)` now sends too, decode their dates to `date`, `last_modified_date` to `datetime`, amounts to `Decimal`, and two `Y`/`N` flags to `bool`.
+- **The reference-data and labor-category methods return typed records when no shape goes out.** The `list_*` and `get_*` methods for NAICS, PSC, business types, departments, offices, MAS SINs, and assistance listings, plus `list_entity_lcats()` and `list_idv_lcats()`, return `Naics`, `PSC`, `BusinessType`, `Department`, `Office`, `MasSin`, `AssistanceListing`, and `Lcat` records, dicts that keep every key the API sent with typed attribute access, where they returned the raw dicts: codes are strings, dates `date`s, and prices `Decimal`s. A `shape`, `""` included, still returns the dicts. `BusinessType` is a record rather than a dataclass and drops `description` and `business_type_code`, which the API never sent.
+- **An agency's `department` is a `Department` record with the seven fields the API sends**: `abbreviation`, `cgac`, `description`, `congressional_justification`, and `website` join `code` and `name`. `Department` is no longer a dataclass, so it can't be built from keyword arguments.
+- **`list_otidv_awards()` rows decode against the `OTA` schema, as the route serves OTAs.** They decoded as contracts, so a shape naming an OTA field such as `consortia` or `type_of_ot_agreement` raised `ShapeValidationError`; a contract-only field now does.
+- **Objects the API serves inside a row decode to typed records**: an award's `competition` and `legislative_mandates` codes, a vehicle's `contract_type`, `type_of_idc`, `vehicle_type`, and `who_can_use`, Federal Register `agencies`, a forecast's `primary_contact`, an assistance recipient's `highest_owner` and `business_types`, and an exclusion's `primary_address`, `secondary_address`, and `references` were plain dicts (see `docs/SHAPES.md#changed-in-200`).
+- **A SLED revision's `changes` is a `SledRevisionChanges` holding only the fields that moved, each typed.** `due_date` and `posted_date` hold `datetime`s, `category_codes` lists of codes, `description` its text or a `{truncated, length}` record past 500 characters, and `files` the `added`, `removed`, and `replaced` paths; `list_sled_opportunity_revisions()` returned it as the raw dict, and the `revisions(changes)` expand typed only the fields prod had been seen to send.
 
 ### Fixed
 
@@ -98,6 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`list_organizations(type=...)` takes a list and sends it as repeated `type` keys.** The API reads several types that way and silently ignores `"A|B"`, so several types could not be requested before.
 - **`ShapeConfig.BUDGET_ACCOUNTS_MINIMAL` matches the API default it mirrors.** It adds `attribution_status`, `attribution_confidence`, and `contract_obligated_estimated`, so `list_budget_accounts()` and `get_budget_account()` return the data-quality signal by default.
 - **The budget-account quarter and recipient pages carry `federal_account_symbol` and `fiscal_year`, and the entity budget-flow page `uei` and `fiscal_year`.** The API sends them beside `results`, and the SDK dropped them; the pages are now a `BudgetAccountPage` and an `EntityBudgetFlowPage`.
+- **Schema fields prod sends as null are optional**, so the generated types admit `None`: award `parent_award`, `place_of_performance` and its `country_code`, `country_name`, and `state_name`, `subawards_summary`, `funding_office`, `transactions`, `competition.number_of_offers_received`, and the `employment_eligibility_verification` and `service_contract_inventory` mandates; entity `registration_status`; notice `attachment_count`, `last_updated`, `posted_date`, `psc_code`, `response_deadline`, and `sam_url`; opportunity `description`, `response_deadline`, and `office`; and forecast `contract_vehicle`, `estimated_period`, `place_of_performance`, and `set_aside`.
 
 ### Internal / Infra
 
@@ -105,7 +113,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI fails when the type map or the overlay is stale** (`derive_shape_types.py --check`, `generate_shape_overlay.py --check`), and a test decodes each resource's rows in every JSON form the record names.
 - **The filter conformance check checks each typed filter's list encoding.** `contracts/or_filters.json`, pinned from tango's filter code, says which params the API reads as `|`-joined, comma-joined, or repeated values, and a typed argument that encodes otherwise, or takes a list for a single-value param, fails the check.
 - **The filter conformance check covers the IDV, contract, and entity sub-routes.** It skips path arguments such as `uei`, reads a helper keyword (`key=subgrant_key`) as the param it sends, and baselines `contracts_subawards`' `include_retired` and `key` as for `subawards`.
-
+- **A test fails when a schema field prod sends as null isn't optional**, read from the pinned `contracts/observed_types.json`. The type map no longer treats an exclusion's addresses and `references` as upstream maps, and the shape-coverage gate checks the labor-category and OT IDV award routes.
 ## [1.21.0] - 2026-10-29
 
 ### Added

@@ -110,23 +110,37 @@ LOCATION_SCHEMA: dict[str, FieldSchema] = {
 PLACE_OF_PERFORMANCE_SCHEMA: dict[str, FieldSchema] = {
     "city_name": FieldSchema(name="city_name", type=str, is_optional=True, is_list=False),
     "state_code": FieldSchema(name="state_code", type=str, is_optional=True, is_list=False),
-    "state_name": FieldSchema(name="state_name", type=str, is_optional=False, is_list=False),
-    "country_code": FieldSchema(name="country_code", type=str, is_optional=False, is_list=False),
-    "country_name": FieldSchema(name="country_name", type=str, is_optional=False, is_list=False),
+    "state_name": FieldSchema(name="state_name", type=str, is_optional=True, is_list=False),
+    "country_code": FieldSchema(name="country_code", type=str, is_optional=True, is_list=False),
+    "country_name": FieldSchema(name="country_name", type=str, is_optional=True, is_list=False),
     "zip_code": FieldSchema(name="zip_code", type=str, is_optional=True, is_list=False),
 }
 
 
 COMPETITION_SCHEMA: dict[str, FieldSchema] = {
-    "contract_type": FieldSchema(name="contract_type", type=dict, is_optional=False, is_list=False),
+    "contract_type": FieldSchema(
+        name="contract_type",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
+    ),
     "extent_competed": FieldSchema(
-        name="extent_competed", type=dict, is_optional=False, is_list=False
+        name="extent_competed",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
     "number_of_offers_received": FieldSchema(
-        name="number_of_offers_received", type=int, is_optional=False, is_list=False
+        name="number_of_offers_received", type=int, is_optional=True, is_list=False
     ),
     "other_than_full_and_open_competition": FieldSchema(
-        name="other_than_full_and_open_competition", type=dict, is_optional=False, is_list=False
+        name="other_than_full_and_open_competition",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
     "solicitation_date": FieldSchema(
         name="solicitation_date", type=date, is_optional=True, is_list=False
@@ -135,7 +149,11 @@ COMPETITION_SCHEMA: dict[str, FieldSchema] = {
         name="solicitation_identifier", type=str, is_optional=True, is_list=False
     ),
     "solicitation_procedures": FieldSchema(
-        name="solicitation_procedures", type=dict, is_optional=False, is_list=False
+        name="solicitation_procedures",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
 }
 
@@ -150,28 +168,52 @@ PARENT_AWARD_SCHEMA: dict[str, FieldSchema] = {
 
 LEGISLATIVE_MANDATES_SCHEMA: dict[str, FieldSchema] = {
     "clinger_cohen_act_planning": FieldSchema(
-        name="clinger_cohen_act_planning", type=dict, is_optional=False, is_list=False
+        name="clinger_cohen_act_planning",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
     "construction_wage_rate_requirements": FieldSchema(
-        name="construction_wage_rate_requirements", type=dict, is_optional=False, is_list=False
+        name="construction_wage_rate_requirements",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
     "employment_eligibility_verification": FieldSchema(
-        name="employment_eligibility_verification", type=bool, is_optional=False, is_list=False
+        name="employment_eligibility_verification", type=bool, is_optional=True, is_list=False
     ),
     "interagency_contracting_authority": FieldSchema(
-        name="interagency_contracting_authority", type=dict, is_optional=False, is_list=False
+        name="interagency_contracting_authority",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
     "labor_standards": FieldSchema(
-        name="labor_standards", type=dict, is_optional=False, is_list=False
+        name="labor_standards",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
     "materials_supplies_articles_equipment": FieldSchema(
-        name="materials_supplies_articles_equipment", type=dict, is_optional=False, is_list=False
+        name="materials_supplies_articles_equipment",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
     "other_statutory_authority": FieldSchema(
-        name="other_statutory_authority", type=dict, is_optional=False, is_list=False
+        name="other_statutory_authority",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
     ),
     "service_contract_inventory": FieldSchema(
-        name="service_contract_inventory", type=bool, is_optional=False, is_list=False
+        name="service_contract_inventory", type=bool, is_optional=True, is_list=False
     ),
 }
 
@@ -324,7 +366,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
         name="foreign_funding", type=str, is_optional=True, is_list=False
     ),
     "funding_office": FieldSchema(
-        name="funding_office", type=dict, is_optional=False, is_list=False, nested_model="Office"
+        name="funding_office", type=dict, is_optional=True, is_list=False, nested_model="Office"
     ),
     "government_furnished_property": FieldSchema(
         name="government_furnished_property", type=bool, is_optional=True, is_list=False
@@ -368,7 +410,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
     ),
     "obligated": FieldSchema(name="obligated", type=Decimal, is_optional=True, is_list=False),
     "parent_award": FieldSchema(
-        name="parent_award", type=dict, is_optional=False, is_list=False, nested_model="ParentAward"
+        name="parent_award", type=dict, is_optional=True, is_list=False, nested_model="ParentAward"
     ),
     "performance_based_service_acquisition": FieldSchema(
         name="performance_based_service_acquisition", type=str, is_optional=True, is_list=False
@@ -380,7 +422,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
     "place_of_performance": FieldSchema(
         name="place_of_performance",
         type=dict,
-        is_optional=False,
+        is_optional=True,
         is_list=False,
         nested_model="PlaceOfPerformance",
     ),
@@ -427,7 +469,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
     "subawards_summary": FieldSchema(
         name="subawards_summary",
         type=dict,
-        is_optional=False,
+        is_optional=True,
         is_list=False,
         nested_model="SubawardsSummary",
     ),
@@ -443,7 +485,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
     "transactions": FieldSchema(
         name="transactions",
         type=dict,
-        is_optional=False,
+        is_optional=True,
         is_list=True,
         nested_model="AwardTransaction",
     ),
@@ -566,7 +608,7 @@ ENTITY_SCHEMA: dict[str, FieldSchema] = {
     ),
     "registered": FieldSchema(name="registered", type=bool, is_optional=True, is_list=False),
     "registration_status": FieldSchema(
-        name="registration_status", type=bool, is_optional=False, is_list=False
+        name="registration_status", type=bool, is_optional=True, is_list=False
     ),
     "relationships": FieldSchema(name="relationships", type=str, is_optional=False, is_list=True),
     "sam_activation_date": FieldSchema(
@@ -601,17 +643,26 @@ ENTITY_SCHEMA: dict[str, FieldSchema] = {
 }
 
 
+# A forecast's `primary_contact`.
+FORECAST_CONTACT_SCHEMA: dict[str, FieldSchema] = {
+    "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
+    "title": FieldSchema(name="title", type=str, is_optional=True, is_list=False),
+    "email": FieldSchema(name="email", type=str, is_optional=True, is_list=False),
+    "phone": FieldSchema(name="phone", type=str, is_optional=True, is_list=False),
+}
+
+
 FORECAST_SCHEMA: dict[str, FieldSchema] = {
     "agency": FieldSchema(name="agency", type=str, is_optional=False, is_list=False),
     "anticipated_award_date": FieldSchema(
         name="anticipated_award_date", type=date, is_optional=True, is_list=False
     ),
     "contract_vehicle": FieldSchema(
-        name="contract_vehicle", type=str, is_optional=False, is_list=False
+        name="contract_vehicle", type=str, is_optional=True, is_list=False
     ),
     "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
     "estimated_period": FieldSchema(
-        name="estimated_period", type=str, is_optional=False, is_list=False
+        name="estimated_period", type=str, is_optional=True, is_list=False
     ),
     "external_id": FieldSchema(name="external_id", type=str, is_optional=False, is_list=False),
     "fiscal_year": FieldSchema(name="fiscal_year", type=int, is_optional=True, is_list=False),
@@ -628,12 +679,16 @@ FORECAST_SCHEMA: dict[str, FieldSchema] = {
         nested_model="CodeDescription",
     ),
     "place_of_performance": FieldSchema(
-        name="place_of_performance", type=str, is_optional=False, is_list=False
+        name="place_of_performance", type=str, is_optional=True, is_list=False
     ),
     "primary_contact": FieldSchema(
-        name="primary_contact", type=dict, is_optional=False, is_list=False
+        name="primary_contact",
+        type=dict,
+        is_optional=False,
+        is_list=False,
+        nested_model="ForecastContact",
     ),
-    "set_aside": FieldSchema(name="set_aside", type=str, is_optional=False, is_list=False),
+    "set_aside": FieldSchema(name="set_aside", type=str, is_optional=True, is_list=False),
     "source_system": FieldSchema(name="source_system", type=str, is_optional=False, is_list=False),
     "status": FieldSchema(name="status", type=str, is_optional=True, is_list=False),
     "title": FieldSchema(name="title", type=str, is_optional=False, is_list=False),
@@ -657,7 +712,7 @@ OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
         nested_model="OpportunityAttachment",
     ),
     "award_number": FieldSchema(name="award_number", type=str, is_optional=True, is_list=False),
-    "description": FieldSchema(name="description", type=str, is_optional=False, is_list=False),
+    "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
     "first_notice_date": FieldSchema(
         name="first_notice_date", type=datetime, is_optional=False, is_list=False
     ),
@@ -683,7 +738,7 @@ OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
         nested_model="NoticeHistory",
     ),
     "office": FieldSchema(
-        name="office", type=dict, is_optional=False, is_list=False, nested_model="Office"
+        name="office", type=dict, is_optional=True, is_list=False, nested_model="Office"
     ),
     "opportunity_id": FieldSchema(
         name="opportunity_id", type=str, is_optional=False, is_list=False
@@ -701,7 +756,7 @@ OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
         name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
     ),
     "response_deadline": FieldSchema(
-        name="response_deadline", type=datetime, is_optional=False, is_list=False
+        name="response_deadline", type=datetime, is_optional=True, is_list=False
     ),
     "sam_url": FieldSchema(name="sam_url", type=str, is_optional=False, is_list=False),
     "set_aside": FieldSchema(name="set_aside", type=dict, is_optional=False, is_list=False),
@@ -715,12 +770,12 @@ OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
 NOTICE_SCHEMA: dict[str, FieldSchema] = {
     "active": FieldSchema(name="active", type=bool, is_optional=False, is_list=False),
     "attachment_count": FieldSchema(
-        name="attachment_count", type=int, is_optional=False, is_list=False
+        name="attachment_count", type=int, is_optional=True, is_list=False
     ),
     "award_number": FieldSchema(name="award_number", type=str, is_optional=True, is_list=False),
     "description": FieldSchema(name="description", type=str, is_optional=True, is_list=False),
     "last_updated": FieldSchema(
-        name="last_updated", type=datetime, is_optional=False, is_list=False
+        name="last_updated", type=datetime, is_optional=True, is_list=False
     ),
     "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
     # Expand form: shape=naics(code,description). Server PR #2259 also accepts
@@ -734,17 +789,17 @@ NOTICE_SCHEMA: dict[str, FieldSchema] = {
     ),
     "notice_id": FieldSchema(name="notice_id", type=str, is_optional=False, is_list=False),
     "opportunity": FieldSchema(name="opportunity", type=dict, is_optional=False, is_list=False),
-    "posted_date": FieldSchema(name="posted_date", type=datetime, is_optional=False, is_list=False),
-    "psc_code": FieldSchema(name="psc_code", type=str, is_optional=False, is_list=False),
+    "posted_date": FieldSchema(name="posted_date", type=datetime, is_optional=True, is_list=False),
+    "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
     # Expand form: shape=psc(code,description). Server PR #2259 also accepts
     # psc_code(...) as an alias which the SDK parser normalizes to psc.
     "psc": FieldSchema(
         name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
     ),
     "response_deadline": FieldSchema(
-        name="response_deadline", type=datetime, is_optional=False, is_list=False
+        name="response_deadline", type=datetime, is_optional=True, is_list=False
     ),
-    "sam_url": FieldSchema(name="sam_url", type=str, is_optional=False, is_list=False),
+    "sam_url": FieldSchema(name="sam_url", type=str, is_optional=True, is_list=False),
     "set_aside": FieldSchema(name="set_aside", type=str, is_optional=True, is_list=False),
     "solicitation_number": FieldSchema(
         name="solicitation_number", type=str, is_optional=True, is_list=False
@@ -848,6 +903,18 @@ CONTRACT_APPEAL_SCHEMA: dict[str, FieldSchema] = {
 }
 
 
+# One of a Federal Register document's `agencies`, as federalregister.gov lists it; `raw_name` is the only key every entry carries.
+FEDERAL_REGISTER_AGENCY_SCHEMA: dict[str, FieldSchema] = {
+    "id": FieldSchema(name="id", type=int, is_optional=True, is_list=False),
+    "parent_id": FieldSchema(name="parent_id", type=int, is_optional=True, is_list=False),
+    "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
+    "raw_name": FieldSchema(name="raw_name", type=str, is_optional=True, is_list=False),
+    "slug": FieldSchema(name="slug", type=str, is_optional=True, is_list=False),
+    "url": FieldSchema(name="url", type=str, is_optional=True, is_list=False),
+    "json_url": FieldSchema(name="json_url", type=str, is_optional=True, is_list=False),
+}
+
+
 FEDERAL_REGISTER_DOCUMENT_SCHEMA: dict[str, FieldSchema] = {
     "uuid": FieldSchema(name="uuid", type=str, is_optional=True, is_list=False),
     "document_number": FieldSchema(
@@ -906,7 +973,13 @@ FEDERAL_REGISTER_DOCUMENT_SCHEMA: dict[str, FieldSchema] = {
         name="public_inspection_pdf_url", type=str, is_optional=True, is_list=False
     ),
     "raw_text_url": FieldSchema(name="raw_text_url", type=str, is_optional=True, is_list=False),
-    "agencies": FieldSchema(name="agencies", type=dict, is_optional=True, is_list=True),
+    "agencies": FieldSchema(
+        name="agencies",
+        type=dict,
+        is_optional=True,
+        is_list=True,
+        nested_model="FederalRegisterAgency",
+    ),
     "cfr_references": FieldSchema(name="cfr_references", type=dict, is_optional=True, is_list=True),
     "dockets": FieldSchema(name="dockets", type=dict, is_optional=True, is_list=True),
     "docket_ids": FieldSchema(name="docket_ids", type=str, is_optional=True, is_list=True),
@@ -1461,13 +1534,37 @@ VEHICLE_SCHEMA: dict[str, FieldSchema] = {
         nested_model="OrganizationOffice",
     ),
     # Choice fields are returned as {code, description} objects.
-    "vehicle_type": FieldSchema(name="vehicle_type", type=dict, is_optional=True, is_list=False),
+    "vehicle_type": FieldSchema(
+        name="vehicle_type",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
+    ),
     "program_acronym": FieldSchema(
         name="program_acronym", type=str, is_optional=True, is_list=False
     ),
-    "who_can_use": FieldSchema(name="who_can_use", type=dict, is_optional=True, is_list=False),
-    "type_of_idc": FieldSchema(name="type_of_idc", type=dict, is_optional=True, is_list=False),
-    "contract_type": FieldSchema(name="contract_type", type=dict, is_optional=True, is_list=False),
+    "who_can_use": FieldSchema(
+        name="who_can_use",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
+    ),
+    "type_of_idc": FieldSchema(
+        name="type_of_idc",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
+    ),
+    "contract_type": FieldSchema(
+        name="contract_type",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
+    ),
     # Deprecated: recomputed from IDVs at request time. Upstream sends `Deprecation: true`.
     "agency_details": FieldSchema(
         name="agency_details",
@@ -2006,8 +2103,32 @@ ASSISTANCE_RECIPIENT_SCHEMA: dict[str, FieldSchema] = {
     "congressional_district_original": FieldSchema(
         name="congressional_district_original", type=str, is_optional=True, is_list=False
     ),
-    "highest_owner": FieldSchema(name="highest_owner", type=dict, is_optional=True, is_list=False),
-    "business_types": FieldSchema(name="business_types", type=dict, is_optional=True, is_list=True),
+    "highest_owner": FieldSchema(
+        name="highest_owner",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="AssistanceRecipientOwner",
+    ),
+    "business_types": FieldSchema(
+        name="business_types",
+        type=dict,
+        is_optional=True,
+        is_list=True,
+        nested_model="CodeDescription",
+    ),
+}
+
+# A recipient's `highest_owner`: the ultimate parent USAspending names for it.
+ASSISTANCE_RECIPIENT_OWNER_SCHEMA: dict[str, FieldSchema] = {
+    "uei": FieldSchema(name="uei", type=str, is_optional=True, is_list=False),
+    "duns": FieldSchema(name="duns", type=str, is_optional=True, is_list=False),
+    "legal_business_name": FieldSchema(
+        name="legal_business_name", type=str, is_optional=True, is_list=False
+    ),
+    "legal_business_name_raw": FieldSchema(
+        name="legal_business_name_raw", type=str, is_optional=True, is_list=False
+    ),
 }
 
 ASSISTANCE_RECIPIENT_ADDRESS_SCHEMA: dict[str, FieldSchema] = {
@@ -2671,15 +2792,208 @@ SLED_COVERAGE_SCHEMA: dict[str, FieldSchema] = {
 }
 
 
-# A row of a SLED solicitation's `/revisions/` sub-route; `changes` maps each changed field to its before and after.
+# A text field's move in a SLED revision.
+SLED_REVISION_CHANGE_SCHEMA: dict[str, FieldSchema] = {
+    "from": FieldSchema(name="from", type=str, is_optional=True, is_list=False),
+    "to": FieldSchema(name="to", type=str, is_optional=True, is_list=False),
+}
+
+# A SLED revision cuts a changed value past 500 characters to this object; a shorter one arrives as plain text, which stays a string.
+SLED_REVISION_TRUNCATED_TEXT_SCHEMA: dict[str, FieldSchema] = {
+    "truncated": FieldSchema(name="truncated", type=str, is_optional=True, is_list=False),
+    "length": FieldSchema(name="length", type=int, is_optional=True, is_list=False),
+}
+
+SLED_REVISION_DESCRIPTION_CHANGE_SCHEMA: dict[str, FieldSchema] = {
+    "from": FieldSchema(
+        name="from",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="SledRevisionTruncatedText",
+    ),
+    "to": FieldSchema(
+        name="to",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="SledRevisionTruncatedText",
+    ),
+}
+
+SLED_REVISION_DATE_CHANGE_SCHEMA: dict[str, FieldSchema] = {
+    "from": FieldSchema(name="from", type=datetime, is_optional=True, is_list=False),
+    "to": FieldSchema(name="to", type=datetime, is_optional=True, is_list=False),
+}
+
+SLED_REVISION_CODES_CHANGE_SCHEMA: dict[str, FieldSchema] = {
+    "from": FieldSchema(name="from", type=str, is_optional=True, is_list=True),
+    "to": FieldSchema(name="to", type=str, is_optional=True, is_list=True),
+}
+
+# The documents a SLED revision added, removed, or replaced under the same path.
+SLED_REVISION_FILES_CHANGE_SCHEMA: dict[str, FieldSchema] = {
+    "added": FieldSchema(name="added", type=str, is_optional=True, is_list=True),
+    "removed": FieldSchema(name="removed", type=str, is_optional=True, is_list=True),
+    "replaced": FieldSchema(name="replaced", type=str, is_optional=True, is_list=True),
+}
+
+
+def _revision_change(name: str, nested_model: str) -> FieldSchema:
+    return FieldSchema(
+        name=name, type=dict, is_optional=True, is_list=False, nested_model=nested_model
+    )
+
+
+# A SLED revision's `changes`: one key per curated field that moved, the only fields a revision diffs.
+SLED_REVISION_CHANGES_SCHEMA: dict[str, FieldSchema] = {
+    **{
+        name: _revision_change(name, "SledRevisionChange")
+        for name in (
+            "title",
+            "source_status",
+            "agency",
+            "contact_name",
+            "contact_email",
+            "contact_phone",
+            "solicitation_number",
+        )
+    },
+    "description": _revision_change("description", "SledRevisionDescriptionChange"),
+    "due_date": _revision_change("due_date", "SledRevisionDateChange"),
+    "posted_date": _revision_change("posted_date", "SledRevisionDateChange"),
+    "category_codes": _revision_change("category_codes", "SledRevisionCodesChange"),
+    "files": _revision_change("files", "SledRevisionFilesChange"),
+}
+
+# A row of a SLED solicitation's `/revisions/` sub-route, and of its `revisions(...)` expand.
 SLED_OPPORTUNITY_REVISION_SCHEMA: dict[str, FieldSchema] = {
     "observed_at": FieldSchema(name="observed_at", type=datetime, is_optional=True, is_list=False),
     "sequence": FieldSchema(name="sequence", type=int, is_optional=True, is_list=False),
     "kind": FieldSchema(name="kind", type=str, is_optional=True, is_list=False),
     "changed_fields": FieldSchema(name="changed_fields", type=str, is_optional=True, is_list=True),
-    "changes": FieldSchema(name="changes", type=dict, is_optional=True, is_list=False),
+    "changes": FieldSchema(
+        name="changes",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="SledRevisionChanges",
+    ),
     "source_declared": FieldSchema(
         name="source_declared", type=bool, is_optional=True, is_list=False
+    ),
+}
+
+# The curated part of a SLED solicitation; the generated overlay adds every other field, and `revisions` shares the sub-route's row schema.
+SLED_OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
+    "revisions": FieldSchema(
+        name="revisions",
+        type=dict,
+        is_optional=True,
+        is_list=True,
+        nested_model="SledOpportunityRevision",
+    ),
+}
+
+
+# A SAM address on an exclusion, keyed as SAM sends it.
+EXCLUSION_ADDRESS_SCHEMA: dict[str, FieldSchema] = {
+    "addressLine1": FieldSchema(name="addressLine1", type=str, is_optional=True, is_list=False),
+    "addressLine2": FieldSchema(name="addressLine2", type=str, is_optional=True, is_list=False),
+    "city": FieldSchema(name="city", type=str, is_optional=True, is_list=False),
+    "stateOrProvinceCode": FieldSchema(
+        name="stateOrProvinceCode", type=str, is_optional=True, is_list=False
+    ),
+    "zipCode": FieldSchema(name="zipCode", type=str, is_optional=True, is_list=False),
+    "zipCodePlus4": FieldSchema(name="zipCodePlus4", type=str, is_optional=True, is_list=False),
+    "countryCode": FieldSchema(name="countryCode", type=str, is_optional=True, is_list=False),
+}
+
+# The exclusion an exclusion cross-references, keyed as SAM sends it.
+EXCLUSION_REFERENCE_SCHEMA: dict[str, FieldSchema] = {
+    "exclusionName": FieldSchema(name="exclusionName", type=str, is_optional=True, is_list=False),
+    "type": FieldSchema(name="type", type=str, is_optional=True, is_list=False),
+}
+
+# The curated part of an exclusion; the generated overlay adds every other field.
+EXCLUSION_SCHEMA: dict[str, FieldSchema] = {
+    "primary_address": FieldSchema(
+        name="primary_address",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="ExclusionAddress",
+    ),
+    "secondary_address": FieldSchema(
+        name="secondary_address",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="ExclusionAddress",
+    ),
+    "references": FieldSchema(
+        name="references",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="ExclusionReference",
+    ),
+}
+
+
+# The awarding IDV a labor-category rate comes from.
+LCAT_IDV_SCHEMA: dict[str, FieldSchema] = {
+    "key": FieldSchema(name="key", type=str, is_optional=True, is_list=False),
+    "piid": FieldSchema(name="piid", type=str, is_optional=True, is_list=False),
+    "award_date": FieldSchema(name="award_date", type=date, is_optional=True, is_list=False),
+}
+
+# The vendor a labor-category rate belongs to.
+LCAT_RECIPIENT_SCHEMA: dict[str, FieldSchema] = {
+    "uei": FieldSchema(name="uei", type=str, is_optional=True, is_list=False),
+    "display_name": FieldSchema(name="display_name", type=str, is_optional=True, is_list=False),
+}
+
+# A row of an entity's or an IDV's `/lcats/` sub-route: one GSA CALC labor-category rate.
+LCAT_SCHEMA: dict[str, FieldSchema] = {
+    "uuid": FieldSchema(name="uuid", type=str, is_optional=True, is_list=False),
+    "labor_category": FieldSchema(name="labor_category", type=str, is_optional=True, is_list=False),
+    "current_price": FieldSchema(
+        name="current_price", type=Decimal, is_optional=True, is_list=False
+    ),
+    "education_level": FieldSchema(
+        name="education_level", type=str, is_optional=True, is_list=False
+    ),
+    "min_years_experience": FieldSchema(
+        name="min_years_experience", type=int, is_optional=True, is_list=False
+    ),
+    "experience_range": FieldSchema(
+        name="experience_range", type=str, is_optional=True, is_list=False
+    ),
+    "security_clearance": FieldSchema(
+        name="security_clearance", type=str, is_optional=True, is_list=False
+    ),
+    "worksite": FieldSchema(name="worksite", type=str, is_optional=True, is_list=False),
+    "schedule": FieldSchema(name="schedule", type=str, is_optional=True, is_list=False),
+    "sin": FieldSchema(name="sin", type=str, is_optional=True, is_list=False),
+    "category": FieldSchema(name="category", type=str, is_optional=True, is_list=False),
+    "subcategory": FieldSchema(name="subcategory", type=str, is_optional=True, is_list=False),
+    "contract_start": FieldSchema(
+        name="contract_start", type=date, is_optional=True, is_list=False
+    ),
+    "contract_end": FieldSchema(name="contract_end", type=date, is_optional=True, is_list=False),
+    "business_size": FieldSchema(
+        name="business_size",
+        type=dict,
+        is_optional=True,
+        is_list=False,
+        nested_model="CodeDescription",
+    ),
+    "idv": FieldSchema(
+        name="idv", type=dict, is_optional=True, is_list=False, nested_model="LcatIdv"
+    ),
+    "recipient": FieldSchema(
+        name="recipient", type=dict, is_optional=True, is_list=False, nested_model="LcatRecipient"
     ),
 }
 
@@ -2769,9 +3083,26 @@ EXPLICIT_SCHEMAS: dict[str, dict[str, FieldSchema]] = {
     "MetricsRow": METRICS_ROW_SCHEMA,
     "SledCoverage": SLED_COVERAGE_SCHEMA,
     "SledCoverageTotals": SLED_COVERAGE_TOTALS_SCHEMA,
+    "SledOpportunity": SLED_OPPORTUNITY_SCHEMA,
     "SledOpportunityRevision": SLED_OPPORTUNITY_REVISION_SCHEMA,
+    "SledRevisionChange": SLED_REVISION_CHANGE_SCHEMA,
+    "SledRevisionChanges": SLED_REVISION_CHANGES_SCHEMA,
+    "SledRevisionCodesChange": SLED_REVISION_CODES_CHANGE_SCHEMA,
+    "SledRevisionDateChange": SLED_REVISION_DATE_CHANGE_SCHEMA,
+    "SledRevisionDescriptionChange": SLED_REVISION_DESCRIPTION_CHANGE_SCHEMA,
+    "SledRevisionFilesChange": SLED_REVISION_FILES_CHANGE_SCHEMA,
+    "SledRevisionTruncatedText": SLED_REVISION_TRUNCATED_TEXT_SCHEMA,
     "SledStateCoverage": SLED_STATE_COVERAGE_SCHEMA,
     "VersionInfo": VERSION_INFO_SCHEMA,
+    "AssistanceRecipientOwner": ASSISTANCE_RECIPIENT_OWNER_SCHEMA,
+    "Exclusion": EXCLUSION_SCHEMA,
+    "ExclusionAddress": EXCLUSION_ADDRESS_SCHEMA,
+    "ExclusionReference": EXCLUSION_REFERENCE_SCHEMA,
+    "FederalRegisterAgency": FEDERAL_REGISTER_AGENCY_SCHEMA,
+    "ForecastContact": FORECAST_CONTACT_SCHEMA,
+    "Lcat": LCAT_SCHEMA,
+    "LcatIdv": LCAT_IDV_SCHEMA,
+    "LcatRecipient": LCAT_RECIPIENT_SCHEMA,
 }
 
 

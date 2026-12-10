@@ -70,9 +70,6 @@ NESTED_ROWS = {
 
 # Upstream records passed through as their source sent them, which stay maps; a map keyed by data the record already collapses to `<map>.*`.
 UPSTREAM_PATHS = {
-    ("exclusions", "primary_address"),
-    ("exclusions", "references"),
-    ("exclusions", "secondary_address"),
     ("grants", "forecast"),
     ("grants", "opportunity_history"),
     ("grants", "synopsis"),

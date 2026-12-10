@@ -416,7 +416,17 @@ Each field whose decoded value changed since 1.21.0, at the model that owns it; 
 | `BudgetAccount` | `unlinked_obligated` | the JSON value as sent | `Decimal` |
 | `BudgetAccount` | `unobligated_balance` | `float` | `Decimal` |
 | `BudgetAccount` | `unobligated_pct` | `float` | `Decimal` |
+| `Contract` | `competition.contract_type` | `dict` | a typed record |
+| `Contract` | `competition.extent_competed` | `dict` | a typed record |
+| `Contract` | `competition.other_than_full_and_open_competition` | `dict` | a typed record |
+| `Contract` | `competition.solicitation_procedures` | `dict` | a typed record |
 | `Contract` | `government_furnished_property` | `str` | `bool` |
+| `Contract` | `legislative_mandates.clinger_cohen_act_planning` | `dict` | a typed record |
+| `Contract` | `legislative_mandates.construction_wage_rate_requirements` | `dict` | a typed record |
+| `Contract` | `legislative_mandates.interagency_contracting_authority` | `dict` | a typed record |
+| `Contract` | `legislative_mandates.labor_standards` | `dict` | a typed record |
+| `Contract` | `legislative_mandates.materials_supplies_articles_equipment` | `dict` | a typed record |
+| `Contract` | `legislative_mandates.other_statutory_authority` | `dict` | a typed record |
 | `Contract` | `local_area_set_aside` | `str` | `bool` |
 | `Contract` | `naics_code` | `int` | `str` |
 | `Contract` | `price_evaluation_percent_difference` | `str` | `Decimal` |
@@ -433,14 +443,29 @@ Each field whose decoded value changed since 1.21.0, at the model that owns it; 
 | `Entity` | `past_performance.top_agencies` | a list of `dict` | a list of typed records |
 | `Entity` | `workforce.last_verified` | `str` | `date` |
 | `Exclusion` | `delisted_at` | `str` | `date` |
+| `Exclusion` | `primary_address` | `dict` | a typed record |
+| `Exclusion` | `references` | `dict` | a typed record |
+| `Exclusion` | `secondary_address` | `dict` | a typed record |
 | `Exclusion` | `termination_date` | `str` | `date` |
+| `FederalRegisterDocument` | `agencies` | a list of `dict` | a list of typed records |
 | `Forecast` | `display.primary_contact` | `dict` | a typed record |
+| `Forecast` | `primary_contact` | `dict` | a typed record |
 | `Grant` | `funding_details.award_ceiling` | `int` | `Decimal` |
 | `Grant` | `funding_details.award_floor` | `int` | `Decimal` |
 | `Grant` | `funding_details.estimated_total_funding` | `int` | `Decimal` |
+| `IDV` | `competition.contract_type` | `dict` | a typed record |
+| `IDV` | `competition.extent_competed` | `dict` | a typed record |
+| `IDV` | `competition.other_than_full_and_open_competition` | `dict` | a typed record |
+| `IDV` | `competition.solicitation_procedures` | `dict` | a typed record |
 | `IDV` | `fee_range_lower_value` | `int` | `Decimal` |
 | `IDV` | `fee_range_upper_value` | `int` | `Decimal` |
 | `IDV` | `government_furnished_property` | `str` | `bool` |
+| `IDV` | `legislative_mandates.clinger_cohen_act_planning` | `dict` | a typed record |
+| `IDV` | `legislative_mandates.construction_wage_rate_requirements` | `dict` | a typed record |
+| `IDV` | `legislative_mandates.interagency_contracting_authority` | `dict` | a typed record |
+| `IDV` | `legislative_mandates.labor_standards` | `dict` | a typed record |
+| `IDV` | `legislative_mandates.materials_supplies_articles_equipment` | `dict` | a typed record |
+| `IDV` | `legislative_mandates.other_statutory_authority` | `dict` | a typed record |
 | `IDV` | `local_area_set_aside` | `str` | `bool` |
 | `IDV` | `naics_code` | `int` | `str` |
 | `IDV` | `simplified_procedures_for_certain_commercial_items` | `str` | `bool` |
@@ -498,6 +523,7 @@ Each field whose decoded value changed since 1.21.0, at the model that owns it; 
 | `Subaward` | `subaward_details.amount` | `float` | `Decimal` |
 | `Vehicle` | `agency_details` | `dict` | a typed record |
 | `Vehicle` | `competition_details.simplified_procedures_for_certain_commercial_items` | `str` | `bool` |
+| `Vehicle` | `contract_type` | `dict` | a typed record |
 | `Vehicle` | `last_date_to_order` | `str` | `date` |
 | `Vehicle` | `metrics.avg_offers_received` | `float` | `Decimal` |
 | `Vehicle` | `metrics.avg_order_value` | `float` | `Decimal` |
@@ -508,6 +534,9 @@ Each field whose decoded value changed since 1.21.0, at the model that owns it; 
 | `Vehicle` | `metrics.order_concentration_hhi` | `float` | `Decimal` |
 | `Vehicle` | `metrics.recent_obligations_24mo` | `float` | `Decimal` |
 | `Vehicle` | `metrics.top_recipient_share` | `float` | `Decimal` |
+| `Vehicle` | `type_of_idc` | `dict` | a typed record |
+| `Vehicle` | `vehicle_type` | `dict` | a typed record |
+| `Vehicle` | `who_can_use` | `dict` | a typed record |
 
 The webhook models' timestamps are `datetime`s where 1.21.0 returned strings: a `WebhookEndpoint`'s `created_at` and `updated_at`, a `WebhookAlert`'s `created_at` and `last_checked_at`, and a sample delivery's `timestamp`.
 
@@ -523,6 +552,8 @@ The routes the API doesn't shape return typed records where 1.21.0 returned dict
 | `get_sled_coverage()` | `SledCoverage` |
 | `list_sled_opportunity_revisions()` rows | `SledOpportunityRevision`, with `observed_at` a `datetime` |
 | `list_api_keys()` | `ApiKey`s, with `created` a `datetime` |
+
+With no `shape`, the reference methods return typed records where 1.21.0 returned the API's dicts: `Naics`, `PSC`, `BusinessType`, `Department`, `Office`, `MasSin`, and `AssistanceListing` from their `list_*` and `get_*` methods, and `Lcat` from `list_entity_lcats()` and `list_idv_lcats()`. A shape, `""` included, still returns the dicts. An agency's `department` is a `Department` record too, and `list_otidv_awards()` rows decode against the `OTA` schema rather than `Contract`.
 
 ## Field Reference
 

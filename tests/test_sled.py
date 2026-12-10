@@ -256,6 +256,37 @@ class TestSledRevisions:
         assert rows[1]["changes"] is None
 
     @patch("tango.client.httpx.Client.request")
+    def test_changes_hold_only_the_fields_that_moved_each_typed(self, mock_request):
+        changes = {
+            "due_date": {"from": "2026-08-31T17:00:00", "to": "2029-08-31T17:00:00Z"},
+            "title": {"from": "Old title", "to": "New title"},
+            "description": {
+                "from": None,
+                "to": {"truncated": "The Texas Commission", "length": 1840},
+            },
+            "category_codes": {"from": ["91536"], "to": ["91536", "92000"]},
+            "files": {"added": ["a.pdf"], "removed": [], "replaced": []},
+        }
+        _mock(
+            mock_request,
+            {
+                "count": 1,
+                "next": None,
+                "previous": None,
+                "results": [{**REVISION_ROW, "changes": changes}],
+            },
+        )
+
+        row = TangoClient(api_key="k").list_sled_opportunity_revisions("abc").results[0]
+
+        assert set(row.changes) == set(changes)
+        assert row.changes["due_date"]["from"] == datetime(2026, 8, 31, 17, tzinfo=UTC)
+        assert row.changes["title"]["to"] == "New title"
+        assert row.changes["description"]["to"].length == 1840
+        assert row.changes["category_codes"]["to"] == ["91536", "92000"]
+        assert row.changes.files.added == ["a.pdf"]
+
+    @patch("tango.client.httpx.Client.request")
     def test_enrichment_is_reachable_here(self, mock_request):
         """The expand excludes enrichment rows; this route is how a caller reaches them."""
         _mock(mock_request)

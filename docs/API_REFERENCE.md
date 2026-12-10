@@ -162,7 +162,7 @@ offices = client.list_offices(page=1, limit=25, search="acquisitions")
 - `shape` (str, keyword-only, optional): Response shape, e.g. `"office_code,office_name,agency(code,name)"`. Omitted, the API applies its own default.
 - `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with office dictionaries
+**Returns:** [PaginatedResponse](#paginatedresponse) of `Office` records, or, given any `shape` (`""` included), the dicts the API sent. An `Office` is a dict with typed attribute access that keeps every key the API sent; its `agency` and `department` are records too.
 
 ### get_office()
 
@@ -177,7 +177,7 @@ office = client.get_office(code="4732XX")
 - `shape` (str, keyword-only, optional): Response shape, e.g. `"code,name,agency(code,name)"`. Omitted, the API applies its own default.
 - `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** The office dict the API sent
+**Returns:** An `Office` record, or, given any `shape` (`""` included), the dict the API sent
 
 ---
 
@@ -522,7 +522,7 @@ Lists child awards under an OTIDV, with keyset pagination.
 awards = client.list_otidv_awards("OTIDV_KEY", limit=25, fiscal_year_gte=2024, ordering="-award_date")
 ```
 
-Takes the `list_otas()` filters as keyword-only arguments, plus `award_key`, which filters child awards by their own key and goes out as the API's `key`.
+Takes the `list_otas()` filters as keyword-only arguments, plus `award_key`, which filters child awards by their own key and goes out as the API's `key`. The children are OTAs, so a shape takes `list_otas()`'s fields, such as `consortia` and `type_of_ot_agreement(code,description)`, and rows decode against the `OTA` schema.
 
 ---
 
@@ -727,7 +727,7 @@ awards = client.list_idv_awards("SOME_IDV_KEY", limit=25)
 awards = client.list_idv_awards("SOME_IDV_KEY", awarding_agency="4700", obligated_gte="100000")
 ```
 
-Every filter the route reads is a keyword-only argument under its API name, the same set as `list_contracts()`'s API params: `award_date`, `award_date_gte`, `award_date_lte`, `award_type`, `awarding_agency`, `commercial_item_acquisition_procedures`, `expiring_gte`, `expiring_lte`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `naics`, `obligated_gte`, `obligated_lte`, `ordering`, `piid`, `pop_end_date_gte`, `pop_end_date_lte`, `pop_start_date_gte`, `pop_start_date_lte`, `psc`, `recipient`, `search`, `set_aside`, and `uei`. `award_key` filters child awards by their own key and goes out as `key`. The API is renaming `solicitation_identifier`, so it has no named argument yet; send it through `filters` or an extra keyword argument. `filters` and extra keyword arguments still pass through; a named argument wins on a clash.
+Every filter the route reads is a keyword-only argument under its API name, the same set as `list_contracts()`'s API params: `award_date`, `award_date_gte`, `award_date_lte`, `award_type`, `awarding_agency`, `commercial_item_acquisition_procedures`, `expiring_gte`, `expiring_lte`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `naics`, `obligated_gte`, `obligated_lte`, `ordering`, `piid`, `pop_end_date_gte`, `pop_end_date_lte`, `pop_start_date_gte`, `pop_start_date_lte`, `psc`, `recipient`, `search`, `set_aside`, and `uei`. `award_key` filters child awards by their own key and goes out as `key`. The API is renaming `solicitation_identifier`, so it has no named argument yet; send it through `filters` or an extra keyword argument. `filters` and extra keyword arguments still pass through; a named argument wins on a clash. Pass `exact=True` for an exact `count` instead of the estimate a filtered list past 10,000 matches reports.
 
 ### list_idv_child_idvs()
 
@@ -738,7 +738,7 @@ children = client.list_idv_child_idvs("SOME_IDV_KEY", limit=25)
 children = client.list_idv_child_idvs("SOME_IDV_KEY", idv_type="B", ordering="-obligated")
 ```
 
-Takes `list_idvs()`'s filters as keyword-only arguments, except `idv_key`, which filters child IDVs by their own key and goes out as `key`. Extra keyword arguments still pass through as query params.
+Takes `list_idvs()`'s filters as keyword-only arguments, except `idv_key`, which filters child IDVs by their own key and goes out as `key`, and `exact`, as on `list_idv_awards()`. Extra keyword arguments still pass through as query params.
 
 ### list_idv_transactions()
 
@@ -2040,6 +2040,7 @@ revisions = client.list_sled_opportunity_revisions(
 - `observed_at` is the scrape that saw the change, not the date the agency made it. No state portal emits amendment notices, so `kind` is Tango's inference from the diff on about 95% of revisions, resolution is that state's crawl cadence, and history starts when Tango began reading the jurisdiction.
 - Unlike the `revisions(*)` expand, this route serves `enrichment` rows — Tango's own detail fetch filling in coverage rather than an agency amendment. Pass `kind="enrichment"` for only those.
 - The route is not shaped: each row is a `SledOpportunityRevision` carrying `observed_at` (a UTC `datetime`), `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`, so the method takes no `shape`, `flat`, or `flat_lists`. `changes` (the per-field before and after) is `None` when your plan doesn't include it; `changed_fields` names what moved at every plan.
+- `changes` is a `SledRevisionChanges` holding only the fields that moved. A text field, `due_date` and `posted_date` (each a `datetime`), and `category_codes` hold `from` and `to`, read as `changes["title"]["from"]` since `from` is a Python keyword; `description` holds its text, or a `{truncated, length}` record past 500 characters; `files` holds the `added`, `removed`, and `replaced` paths. The `revisions(changes)` expand decodes the same way.
 
 ### get_sled_coverage()
 
@@ -2373,7 +2374,7 @@ business_types = client.list_business_types(page=1, limit=25)
 - `page` (int): Page number
 - `limit` (int): Results per page
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with business type dictionaries
+**Returns:** [PaginatedResponse](#paginatedresponse) of `BusinessType` records, or, given any `shape` (`""` included), the dicts the API sent
 
 **Example:**
 ```python
@@ -2386,7 +2387,6 @@ for biz_type in business_types.results:
 **Business Type Fields:**
 - `code` - Business type code
 - `name` - Business type name
-- `description` - Description
 
 ---
 
@@ -2420,14 +2420,14 @@ naics = client.list_naics(
 - `revenue_limit_gte` / `revenue_limit_lte` - Revenue limit range
 - `search` - Full-text search (code or description)
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with NAICS dictionaries
+**Returns:** [PaginatedResponse](#paginatedresponse) of `Naics` records, or, given any `shape` (`""` included), the dicts the API sent
 
 **Example:**
 ```python
 naics = client.list_naics(search="software", limit=10)
 
 for code in naics.results:
-    print(f"{code['code']}: {code['description']}")
+    print(f"{code.code}: {code.description}")
 ```
 
 ### get_naics()
@@ -2438,7 +2438,7 @@ Get a single NAICS code by code string.
 naics = client.get_naics("541511")
 ```
 
-**Returns:** Dictionary with NAICS code details.
+**Returns:** A `Naics` record, or, given any `shape` (`""` included), the dict the API sent.
 
 ### get_naics_metrics()
 
@@ -2467,6 +2467,8 @@ psc = client.list_psc(page=1, limit=25)
 ```python
 psc = client.get_psc("D302")
 ```
+
+Both return `PSC` records, or, given any `shape` (`""` included), the dicts the API sent.
 
 ### get_psc_metrics()
 
@@ -2504,6 +2506,8 @@ sins = client.list_mas_sins(page=1, limit=25)
 sin = client.get_mas_sin("54151S")
 ```
 
+Both return `MasSin` records, or, given any `shape` (`""` included), the dicts the API sent; `expiration_date` is a `date`.
+
 ---
 
 ## Assistance Listings (CFDA)
@@ -2522,6 +2526,8 @@ listings = client.list_assistance_listings(page=1, limit=25)
 listing = client.get_assistance_listing("10.310")
 ```
 
+Both return `AssistanceListing` records, or, given any `shape` (`""` included), the dicts the API sent.
+
 ---
 
 ## Departments
@@ -2532,7 +2538,7 @@ listing = client.get_assistance_listing("10.310")
 depts = client.list_departments(page=1, limit=25)
 ```
 
-Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape.
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Rows are `Department` records, or, given any `shape` (`""` included), the dicts the API sent.
 
 ### get_department()
 
@@ -2540,7 +2546,7 @@ Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Gui
 dept = client.get_department("097")
 ```
 
-Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Returns the dict the API sent.
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Returns a `Department` record, or, given any `shape` (`""` included), the dict the API sent. A `Department` carries `code` (the CGAC code, as a string), `name`, `abbreviation`, `cgac`, `description`, `congressional_justification`, and `website`, and an agency's `department` is the same record.
 
 ---
 
@@ -2553,6 +2559,8 @@ Get a single business type by code.
 ```python
 bt = client.get_business_type("A6")
 ```
+
+Returns a `BusinessType` record, or, given any `shape` (`""` included), the dict the API sent.
 
 ---
 
@@ -2622,7 +2630,7 @@ lcats = client.list_entity_lcats("ABCDEF123456", limit=25)
 lcats = client.list_entity_lcats("ABCDEF123456", shape="labor_category,current_price,idv(piid)")
 ```
 
-Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Rows are the dicts the API sent.
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Rows are `Lcat` records, or, given any `shape` (`""` included), the dicts the API sent: `current_price` is a `Decimal`, `contract_start` and `contract_end` are `date`s, and `idv`, `recipient`, and `business_size` are records too.
 
 ### get_entity_metrics()
 

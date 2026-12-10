@@ -93,6 +93,9 @@ RESOURCE_TO_MODEL: dict[str, str] = {
     "assistance/subgrants": "Subgrant",
     "assistance_direct_payments_subgrants": "Subgrant",
     "entities_subgrants": "Subgrant",
+    "entities_lcats": "Lcat",
+    "idvs_lcats": "Lcat",
+    "otidvs_awards": "OTA",
 }
 
 

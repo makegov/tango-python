@@ -25,7 +25,7 @@ derive = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(derive)
 OBSERVED = derive.observations(json.loads(derive.PINNED.read_text()))
 
-# Resources whose rows the SDK decodes against a model schema; the reference lists hand back the API's dicts.
+# Resources whose rows the SDK decodes against a model schema by shape.
 DECODED = {
     "assistance/direct_payments": "AssistanceAward",
     "assistance/grants": "AssistanceAward",
@@ -52,6 +52,7 @@ DECODED = {
     "organizations": "Organization",
     "otas": "OTA",
     "otidvs": "OTIDV",
+    "otidvs_awards": "OTA",
     "protests": "Protest",
     "sbir/solicitations": "SbirSolicitation",
     "sbir/topics": "SbirTopic",
@@ -208,7 +209,7 @@ def _mismatches(resource: str, decoded: Any, path: str = "") -> list[str]:
 
 def test_the_decode_set_covers_every_resource_the_record_observed():
     assert set(DECODED) <= set(OBSERVED)
-    assert len(DECODED) == 32
+    assert len(DECODED) == 33
     assert {"contracts", "vehicles", "budget/accounts"} <= set(DECODED)
 
 
@@ -282,8 +283,16 @@ def test_the_schema_check_reaches_the_curated_and_generated_fields():
     assert _schema_field(registry, "Contract", "government_furnished_property").type is bool
 
 
-# Routes the API doesn't shape, whose rows decode as these models; the record observed their rows directly.
+# Routes whose rows decode as these models with every key the API sent: those the API doesn't shape, and the reference lists when no shape goes out; the record observed their rows directly.
 UNSHAPED = {
+    "assistance_listings": "AssistanceListing",
+    "departments": "Department",
+    "entities_lcats": "Lcat",
+    "idvs_lcats": "Lcat",
+    "mas_sins": "MasSin",
+    "naics": "Naics",
+    "offices": "Office",
+    "psc": "PSC",
     "contracts_transactions": "AwardTransaction",
     "idvs_transactions": "AwardTransaction",
     "budget-accounts_quarters": "BudgetAccountQuarter",
@@ -332,3 +341,22 @@ def test_every_json_form_of_an_unshaped_row_decodes_to_the_paths_one_type(resour
 @pytest.mark.parametrize(("resource", "model"), sorted(UNSHAPED.items()))
 def test_each_unshaped_row_field_takes_the_type_map_type(resource, model):
     test_each_typed_schema_field_takes_the_type_map_type(resource, model)
+
+
+def test_each_schema_field_prod_sends_null_is_optional():
+    registry = SchemaRegistry()
+    found = []
+    checked = 0
+    for resource, model in sorted({**DECODED, **UNSHAPED}.items()):
+        for raw, entry in OBSERVED[resource].items():
+            if raw.endswith("[]") or "null" not in entry["types"]:
+                continue
+            field = _schema_field(registry, model, raw.replace("[]", ""))
+            if field is None:
+                continue
+            checked += 1
+            if not field.is_optional:
+                found.append(f"{resource}:{raw} ({model})")
+
+    assert checked >= 100
+    assert found == []

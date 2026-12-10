@@ -70,7 +70,6 @@ class TestBusinessTypesIntegration:
         Validates:
         - String fields are strings
         - All required fields are present
-        - Optional fields have correct types when present
         """
         response = tango_client.list_business_types(limit=10)
 
@@ -84,17 +83,6 @@ class TestBusinessTypesIntegration:
                 assert isinstance(business_type.name, str), (
                     f"'name' should be string, got {type(business_type.name)}"
                 )
-
-                # Optional string fields
-                if business_type.description is not None:
-                    assert isinstance(business_type.description, str), (
-                        f"'description' should be string, got {type(business_type.description)}"
-                    )
-
-                if business_type.business_type_code is not None:
-                    assert isinstance(business_type.business_type_code, str), (
-                        f"'business_type_code' should be string, got {type(business_type.business_type_code)}"
-                    )
 
     def test_business_type_parsing_consistency(self, tango_client):
         """Test that business type parsing is consistent across multiple results

@@ -25,7 +25,7 @@ import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from tango.exceptions import ModelInstantiationError
 from tango.shapes.generator import TypeGenerator
@@ -140,6 +140,9 @@ class ShapedModel(dict):
         _type_name: Name of the dynamically generated type
         _shape_spec: Shape specification used to create this instance
     """
+
+    # True on a record whose key set says something, such as a revision's `changes`, which holds only the fields that moved: decoding leaves an unsent schema field out instead of reading `None`.
+    _sparse: ClassVar[bool] = False
 
     def __init__(self, data: dict[str, Any], type_name: str, shape_spec: ShapeSpec | None = None):
         """Initialize a shaped model instance
@@ -377,9 +380,10 @@ def create_default_parser_registry() -> dict[str, Callable]:
             return None
 
         department = None
-        if agency_data.get("department"):
-            dept_data = agency_data["department"]
-            department = Department(name=dept_data.get("name", ""), code=dept_data.get("code"))
+        if isinstance(agency_data.get("department"), dict):
+            department = ModelFactory(
+                TypeGenerator(), dict(SCALAR_PARSERS)
+            ).create_unshaped_instance(agency_data["department"], Department, Department)
 
         code = agency_data.get("code") or agency_data.get("office_code", "")
         name = agency_data.get("name") or agency_data.get("office_name", "")
@@ -663,12 +667,12 @@ class ModelFactory:
     ) -> R:
         """Decode a row from a route the API doesn't shape, keeping every key it sent.
 
-        Keys in `base_model`'s schema are parsed to their types, nested objects decoded the same way as their own row types, any other key passes through as sent, and a schema field the row lacks reads `None`.
+        Keys in `base_model`'s schema are parsed to their types, nested objects decoded the same way as their own row types, any other key passes through as sent, and a schema field the row lacks reads `None` unless `row_type` is sparse.
         """
         if not isinstance(data, dict):
             raise ModelInstantiationError(f"Expected dictionary data, got {type(data).__name__}")
         model_schema = self.schema_registry.get_schema(base_model)
-        result: dict[str, Any] = dict.fromkeys(model_schema)
+        result: dict[str, Any] = {} if row_type._sparse else dict.fromkeys(model_schema)
         for key, value in data.items():
             field_schema = model_schema.get(key)
             if field_schema is None:

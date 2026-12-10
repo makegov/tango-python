@@ -29,10 +29,12 @@ from tango.models import (
     IDV,
     OTA,
     OTIDV,
+    PSC,
     Agency,
     ApiKey,
     AssistanceAward,
     AssistanceAwardListing,
+    AssistanceListing,
     AssistanceTransaction,
     AwardAnnouncement,
     AwardTransaction,
@@ -44,6 +46,7 @@ from tango.models import (
     CommaJoined,
     Contract,
     ContractAppeal,
+    Department,
     DibbsAward,
     DibbsRfp,
     DibbsRfq,
@@ -59,9 +62,13 @@ from tango.models import (
     Grant,
     GsaElibraryContract,
     ITDashboardInvestment,
+    Lcat,
     Location,
+    MasSin,
     MetricsResponse,
+    Naics,
     Notice,
+    Office,
     Opportunity,
     Organization,
     PaginatedResponse,
@@ -766,14 +773,10 @@ class TangoClient:
             return None
         try:
             department = None
-            if data.get("department"):
-                dept_data = data["department"]
-                if isinstance(dept_data, dict):
-                    from .models import Department
-
-                    department = Department(
-                        name=dept_data.get("name", ""), code=str(dept_data.get("code", ""))
-                    )
+            if isinstance(data.get("department"), dict):
+                department = self._model_factory.create_unshaped_instance(
+                    data["department"], Department, Department
+                )
 
             # Handle office fields (office_code/office_name) when standard fields aren't present
             code = data.get("code") or data.get("office_code") or data.get("agency_code", "")
@@ -931,7 +934,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List offices (`/api/offices/`).
 
-        `shape`, `flat`, `flat_lists`, and `joiner` shape the rows, which come back as the dicts the API sent; omit `shape` for the API's default.
+        Rows are `Office` records, or, given any `shape` (`""` included), the dicts the API sent.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         if search is not None:
@@ -943,11 +946,33 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results", []),
+            results=self._reference_rows(data.get("results") or [], Office, shape, flat, joiner),
             meta=data.get("meta"),
         )
 
     iterate_offices = _iterator(list_offices, "page")
+
+    @overload
+    def get_office(
+        self,
+        code: str,
+        *,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Office: ...
+
+    @overload
+    def get_office(
+        self,
+        code: str,
+        *,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_office(
         self,
@@ -957,11 +982,12 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-    ) -> dict[str, Any]:
-        """Get a single office by code (`/api/offices/{code}/`) as the dict the API sent; omit `shape` for the API's default."""
+    ) -> Office | dict[str, Any]:
+        """Get an office by code (`/api/offices/{code}/`): an `Office`, or, given any `shape` (`""` included), the dict the API sent."""
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        return self._get(f"/api/offices/{code}/", params)
+        data = self._get(f"/api/offices/{code}/", params)
+        return self._reference_row(data, Office, shape, flat, joiner)
 
     def list_organizations(
         self,
@@ -1517,6 +1543,7 @@ class TangoClient:
         search: str | None = None,
         set_aside: str | Sequence[str] | None = None,
         uei: str | Sequence[str] | None = None,
+        exact: bool = False,
         **kwargs: Any,
     ) -> PaginatedResponse:
         """
@@ -1526,6 +1553,7 @@ class TangoClient:
 
         Every filter is a keyword-only argument under its API name, except `award_key`, the child award key, which goes out as `key`.
         `solicitation_identifier`, which the API is renaming, goes through the passthrough until then.
+        Pass `exact=True` for an exact `count`: a filtered list past 10,000 matches otherwise reports an estimate (`count_type == "approximate"`) that is only a lower bound.
 
         `filters` and extra keyword arguments still pass through as in `list_contracts()`; a named argument wins on a clash.
         """
@@ -1593,6 +1621,8 @@ class TangoClient:
         ):
             if val is not None:
                 params[name] = val
+        if exact:
+            params["exact"] = "true"
 
         data = self._get(f"/api/idvs/{key}/awards/", params)
         raw_results = data.get("results") or []
@@ -1648,11 +1678,13 @@ class TangoClient:
         search: str | None = None,
         set_aside: str | Sequence[str] | None = None,
         uei: str | Sequence[str] | None = None,
+        exact: bool = False,
         **filters: Any,
     ) -> PaginatedResponse:
         """List child IDVs under an IDV (`/api/idvs/{key}/idvs/`).
 
         Every filter is a keyword-only argument under its API name, except `idv_key`, the child IDV key, which goes out as `key`.
+        Pass `exact=True` for an exact `count`: a filtered list past 10,000 matches otherwise reports an estimate (`count_type == "approximate"`) that is only a lower bound.
 
         Extra keyword arguments still pass through as query params; a named argument wins on a clash.
         """
@@ -1696,6 +1728,8 @@ class TangoClient:
         ):
             if val is not None:
                 params[name] = val
+        if exact:
+            params["exact"] = "true"
 
         data = self._get(f"/api/idvs/{key}/idvs/", params)
         raw_results = data.get("results") or []
@@ -1965,7 +1999,7 @@ class TangoClient:
         search: str | None = None,
         uei: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
-        """List child awards under an OTIDV (`/api/otidvs/{key}/awards/`).
+        """List child awards under an OTIDV (`/api/otidvs/{key}/awards/`), which are OTAs; rows decode against the `OTA` schema.
 
         Args:
             key: The OTIDV key.
@@ -2014,7 +2048,7 @@ class TangoClient:
         data = self._get(f"/api/otidvs/{key}/awards/", params)
         raw_results = data.get("results") or []
         results = [
-            self._parse_response_with_shape(obj, shape, Contract, flat, flat_lists, joiner=joiner)
+            self._parse_response_with_shape(obj, shape, OTA, flat, flat_lists, joiner=joiner)
             for obj in raw_results
         ]
         return PaginatedResponse(
@@ -2607,6 +2641,22 @@ class TangoClient:
         return self._parse_response_with_shape(
             data, shape, AssistanceAward, flat, flat_lists, joiner=joiner
         )
+
+    def _reference_rows[R: ShapedModel](
+        self, rows: list[Any], row_type: type[R], shape: str | None, flat: bool, joiner: str
+    ) -> list[Any]:
+        """A reference route's rows: the dicts the API sent when a `shape` went out, `""` included, else each a `row_type` record, unflattened first when `flat` is True."""
+        return [self._reference_row(row, row_type, shape, flat, joiner) for row in rows]
+
+    def _reference_row[R: ShapedModel](
+        self, data: dict[str, Any], row_type: type[R], shape: str | None, flat: bool, joiner: str
+    ) -> R | dict[str, Any]:
+        """One reference record: the dict the API sent when a `shape` went out, `""` included, else a `row_type` with every key the API sent."""
+        if shape is not None:
+            return data
+        if flat:
+            data = self._unflatten_response(data, joiner=joiner)
+        return self._model_factory.create_unshaped_instance(data, row_type, row_type)
 
     def _unshaped_rows[R: ShapedModel](self, data: dict[str, Any], row_type: type[R]) -> list[R]:
         """A page's `results` from a route the API doesn't shape, each decoded as `row_type` with every key the API sent."""
@@ -3661,24 +3711,19 @@ class TangoClient:
         *,
         joiner: str = ".",
     ) -> PaginatedResponse:
-        """List business types.
+        """List business types (`/api/business_types/`).
 
-        Rows are `BusinessType` instances, or, given any `shape` (`""` included), the dicts the API sent.
+        Rows are `BusinessType` records, or, given any `shape` (`""` included), the dicts the API sent.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/business_types/", params)
-        results: list[Any] = (
-            list(data["results"])
-            if shape is not None
-            else [BusinessType(**btype) for btype in data["results"]]
-        )
         return PaginatedResponse(
             count=data["count"],
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=results,
+            results=self._reference_rows(data["results"], BusinessType, shape, flat, joiner),
             meta=data.get("meta"),
         )
 
@@ -3703,6 +3748,7 @@ class TangoClient:
     ) -> PaginatedResponse:
         """List NAICS codes (`/api/naics/`).
 
+        Rows are `Naics` records, or, given any `shape` (`""` included), the dicts the API sent.
         When ``shape`` is omitted the API applies its own default. Passing any
         of the ``revenue_limit*`` / ``employee_limit*`` filters causes the API
         to widen the default shape to include ``size_standards`` and
@@ -3730,7 +3776,7 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results", []),
+            results=self._reference_rows(data.get("results") or [], Naics, shape, flat, joiner),
             meta=data.get("meta"),
         )
 
@@ -7327,10 +7373,10 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse:
         """List departments (`/api/departments/`).
 
-        `shape`, `flat`, `flat_lists`, and `joiner` shape the rows, which come back as the dicts the API sent; omit `shape` for the API's default.
+        Rows are `Department` records, or, given any `shape` (`""` included), the dicts the API sent.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
@@ -7340,11 +7386,35 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(
+                data.get("results") or [], Department, shape, flat, joiner
+            ),
             meta=data.get("meta"),
         )
 
     iterate_departments = _iterator(list_departments, "page")
+
+    @overload
+    def get_department(
+        self,
+        code: str,
+        *,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Department: ...
+
+    @overload
+    def get_department(
+        self,
+        code: str,
+        *,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_department(
         self,
@@ -7354,13 +7424,14 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-    ) -> dict[str, Any]:
-        """Get a department by code (`/api/departments/{code}/`) as the dict the API sent; omit `shape` for the API's default."""
+    ) -> Department | dict[str, Any]:
+        """Get a department by code (`/api/departments/{code}/`): a `Department`, or, given any `shape` (`""` included), the dict the API sent."""
         if not code:
             raise TangoValidationError("Department code is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        return self._get(f"/api/departments/{code}/", params)
+        data = self._get(f"/api/departments/{code}/", params)
+        return self._reference_row(data, Department, shape, flat, joiner)
 
     def list_psc(
         self,
@@ -7372,8 +7443,10 @@ class TangoClient:
         has_awards: bool | None = None,
         *,
         joiner: str = ".",
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse:
         """List Product Service Codes (`/api/psc/`).
+
+        Rows are `PSC` records, or, given any `shape` (`""` included), the dicts the API sent.
 
         Args:
             has_awards: When True, return only codes with contract award history.
@@ -7388,11 +7461,33 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(data.get("results") or [], PSC, shape, flat, joiner),
             meta=data.get("meta"),
         )
 
     iterate_psc = _iterator(list_psc, "page")
+
+    @overload
+    def get_psc(
+        self,
+        code: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> PSC: ...
+
+    @overload
+    def get_psc(
+        self,
+        code: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_psc(
         self,
@@ -7402,13 +7497,14 @@ class TangoClient:
         flat_lists: bool = False,
         *,
         joiner: str = ".",
-    ) -> dict[str, Any]:
-        """Get a Product Service Code by code (`/api/psc/{code}/`)."""
+    ) -> PSC | dict[str, Any]:
+        """Get a Product Service Code by code (`/api/psc/{code}/`): a `PSC`, or, given any `shape` (`""` included), the dict the API sent."""
         if not code:
             raise TangoValidationError("PSC code is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        return self._get(f"/api/psc/{code}/", params)
+        data = self._get(f"/api/psc/{code}/", params)
+        return self._reference_row(data, PSC, shape, flat, joiner)
 
     def get_psc_metrics(
         self,
@@ -7454,6 +7550,28 @@ class TangoClient:
             params["rolling"] = "true"
         return params
 
+    @overload
+    def get_naics(
+        self,
+        code: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> Naics: ...
+
+    @overload
+    def get_naics(
+        self,
+        code: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
+
     def get_naics(
         self,
         code: str,
@@ -7462,13 +7580,14 @@ class TangoClient:
         flat_lists: bool = False,
         *,
         joiner: str = ".",
-    ) -> dict[str, Any]:
-        """Get a NAICS code by code (`/api/naics/{code}/`)."""
+    ) -> Naics | dict[str, Any]:
+        """Get a NAICS code by code (`/api/naics/{code}/`): a `Naics`, or, given any `shape` (`""` included), the dict the API sent."""
         if not code:
             raise TangoValidationError("NAICS code is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        return self._get(f"/api/naics/{code}/", params)
+        data = self._get(f"/api/naics/{code}/", params)
+        return self._reference_row(data, Naics, shape, flat, joiner)
 
     def get_naics_metrics(
         self,
@@ -7491,6 +7610,28 @@ class TangoClient:
         )
         return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
 
+    @overload
+    def get_business_type(
+        self,
+        code: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> BusinessType: ...
+
+    @overload
+    def get_business_type(
+        self,
+        code: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
+
     def get_business_type(
         self,
         code: str,
@@ -7499,13 +7640,14 @@ class TangoClient:
         flat_lists: bool = False,
         *,
         joiner: str = ".",
-    ) -> dict[str, Any]:
-        """Get a business type by code (`/api/business_types/{code}/`)."""
+    ) -> BusinessType | dict[str, Any]:
+        """Get a business type by code (`/api/business_types/{code}/`): a `BusinessType`, or, given any `shape` (`""` included), the dict the API sent."""
         if not code:
             raise TangoValidationError("Business type code is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        return self._get(f"/api/business_types/{code}/", params)
+        data = self._get(f"/api/business_types/{code}/", params)
+        return self._reference_row(data, BusinessType, shape, flat, joiner)
 
     def list_assistance_listings(
         self,
@@ -7516,8 +7658,11 @@ class TangoClient:
         flat_lists: bool = False,
         *,
         joiner: str = ".",
-    ) -> PaginatedResponse[dict[str, Any]]:
-        """List Assistance Listings (CFDA programs) (`/api/assistance_listings/`)."""
+    ) -> PaginatedResponse:
+        """List Assistance Listings (CFDA programs) (`/api/assistance_listings/`).
+
+        Rows are `AssistanceListing` records, or, given any `shape` (`""` included), the dicts the API sent.
+        """
         params: dict[str, Any] = {"page": page, "limit": limit}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/assistance_listings/", params)
@@ -7526,11 +7671,35 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(
+                data.get("results") or [], AssistanceListing, shape, flat, joiner
+            ),
             meta=data.get("meta"),
         )
 
     iterate_assistance_listings = _iterator(list_assistance_listings, "page")
+
+    @overload
+    def get_assistance_listing(
+        self,
+        number: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> AssistanceListing: ...
+
+    @overload
+    def get_assistance_listing(
+        self,
+        number: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_assistance_listing(
         self,
@@ -7540,13 +7709,14 @@ class TangoClient:
         flat_lists: bool = False,
         *,
         joiner: str = ".",
-    ) -> dict[str, Any]:
-        """Get an Assistance Listing by CFDA number (`/api/assistance_listings/{number}/`)."""
+    ) -> AssistanceListing | dict[str, Any]:
+        """Get an Assistance Listing by CFDA number (`/api/assistance_listings/{number}/`): an `AssistanceListing`, or, given any `shape` (`""` included), the dict the API sent."""
         if not number:
             raise TangoValidationError("Assistance listing number is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        return self._get(f"/api/assistance_listings/{number}/", params)
+        data = self._get(f"/api/assistance_listings/{number}/", params)
+        return self._reference_row(data, AssistanceListing, shape, flat, joiner)
 
     def list_mas_sins(
         self,
@@ -7558,8 +7728,11 @@ class TangoClient:
         flat_lists: bool = False,
         *,
         joiner: str = ".",
-    ) -> PaginatedResponse[dict[str, Any]]:
-        """List GSA MAS SINs (`/api/mas_sins/`)."""
+    ) -> PaginatedResponse:
+        """List GSA MAS SINs (`/api/mas_sins/`).
+
+        Rows are `MasSin` records, or, given any `shape` (`""` included), the dicts the API sent.
+        """
         params: dict[str, Any] = {"page": page, "limit": limit}
         if search is not None:
             params["search"] = search
@@ -7570,11 +7743,33 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(data.get("results") or [], MasSin, shape, flat, joiner),
             meta=data.get("meta"),
         )
 
     iterate_mas_sins = _iterator(list_mas_sins, "page")
+
+    @overload
+    def get_mas_sin(
+        self,
+        sin: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> MasSin: ...
+
+    @overload
+    def get_mas_sin(
+        self,
+        sin: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_mas_sin(
         self,
@@ -7584,13 +7779,14 @@ class TangoClient:
         flat_lists: bool = False,
         *,
         joiner: str = ".",
-    ) -> dict[str, Any]:
-        """Get a MAS SIN by code (`/api/mas_sins/{sin}/`)."""
+    ) -> MasSin | dict[str, Any]:
+        """Get a MAS SIN by code (`/api/mas_sins/{sin}/`): a `MasSin`, or, given any `shape` (`""` included), the dict the API sent."""
         if not sin:
             raise TangoValidationError("MAS SIN is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        return self._get(f"/api/mas_sins/{sin}/", params)
+        data = self._get(f"/api/mas_sins/{sin}/", params)
+        return self._reference_row(data, MasSin, shape, flat, joiner)
 
     # ============================================================================
     # Entity sub-resources
@@ -7855,10 +8051,10 @@ class TangoClient:
         flat_lists: bool = False,
         joiner: str = ".",
         **filters: Any,
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse:
         """List GSA-eLibrary Labor Categories (LCATs) for an entity (`/api/entities/{uei}/lcats/`).
 
-        `shape`, `flat`, `flat_lists`, and `joiner` shape the rows, which come back as the dicts the API sent; omit `shape` for the API's default.
+        Rows are `Lcat` records, or, given any `shape` (`""` included), the dicts the API sent.
         """
         if not uei:
             raise TangoValidationError("UEI is required")
@@ -7875,7 +8071,7 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(data.get("results") or [], Lcat, shape, flat, joiner),
             meta=data.get("meta"),
         )
 
@@ -7920,10 +8116,10 @@ class TangoClient:
         flat_lists: bool = False,
         joiner: str = ".",
         **filters: Any,
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse:
         """List Labor Categories under an IDV (`/api/idvs/{key}/lcats/`).
 
-        `shape`, `flat`, `flat_lists`, and `joiner` shape the rows, which come back as the dicts the API sent; omit `shape` for the API's default.
+        Rows are `Lcat` records, or, given any `shape` (`""` included), the dicts the API sent.
         """
         if not key:
             raise TangoValidationError("IDV key is required")
@@ -7940,7 +8136,7 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(data.get("results") or [], Lcat, shape, flat, joiner),
             meta=data.get("meta"),
         )
 
