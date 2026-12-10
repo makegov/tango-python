@@ -1623,6 +1623,7 @@ protest = client.get_protest(
 
 **Notes:**
 - Use `shape=...,dockets(...)` to include nested docket records.
+- **Reading `decision_text`, on the case or inside a docket, requires an Enterprise plan, and below that tier the key is absent rather than null** — read it with `.get()`, not `[...]`. Below Enterprise, `dockets(*)` and `dockets(decision_text)` return each docket without it.
 
 ---
 
@@ -2000,6 +2001,7 @@ row = client.get_sled_opportunity(
 - `meta.attachment_count` can be **lower** than `len(row["attachments"])`. Some portals auto-generate a cover sheet alongside the real documents; it is listed and flagged `is_generated_summary`, but excluded from the count and from `has_documents`. The count answers "does this hold its solicitation package"; the array answers "what files exist".
 - `size_bytes` and `char_count` only mean something as a pair — 3 MB that yielded no characters is a scan awaiting OCR.
 - `raw(*)` needs a Small plan or above, and is explicitly unstable: its shape varies by portal platform.
+- `changes` inside `revisions(...)`, each revision's per-field before and after, needs a Small plan or above. Below Small the key is absent from every revision rather than null, and `meta.upgrade_hints` names `revisions.changes`; use `revision.get("changes")`. `changed_fields` names what moved at every plan.
 - `delisted_at` is when a portal dropped the solicitation from its listing before its deadline, and is what `status_reason="delisted"` means. It is null when the solicitation was never delisted or has been seen again since.
 - `meta.jurisdiction_declared` says whether the source stated the jurisdiction level itself. `False` means Tango classified it from the issuer's name, which is the common case on a state's central portal.
 

@@ -1259,6 +1259,7 @@ class SledOpportunity:
     # — the body — needs a Small plan, is served ONLY when named explicitly, and
     # its key is absent rather than null when it is not being served.
     attachments: list[dict[str, Any]] | None = None
+    # Each entry's `changes` needs a Small plan; below it the key is absent rather than null.
     revisions: list[dict[str, Any]] | None = None
     raw: dict[str, Any] | None = None
 
