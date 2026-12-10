@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-VERSIONED = ("pyproject.toml", "tango/__init__.py", "uv.lock", "CHANGELOG.md")
 VERSION_LINES = {
     "pyproject.toml": 'version = "{}"',
     "tango/__init__.py": '__version__ = "{}"',
@@ -26,7 +25,7 @@ def bump_version():
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    for name in VERSIONED:
+    for name in VERSION_LINES:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO_ROOT / name, tmp_path / name)
     return tmp_path
@@ -41,76 +40,59 @@ def test_repo_version_sources_agree(bump_version):
     assert len(set(bump_version.read_versions(REPO_ROOT).values())) == 1
 
 
-@pytest.mark.parametrize(
-    ("level", "expected"),
-    [("patch", "1.21.1"), ("minor", "1.22.0"), ("major", "2.0.0")],
-)
-def test_next_version(bump_version, level, expected):
-    assert bump_version.next_version("1.21.0", level) == expected
+def test_set_version_rewrites_one_line_per_source(bump_version, repo):
+    before = {name: (repo / name).read_text(encoding="utf-8") for name in VERSION_LINES}
 
-
-def test_bump_rewrites_one_line_per_source_and_graduates_unreleased(bump_version, repo):
-    before = {name: (repo / name).read_text(encoding="utf-8") for name in VERSIONED}
-
-    old, new = bump_version.bump(repo, "minor", "2026-12-10")
+    old = bump_version.set_version(repo, "99.1.0")
 
     for name, line in VERSION_LINES.items():
         after = (repo / name).read_text(encoding="utf-8")
         assert _changed_lines(before[name], after) == [
             f"-{line.format(old)}",
-            f"+{line.format(new)}",
+            f"+{line.format('99.1.0')}",
         ]
-    assert _changed_lines(
-        before["CHANGELOG.md"], (repo / "CHANGELOG.md").read_text(encoding="utf-8")
-    ) == [
-        "+",
-        f"+## [{new}] - 2026-12-10",
-    ]
-    assert f"## [Unreleased]\n\n## [{new}] - 2026-12-10\n" in (repo / "CHANGELOG.md").read_text(
-        encoding="utf-8"
-    )
 
 
-def test_bump_keeps_crlf_line_endings(bump_version, repo):
+def test_set_version_keeps_crlf_line_endings(bump_version, repo):
     lock = repo / "uv.lock"
     lock.write_bytes(lock.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
 
-    bump_version.bump(repo, "patch", "2026-12-10")
+    bump_version.set_version(repo, "99.1.0")
 
     assert b"\n" not in lock.read_bytes().replace(b"\r\n", b"")
 
 
 def test_disagreeing_sources_refuse_without_writing(bump_version, repo):
     init = repo / "tango" / "__init__.py"
-    old = bump_version.read_versions(repo)["tango/__init__.py"]
+    old = bump_version.current_version(repo)
     init.write_text(
         init.read_text(encoding="utf-8").replace(f'__version__ = "{old}"', '__version__ = "0.0.1"'),
         encoding="utf-8",
     )
-    before = {name: (repo / name).read_bytes() for name in VERSIONED}
+    before = {name: (repo / name).read_bytes() for name in VERSION_LINES}
 
     with pytest.raises(bump_version.BumpError, match="disagree"):
-        bump_version.bump(repo, "patch", "2026-12-10")
+        bump_version.set_version(repo, "99.1.0")
 
-    assert {name: (repo / name).read_bytes() for name in VERSIONED} == before
-
-
-def test_empty_unreleased_refuses(bump_version, repo):
-    (repo / "CHANGELOG.md").write_text(
-        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n## [1.0.0] - 2026-01-01\n\n- **x**\n",
-        encoding="utf-8",
-    )
-
-    with pytest.raises(bump_version.BumpError, match="no entries"):
-        bump_version.bump(repo, "patch", "2026-12-10")
+    assert {name: (repo / name).read_bytes() for name in VERSION_LINES} == before
 
 
-def test_main_prints_new_version_and_fails_on_refusal(bump_version, repo, capsys):
-    old = bump_version.read_versions(repo)["pyproject.toml"]
+@pytest.mark.parametrize("version", ["v99.1.0", "99.1", "99.1.0-rc1"])
+def test_set_version_refuses_anything_but_x_y_z(bump_version, repo, version):
+    with pytest.raises(bump_version.BumpError, match="not X.Y.Z"):
+        bump_version.set_version(repo, version)
 
-    assert bump_version.main(["patch", "--root", str(repo), "--date", "2026-12-10"]) == 0
-    assert capsys.readouterr().out == bump_version.next_version(old, "patch") + "\n"
+
+def test_main_reads_sets_and_fails_on_refusal(bump_version, repo, capsys):
+    old = bump_version.current_version(repo)
+
+    assert bump_version.main(["--current", "--root", str(repo)]) == 0
+    assert capsys.readouterr().out == f"{old}\n"
+
+    assert bump_version.main(["99.1.0", "--root", str(repo)]) == 0
+    assert capsys.readouterr().out == "99.1.0\n"
+    assert bump_version.current_version(repo) == "99.1.0"
 
     (repo / "uv.lock").write_text("", encoding="utf-8")
-    assert bump_version.main(["patch", "--root", str(repo)]) == 1
+    assert bump_version.main(["--current", "--root", str(repo)]) == 1
     assert "uv.lock: expected one version, found 0" in capsys.readouterr().err

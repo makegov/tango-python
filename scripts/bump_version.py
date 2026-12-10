@@ -1,27 +1,22 @@
 #!/usr/bin/env python3
-"""Bump the SDK version in every file that carries it, and graduate `## [Unreleased]` in CHANGELOG.md.
+"""Read or set the SDK version in every file that carries it.
 
-Usage: python scripts/bump_version.py {patch|minor|major} [--date YYYY-MM-DD] [--root DIR]
+Usage: python scripts/bump_version.py --current | X.Y.Z [--root DIR]
 
-Prints the new version on stdout. Writes nothing unless every source agrees and every edit applies; `version.yml` commits and tags.
+`--current` prints the version every source agrees on; `X.Y.Z` sets it in all of them. Both refuse when the sources disagree.
+
+`version.yml` passes `release-plan`'s version here; `release-cut` owns the changelog, the commit, and the tag.
 """
 
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import re
 import sys
 from pathlib import Path
 from typing import NamedTuple
 
-LEVELS = ("patch", "minor", "major")
-CHANGELOG = "CHANGELOG.md"
-
-_SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)")
-_UNRELEASED = re.compile(r"^## \[Unreleased\][ \t]*$", re.MULTILINE)
-_SECTION = re.compile(r"^## ", re.MULTILINE)
-_BULLET = re.compile(r"^- \S", re.MULTILINE)
+_SEMVER = re.compile(r"\d+\.\d+\.\d+")
 
 
 class BumpError(Exception):
@@ -66,21 +61,6 @@ def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("utf-8"))
 
 
-def next_version(current: str, level: str) -> str:
-    """Return `current` bumped by `level`, resetting the lower parts."""
-    match = _SEMVER.fullmatch(current)
-    if match is None:
-        raise BumpError(f"current version {current!r} is not X.Y.Z")
-    major, minor, patch = (int(part) for part in match.groups())
-    if level == "major":
-        return f"{major + 1}.0.0"
-    if level == "minor":
-        return f"{major}.{minor + 1}.0"
-    if level == "patch":
-        return f"{major}.{minor}.{patch + 1}"
-    raise BumpError(f"unknown level {level!r}; expected one of {', '.join(LEVELS)}")
-
-
 def _match(source: Source, text: str) -> re.Match[str]:
     matches = list(source.pattern.finditer(text))
     if len(matches) != 1:
@@ -96,56 +76,38 @@ def read_versions(root: Path) -> dict[str, str]:
     }
 
 
-def set_version(source: Source, text: str, new: str) -> str:
-    match = _match(source, text)
-    start, end = match.span("version")
-    return text[:start] + new + text[end:]
-
-
-def graduate_changelog(text: str, new: str, date: str) -> str:
-    """Open `## [new] - date` under `## [Unreleased]`, so the unreleased bullets become that release's."""
-    heads = list(_UNRELEASED.finditer(text))
-    if len(heads) != 1:
-        raise BumpError(f"{CHANGELOG}: expected one '## [Unreleased]', found {len(heads)}")
-    if re.search(rf"^## \[{re.escape(new)}\]", text, re.MULTILINE):
-        raise BumpError(f"{CHANGELOG}: '## [{new}]' already exists")
-    head = heads[0]
-    following = _SECTION.search(text, head.end())
-    body = text[head.end() : following.start() if following else len(text)]
-    if not _BULLET.search(body):
-        raise BumpError(
-            f"{CHANGELOG}: '## [Unreleased]' has no entries, so {new} would ship empty notes; add a changelog.d/ fragment, or label the PRs `skip version`"
-        )
-    return f"{text[: head.end()]}\n\n## [{new}] - {date}{text[head.end() :]}"
-
-
-def bump(root: Path, level: str, date: str) -> tuple[str, str]:
-    """Bump every version source under `root` and graduate its changelog; return `(old, new)`."""
+def current_version(root: Path) -> str:
+    """Return the version every source under `root` carries; raises `BumpError` when they disagree."""
     found = read_versions(root)
     if len(set(found.values())) != 1:
         raise BumpError(
             "version sources disagree: "
             + ", ".join(f"{path}={version}" for path, version in found.items())
         )
-    current = next(iter(found.values()))
-    new = next_version(current, level)
+    return next(iter(found.values()))
+
+
+def set_version(root: Path, new: str) -> str:
+    """Set every version source under `root` to `new`; return the version it replaced."""
+    if not _SEMVER.fullmatch(new):
+        raise BumpError(f"{new!r} is not X.Y.Z")
+    old = current_version(root)
     # Every edit is computed before anything is written, so a refusal leaves the tree untouched.
-    edits = {
-        root / source.path: set_version(source, _read(root / source.path), new)
-        for source in SOURCES
-    }
-    edits[root / CHANGELOG] = graduate_changelog(_read(root / CHANGELOG), new, date)
+    edits: dict[Path, str] = {}
+    for source in SOURCES:
+        text = _read(root / source.path)
+        start, end = _match(source, text).span("version")
+        edits[root / source.path] = text[:start] + new + text[end:]
     for path, text in edits.items():
         _write(path, text)
-    return current, new
+    return old
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Bump the tango-python version and graduate the changelog."
-    )
-    parser.add_argument("level", choices=LEVELS)
-    parser.add_argument("--date", help="Date for the release heading (default: today, UTC).")
+    parser = argparse.ArgumentParser(description="Read or set the tango-python version.")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("version", nargs="?", help="The version to set, as X.Y.Z.")
+    action.add_argument("--current", action="store_true", help="Print the current version.")
     parser.add_argument(
         "--root",
         type=Path,
@@ -153,14 +115,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Repository root (default: this script's repo).",
     )
     args = parser.parse_args(argv)
-    date = args.date or dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
     try:
-        old, new = bump(args.root, args.level, date)
+        if args.current:
+            print(current_version(args.root))
+            return 0
+        old = set_version(args.root, args.version)
     except BumpError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    print(f"bumped {old} -> {new} ({args.level})", file=sys.stderr)
-    print(new)
+    print(f"bumped {old} -> {args.version}", file=sys.stderr)
+    print(args.version)
     return 0
 
 

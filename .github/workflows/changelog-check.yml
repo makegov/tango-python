@@ -20,5 +20,5 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # Until git tracks changelog.d/README.md, requires a CHANGELOG.md edit when source changed, as the old grep did. After that, requires changelog.d/<branch>.md instead and refuses a direct CHANGELOG.md edit. Inputs (exempt-paths, bot-allowlist, exempt-authors, roots) are in docs/reference/changelog-fragments.md in mg-tools.
-      - uses: makegov/mg-tools/.github/actions/changelog-check@main
+      # Until git tracks changelog.d/README.md, requires a CHANGELOG.md edit when source changed, as the old grep did. After that, requires changelog.d/<branch>.md instead and refuses a direct CHANGELOG.md edit. Inputs: the action's action.yml.
+      - uses: makegov/actions/changelog-check@v1
