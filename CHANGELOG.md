@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`TangoRateLimitError.limit_type` returns `premium_daily` for a per-feature cap instead of `daily`.** A detail that names no rate is now classified only by the words "daily" or "burst", never by "minutes" or "day" in its wait time.
 - **`list_opportunities()` no longer strips rows the API didn't shape.** Every row was parsed against `shape`, so a row from the eBuy listing came back with little more than `title`, and a SAM.gov row from a combined listing lost `domain`, `notice_id`, and every field outside the shape. A row with `domain: "ebuy"` now comes back as an `EbuyOpportunity`, a row with any other `domain` comes back as the plain dict the API sent, and a row with no `domain` (the default SAM.gov listing) is shape-parsed exactly as before.
 
+### Internal / Infra
+
+- **Changelog entries are fragments now**: a PR adds `changelog.d/<branch>.md` instead of editing `CHANGELOG.md`, and the new `Changelog check` workflow requires one when source changes.
+- **A labeled merge releases itself**: `version.yml` folds fragments on every merge to `main` and, when a merged PR carries a `version:*` label, bumps every version source (`scripts/bump_version.py`), then tags, creates the GitHub Release, and publishes to PyPI through `makegov/actions`.
+- **`docs-dispatch.yml` notifies makegov/docs through an AWS relay**: it assumes the role in `SDK_DOCS_DISPATCH_ROLE_ARN` over GitHub OIDC and invokes the `sdk-docs-dispatch` Lambda, so the repo holds no GitHub App key.
+
 ## [1.21.0] - 2026-10-29
 
 ### Added
