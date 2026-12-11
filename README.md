@@ -479,20 +479,24 @@ tango webhooks simulate --secret $SECRET --event-type entities.updated \
     --to http://127.0.0.1:8011/tango/webhooks         # also POST
 
 # Manage delivery endpoints
-tango webhooks endpoints create|list|get|delete
+tango webhooks endpoints create|list|get|rotate-secret|delete
 
 # Force a real test delivery from Tango
 tango webhooks trigger
 ```
 
-The signing helpers (`verify_signature`, `generate_signature`) are pure stdlib and importable from the default install — your receiver code doesn't need the extra:
+The signing helpers are pure stdlib and importable from the default install, so your receiver code doesn't need the extra. Verify `X-Tango-Webhook-Signature`, whose HMAC covers a timestamp so a captured delivery can't be replayed later:
 
 ```python
-from tango.webhooks import verify_signature
+from tango.webhooks import WebhookSignatureError, verify_webhook_signature
 
-if not verify_signature(raw_body, secret, request.headers.get("X-Tango-Signature")):
+try:
+    verify_webhook_signature(raw_body, request.headers.get("X-Tango-Webhook-Signature"), secret)
+except WebhookSignatureError:
     return 401, "invalid signature"
 ```
+
+The body-only `X-Tango-Signature` header and its `verify_signature` helper are deprecated; see [migrating off `X-Tango-Signature`](docs/WEBHOOKS.md#migrating-off-x-tango-signature).
 
 For the full guide — workflow, CLI reference, and programmatic patterns for pytest fixtures — see [`docs/WEBHOOKS.md`](docs/WEBHOOKS.md).
 

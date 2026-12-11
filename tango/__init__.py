@@ -94,9 +94,11 @@ from .shapes import (
     TypeGenerator,
 )
 from .webhooks import (
+    WebhookSignatureError,
     generate_signature,
     parse_signature_header,
     verify_signature,
+    verify_webhook_signature,
 )
 from .webhooks.receiver import Delivery, WebhookReceiver
 
@@ -193,7 +195,9 @@ __all__ = [
     "SchemaRegistry",
     "Delivery",
     "WebhookReceiver",
+    "WebhookSignatureError",
     "generate_signature",
     "parse_signature_header",
     "verify_signature",
+    "verify_webhook_signature",
 ]

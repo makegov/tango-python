@@ -20,6 +20,8 @@ If you only need the SDK method signatures, see [`API_REFERENCE.md` § Webhooks]
   - [`tango webhooks endpoints`](#tango-webhooks-endpoints)
 - [Programmatic use](#programmatic-use)
   - [Signature verification in your handler](#signature-verification-in-your-handler)
+  - [Rotating a secret without dropping deliveries](#rotating-a-secret-without-dropping-deliveries)
+  - [Migrating off `X-Tango-Signature`](#migrating-off-x-tango-signature)
   - [`WebhookReceiver` in pytest fixtures](#webhookreceiver-in-pytest-fixtures)
   - [`simulate.sign` and `simulate.deliver`](#simulatesign-and-simulatedeliver)
 - [Common workflows](#common-workflows)
@@ -63,9 +65,9 @@ Tango webhooks have two pieces of state:
 
 A typical setup:
 
-1. **Create an endpoint** (`POST /api/webhooks/endpoints/`) with the public URL of your handler. Tango returns a `secret` — save it; it's used to sign every delivery.
+1. **Create an endpoint** (`POST /api/webhooks/endpoints/`) with the public URL of your handler. Tango returns a `secret` once — save it; it's used to sign every delivery and no later read returns it. Lost it? Rotate it (`rotate_webhook_endpoint_secret`).
 2. **Create one or more alerts** (`POST /api/webhooks/alerts/`) describing the saved-search matches you want delivered (e.g. opportunities matching `naics=541511`). Each alert maps to one of five `alerts.*.match` event types.
-3. **Tango POSTs** to your endpoint when matching events fire. The body is JSON; the header `X-Tango-Signature: sha256=<hex>` is the HMAC-SHA256 of the raw body bytes keyed by your endpoint's secret.
+3. **Tango POSTs** to your endpoint when matching events fire. The body is JSON; the header `X-Tango-Webhook-Signature: t=<unix seconds>,v1=<hex>` carries the HMAC-SHA256 of `"<t>." + raw body` keyed by your endpoint's secret. The deprecated `X-Tango-Signature: sha256=<hex>` (body only) is still sent alongside it for now.
 4. **Your handler verifies the signature**, parses the body, and acts on it.
 
 ---
@@ -202,6 +204,8 @@ Options:
 - `--secret` / `TANGO_WEBHOOK_SECRET` — if empty, signatures are not verified (the listener accepts everything; useful for inspecting payloads when you don't have the right secret yet)
 - `--forward-to URL` — mirror each delivery to a downstream URL, preserving body bytes and the `X-Tango-Signature` header
 - `--require-signature / --allow-unsigned` — override the default policy (default: require when `--secret` is set)
+- `--tolerance SECONDS` — how far the signed timestamp may be from now (default 300)
+- `--allow-legacy-signature` — also accept a delivery that carries only a valid deprecated `X-Tango-Signature`
 
 Press Ctrl+C to stop. Rejected (signature-mismatch) deliveries are still printed with the label `UNVERIFIED` so you can debug what arrived.
 
@@ -272,10 +276,11 @@ Manage **where Tango delivers**.
 tango webhooks endpoints list [--page N] [--limit N]
 tango webhooks endpoints get  ENDPOINT_ID
 tango webhooks endpoints create --name NAME --url URL [--inactive]
+tango webhooks endpoints rotate-secret ENDPOINT_ID [--overlap-hours N]
 tango webhooks endpoints delete ENDPOINT_ID [--yes]
 ```
 
-`create` returns the generated `secret` once — save it. `--name` is required and must be unique per user (uniqueness is enforced on `(user, name)`, so you can have multiple endpoints with distinct names). `delete` prompts for confirmation; `--yes` skips. `--inactive` registers the endpoint disabled (no deliveries until you re-enable it).
+`create` and `rotate-secret` return the `secret` once — save it; `list` and `get` never show it. `rotate-secret` keeps the old secret signing alongside the new one for `--overlap-hours` (server default 24, 0 to 168; 0 retires it at once), and the endpoint then reports `previous_secret_expires_at`. `--name` is required and must be unique per user (uniqueness is enforced on `(user, name)`, so you can have multiple endpoints with distinct names). `delete` prompts for confirmation; `--yes` skips. `--inactive` registers the endpoint disabled (no deliveries until you re-enable it).
 
 ### Managing alerts
 
@@ -307,23 +312,51 @@ The CLI is built on top of small importable pieces. You can use them directly in
 
 ### Signature verification in your handler
 
-`verify_signature` is pure stdlib (no SDK dependencies, no `click`). Call it on the raw request body, not on a re-serialized parsed body — the HMAC is computed over exact bytes.
+`verify_webhook_signature` is pure stdlib (no SDK dependencies, no `click`). Call it on the raw request body, not on a re-serialized parsed body — the HMAC is computed over exact bytes.
 
 ```python
-from tango.webhooks import verify_signature
+from tango.webhooks import WebhookSignatureError, verify_webhook_signature
 
 # In your Flask / FastAPI / Django / Starlette / whatever handler:
 def handle_webhook(request):
     body = request.body  # raw bytes
-    signature = request.headers.get("X-Tango-Signature")
-    if not verify_signature(body, secret=ENDPOINT_SECRET, signature_header=signature):
-        return 401, {"error": "invalid_signature"}
+    header = request.headers.get("X-Tango-Webhook-Signature")
+    try:
+        verify_webhook_signature(body, header, ENDPOINT_SECRET)
+    except WebhookSignatureError as exc:
+        return 401, {"error": exc.reason}
     payload = json.loads(body)
     # ... act on the events ...
     return 200, {"ok": True}
 ```
 
-`verify_signature` returns `False` for missing/empty/malformed headers — it never raises. Comparison is constant-time (`hmac.compare_digest`).
+How it verifies:
+
+- The header is `t=<unix seconds>,v1=<hex>[,v1=<hex>]`, parsed by key; unknown keys (a future `v2`) are ignored.
+- Each `v1` is `HMAC-SHA256(secret, "<t>." + raw body)` in lowercase hex. The check passes if any `v1` matches, compared in constant time.
+- A `t` more than `tolerance` seconds (default 300) from now fails, in either direction, so a captured delivery stops verifying after five minutes. Pass `tolerance=` to change it, and `now=` to pin the clock in tests.
+- Each failure raises a distinct subclass of `WebhookSignatureError` with a stable `reason`: `SignatureHeaderMissingError` (`missing_header`), `SignatureHeaderMalformedError` (`malformed_header`: no `t`, more than one `t`, a non-integer `t`, or no `v1`), `SignatureTimestampError` (`timestamp_out_of_tolerance`), and `SignatureMismatchError` (`signature_mismatch`). An empty secret list or a non-positive tolerance raises a plain `ValueError`, since that's a bug in the caller rather than a bad delivery.
+- On success it returns the parsed header (`timestamp`, `signatures`), which is handy for logging or deduplicating retries.
+
+### Rotating a secret without dropping deliveries
+
+`client.rotate_webhook_endpoint_secret(endpoint_id, overlap_hours=24)` returns the endpoint with the new `secret`, shown only this once, and `previous_secret_expires_at`. Until then Tango sends one `v1` per active secret, new first. Pass both secrets while you roll out, and drop the old one after the overlap:
+
+```python
+verify_webhook_signature(body, header, [NEW_SECRET, OLD_SECRET])
+```
+
+`WebhookReceiver(secret=[NEW_SECRET, OLD_SECRET])` does the same for the local receiver.
+
+### Migrating off `X-Tango-Signature`
+
+`X-Tango-Signature: sha256=<hex>` signs the body alone, so a captured delivery verifies forever, and it is always signed with the current secret only, so it gets no rotation overlap. Tango still sends it during the transition; removing it is a future major API version. To migrate:
+
+1. Read `X-Tango-Webhook-Signature` instead of `X-Tango-Signature` and verify it with `verify_webhook_signature` (above). Use the same endpoint secret; nothing changes on Tango's side.
+2. Make sure the receiver's clock is NTP-synced, since deliveries outside the tolerance now fail.
+3. Delete your `verify_signature` call. It still works, but emits a `DeprecationWarning`.
+
+The local `WebhookReceiver` and `tango webhooks listen` now verify only the new header. Pass `allow_legacy_signature=True` (`--allow-legacy-signature`) to also accept a valid legacy header when `X-Tango-Webhook-Signature` is absent, for example from an old sender you are testing against. A delivery whose new header is present but fails never falls back.
 
 ### `WebhookReceiver` in pytest fixtures
 
@@ -331,7 +364,7 @@ The CLI's `listen` command is a thin wrapper around `tango.webhooks.WebhookRecei
 
 ```python
 from tango import WebhookReceiver  # WebhookReceiver is exported from the top-level tango package
-from tango.webhooks import generate_signature, verify_signature
+from tango.webhooks import generate_webhook_signature_header
 import httpx
 
 def test_my_handler_processes_entity_update():
@@ -339,10 +372,8 @@ def test_my_handler_processes_entity_update():
         # Trigger whatever in your code-under-test should send a webhook
         # (e.g. a publisher, or in this case a manual POST).
         body = b'{"events":[{"event_type":"alerts.entity.match","alert_id":"ABC"}]}'
-        sig = generate_signature(body, "test_secret")
-        # generate_signature returns the wire form ("sha256=<hex>") — assign
-        # directly to the header without wrapping.
-        httpx.post(rx.url, content=body, headers={"X-Tango-Signature": sig})
+        header = generate_webhook_signature_header(body, "test_secret")
+        httpx.post(rx.url, content=body, headers={"X-Tango-Webhook-Signature": header})
 
         assert len(rx.deliveries) == 1
         assert rx.deliveries[0].verified
@@ -351,15 +382,17 @@ def test_my_handler_processes_entity_update():
 
 `WebhookReceiver` options:
 
-- `secret: str = ""` — shared secret. Empty means "don't verify."
+- `secret: str | Sequence[str] = ""` — shared secret, or several (new and old) during a rotation. Empty means "don't verify."
 - `path: str = "/tango/webhooks"` — URL path to accept.
 - `host: str = "127.0.0.1"` / `port: int = 0` — bind address. `0` lets the OS pick a free port.
 - `forward_to: str | None = None` — mirror each delivery to a downstream URL.
 - `max_history: int = 256` — cap on the in-memory `deliveries` deque.
 - `on_delivery: Callable[[Delivery], None] | None = None` — fires for every recorded delivery, including signature-failed ones.
 - `require_signature: bool | None = None` — override default (require iff `secret` is set).
+- `tolerance: int = 300` — seconds the signed timestamp may differ from now.
+- `allow_legacy_signature: bool = False` — also accept a valid deprecated `X-Tango-Signature` when `X-Tango-Webhook-Signature` is absent. A failing new header never falls back.
 
-Each `Delivery` has: `received_at`, `path`, `signature_header`, `body_bytes`, `body_json`, `verified`, `remote_addr`, `forward_status`, `forward_error`.
+Each `Delivery` has: `received_at`, `path`, `signature_header` (the legacy `X-Tango-Signature`), `webhook_signature_header` (`X-Tango-Webhook-Signature`), `body_bytes`, `body_json`, `verified`, `signature_error` (the failure `reason`, or `None`), `remote_addr`, `forward_status`, `forward_error`.
 
 ### `simulate.sign` and `simulate.deliver`
 
@@ -369,7 +402,7 @@ Each `Delivery` has: `received_at`, `path`, `signature_header`, `body_bytes`, `b
 from tango.webhooks import sign
 
 signed = sign({"events": [{"event_type": "alerts.entity.match"}]}, secret="s")
-assert signed.headers["X-Tango-Signature"].startswith("sha256=")
+assert signed.headers["X-Tango-Webhook-Signature"].startswith("t=")
 
 # Use `signed.body` as the raw bytes and `signed.headers` directly:
 response = my_app.test_client().post(
@@ -459,13 +492,17 @@ tango webhooks simulate --secret $TANGO_WEBHOOK_SECRET --event-type alerts.entit
 # Prints { "delivered": false, "headers": {...}, "sent_payload": {...} }
 ```
 
-This is the shape your handler will receive — including the exact `X-Tango-Signature` value it should verify.
+This is the shape your handler will receive — including the exact `X-Tango-Webhook-Signature` value it should verify. `sign` stamps the current time; pass `timestamp=` for a fixed value, or several secrets to reproduce a delivery sent during a rotation overlap.
 
 ---
 
 ## Troubleshooting
 
 **Signature always fails.** Verify on raw bytes, not on a re-serialized parsed body. The HMAC is over exact bytes; reformatting whitespace or reordering keys breaks it. Most web frameworks expose the raw body separately from a parsed JSON shortcut — use the raw one.
+
+**Fails with `timestamp_out_of_tolerance`.** The receiver's clock is more than five minutes off, or you're replaying a captured delivery. Sync the clock; re-sign replayed fixtures with `sign(..., timestamp=...)` and pass a matching `now=` in tests.
+
+**Listener rejects a delivery with `missing_header`.** The sender only set the deprecated `X-Tango-Signature`. Real Tango deliveries carry both headers; for an old sender, start the listener with `--allow-legacy-signature`.
 
 **`tango: command not found`.** Install the extra: `pip install 'tango-python[webhooks]'`. The console script is registered only when `click` is available.
 

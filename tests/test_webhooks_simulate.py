@@ -2,20 +2,33 @@
 
 from __future__ import annotations
 
-from tango.webhooks import simulate, verify_signature
+from tango.webhooks import (
+    generate_signature,
+    generate_timestamped_signature,
+    simulate,
+    verify_webhook_signature,
+)
 from tango.webhooks.receiver import WebhookReceiver
 
 SECRET = "shared"
 
 
 def test_sign_returns_ready_to_post_request() -> None:
-    """`sign` produces a SignedRequest that a downstream verifier accepts."""
     payload = {"events": [{"event_type": "entities.updated"}]}
     signed = simulate.sign(payload, SECRET)
     assert signed.headers["Content-Type"] == "application/json"
     assert signed.headers["X-Tango-Signature"] == f"sha256={signed.signature}"
-    # Round-trip: verify the produced signature against the produced body.
-    assert verify_signature(signed.body, SECRET, signed.headers["X-Tango-Signature"])
+    assert signed.headers["X-Tango-Webhook-Signature"] == signed.webhook_signature
+    assert verify_webhook_signature(signed.body, signed.webhook_signature, SECRET)
+
+
+def test_sign_with_several_secrets_matches_tango_rotation_headers() -> None:
+    signed = simulate.sign(b"{}", ["new", "old"], timestamp=1700000000)
+    assert signed.webhook_signature == (
+        f"t=1700000000,v1={generate_timestamped_signature(b'{}', 'new', 1700000000)},"
+        f"v1={generate_timestamped_signature(b'{}', 'old', 1700000000)}"
+    )
+    assert signed.headers["X-Tango-Signature"] == generate_signature(b"{}", "new")
 
 
 def test_sign_does_not_make_http_request(monkeypatch: object) -> None:
