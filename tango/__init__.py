@@ -100,7 +100,7 @@ from .webhooks import (
 )
 from .webhooks.receiver import Delivery, WebhookReceiver
 
-__version__ = "1.21.0"
+__version__ = "2.0.0"
 __all__ = [
     "TangoClient",
     "DEFAULT_SHAPE_MODES",
