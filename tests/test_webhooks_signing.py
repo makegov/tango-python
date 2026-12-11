@@ -139,6 +139,7 @@ def test_generate_webhook_signature_header_emits_one_v1_per_secret() -> None:
         (f"t={T},v1=deadbeef,v1={GOOD}", T),
         (f"t={T},v0=x,v1={GOOD}", T),
         (f" t={T} , v1={GOOD} ", T),
+        (f"t={T},v1={GOOD.upper()}", T),
         (f"t={T},v1={GOOD}", T + 300),
         (f"t={T},v1={GOOD}", T - 300),
     ],
@@ -229,6 +230,15 @@ def test_signature_errors_carry_distinct_reasons() -> None:
         "timestamp_out_of_tolerance",
         "signature_mismatch",
     }
+
+
+def test_parse_webhook_signature_header_rejects_a_repeated_t_rather_than_taking_the_last() -> None:
+    with pytest.raises(SignatureHeaderMalformedError, match="more than one t"):
+        parse_webhook_signature_header(f"t=1,t={T},v1={GOOD}")
+
+
+def test_parse_webhook_signature_header_lowercases_v1() -> None:
+    assert parse_webhook_signature_header(f"t={T},v1=ABCDEF").signatures == ("abcdef",)
 
 
 def test_parse_webhook_signature_header_ignores_unknown_keys() -> None:

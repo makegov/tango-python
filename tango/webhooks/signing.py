@@ -78,7 +78,7 @@ def generate_webhook_signature_header(
 
 
 def parse_webhook_signature_header(value: str | None) -> ParsedWebhookSignature:
-    """Parse an `X-Tango-Webhook-Signature` value by key, ignoring unknown keys.
+    """Parse an `X-Tango-Webhook-Signature` value by key, ignoring unknown keys and lowercasing each `v1`.
 
     Raises:
         SignatureHeaderMissingError: `value` is absent or empty.
@@ -98,7 +98,7 @@ def parse_webhook_signature_header(value: str | None) -> ParsedWebhookSignature:
                 raise SignatureHeaderMalformedError("signature header t is not an integer")
             timestamp = int(item)
         elif key == SIGNATURE_VERSION and item:
-            signatures.append(item)
+            signatures.append(item.lower())
     if timestamp is None:
         raise SignatureHeaderMalformedError("signature header has no t")
     if not signatures:
