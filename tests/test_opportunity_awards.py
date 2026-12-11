@@ -1,6 +1,7 @@
 """Award fields on opportunities and notices, the `awards(...)` expand, and the `awarded` / `awardee_uei` filters."""
 
 from datetime import date
+from decimal import Decimal
 from unittest.mock import Mock, patch
 
 import pytest
@@ -64,7 +65,7 @@ class TestAwardResponses:
                         "notice_id": "notice-1",
                         "award_number": "W912-26-C-0001",
                         "award_date": "2026-08-14",
-                        "award_amount": "$1,250,000.00",
+                        "award_amount": "1250000.00",
                         "awardee": "Example Corp",
                         "awardee_uei": "ABCDEF123456",
                     }
@@ -77,7 +78,7 @@ class TestAwardResponses:
         assert row["awarded"] is True
         assert row["award_count"] == 12
         assert row["awards"][0]["award_number"] == "W912-26-C-0001"
-        assert row["awards"][0]["award_amount"] == "$1,250,000.00"
+        assert row["awards"][0]["award_amount"] == Decimal("1250000.00")
         assert row["awards"][0]["awardee_uei"] == "ABCDEF123456"
 
     @patch("tango.client.httpx.Client.request")
@@ -99,7 +100,7 @@ class TestAwardResponses:
         )
         page = TangoClient(api_key="k").list_notices(shape=shape)
         assert page.results[0]["award_date"] == date(2026, 8, 14)
-        assert page.results[0]["award_amount"] == "1250000"
+        assert page.results[0]["award_amount"] == Decimal("1250000")
 
 
 class TestAwardFilters:

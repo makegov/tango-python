@@ -82,6 +82,13 @@ jobs:
       # against the vendored contract — no secrets, works on forks.
       run: uv run python scripts/check_shape_coverage.py
 
+    - name: Check the type map is what the pinned prod observations derive
+      run: uv run python scripts/derive_shape_types.py --check
+
+    - name: Check the generated schema overlay is current
+      # Fails when the committed module differs from what the vendored contract and type map generate.
+      run: uv run python scripts/generate_shape_overlay.py --check
+
     # --- Staleness notice (best-effort, never fails the job) ---------------
     - name: Determine token availability
       id: gate

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "api_version": "5.20.0",
+    "api_version": "5.20.3",
     "description": "Canonical API filter/shape contract. Downstream consumers (SDK, MCP) should validate their conformance against this manifest.",
     "schema_version": 2
   },
@@ -16704,15 +16704,18 @@
         ],
         "shape_gated_by_level": {
           "business": [
-            "decision_text"
+            "decision_text",
+            "dockets.decision_text"
           ],
           "free": [
             "decision_text",
+            "dockets.decision_text",
             "resolved_agency",
             "resolved_protester"
           ],
           "pro": [
-            "decision_text"
+            "decision_text",
+            "dockets.decision_text"
           ]
         },
         "shape_supported": true,

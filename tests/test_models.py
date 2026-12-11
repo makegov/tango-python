@@ -403,27 +403,19 @@ class TestModelFactoryErrorHandling:
 
         assert "Expected dictionary" in str(exc_info.value)
 
-    def test_parser_failure_logs_warning(self):
-        """Test parser failure logs warning and uses raw value"""
+    def test_a_value_its_parser_rejects_raises_naming_the_field(self):
         parser = ShapeParser()
         generator = TypeGenerator()
-
-        parsers = create_default_parser_registry()
-
-        def failing_parser(value):
-            raise ValueError("Parse failed")
-
-        parsers["date"] = failing_parser
-
-        factory = ModelFactory(generator, parsers)
-
+        factory = ModelFactory(generator, create_default_parser_registry())
         shape_spec = parser.parse("key,award_date")
         dynamic_type = generator.generate_type(shape_spec, MockContract)
 
-        data = {"key": "CONTRACT-123", "award_date": "2024-01-15"}
+        with pytest.raises(ModelInstantiationError, match="award_date") as exc_info:
+            factory.create_instance(
+                {"key": "CONTRACT-123", "award_date": "15/01/2024"},
+                shape_spec,
+                MockContract,
+                dynamic_type,
+            )
 
-        # Should not raise, just log warning and use raw value
-        instance = factory.create_instance(data, shape_spec, MockContract, dynamic_type)
-
-        assert instance["key"] == "CONTRACT-123"
-        assert instance["award_date"] == "2024-01-15"  # Raw value used
+        assert exc_info.value.field_name == "award_date"

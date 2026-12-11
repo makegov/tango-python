@@ -19,11 +19,13 @@ Examples:
     >>> instance = factory.create_instance(response_data, shape_spec, Contract, dynamic_type)
 """
 
+import json
 import logging
+import re
 from collections.abc import Callable
-from datetime import date, datetime
-from decimal import Decimal
-from typing import Any, cast
+from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any, ClassVar, cast
 
 from tango.exceptions import ModelInstantiationError
 from tango.shapes.generator import TypeGenerator
@@ -31,6 +33,101 @@ from tango.shapes.models import FieldSpec, ShapeSpec
 from tango.shapes.schema import SchemaRegistry
 
 logger = logging.getLogger(__name__)
+
+_INTEGER = re.compile(r"-?\d+")
+_FLAGS = {"y": True, "true": True, "n": False, "false": False}
+
+
+def parse_str(value: Any) -> str:
+    """A code or text value; a code prod sends as a JSON integer comes back as its decimal string, since its zero padding is already gone."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    raise ValueError(f"expected a string, got {value!r}")
+
+
+def parse_int(value: Any) -> int:
+    """A count, rank, year, or index, sent as a JSON integer or a digit string."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if isinstance(value, str) and _INTEGER.fullmatch(value):
+        return int(value)
+    raise ValueError(f"expected an integer, got {value!r}")
+
+
+def parse_bool(value: Any) -> bool:
+    """A flag, sent as a JSON boolean or as `Y`/`N` or `true`/`false` text in any case."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.lower() in _FLAGS:
+        return _FLAGS[value.lower()]
+    raise ValueError(f"expected a flag, got {value!r}")
+
+
+def parse_decimal(value: Any) -> Decimal | None:
+    """An amount or ratio, sent as a JSON number or a numeric string such as `"0"` or `"0.00"`; `None` or an empty string reads `None`."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, int | float | str) and not isinstance(value, bool):
+        try:
+            parsed = Decimal(str(value))
+        except InvalidOperation:
+            parsed = None
+        if parsed is not None and parsed.is_finite():
+            return parsed
+    raise ValueError(f"expected a number, got {value!r}")
+
+
+def parse_date(value: Any) -> date | None:
+    """An ISO 8601 date, extended (`2001-05-01`) or basic (`20010501`), or the date of a datetime; `None` or an empty string reads `None`."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, str):
+        try:
+            if "T" in value:
+                return datetime.fromisoformat(value).date()
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise ValueError(f"expected an ISO 8601 date, got {value!r}")
+
+
+def parse_datetime(value: Any) -> datetime | None:
+    """An ISO 8601 datetime; one without a UTC offset is read as UTC, the zone tango stores them in. `None` or an empty string reads `None`."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    raise ValueError(f"expected an ISO 8601 datetime, got {value!r}")
+
+
+# The type name a schema field declares -> the parser that reads every form prod sends for it.
+SCALAR_PARSERS: dict[str, Callable[[Any], Any]] = {
+    "str": parse_str,
+    "int": parse_int,
+    "bool": parse_bool,
+    "Decimal": parse_decimal,
+    "date": parse_date,
+    "datetime": parse_datetime,
+}
+
+
+def parse_json_object(value: Any) -> Any:
+    """An object prod sometimes sends as JSON text (a vehicle's `agency_details` offices), parsed; any other value is returned as it came."""
+    if isinstance(value, str) and value.startswith("{"):
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            return value
+        if isinstance(parsed, dict):
+            return parsed
+    return value
 
 
 class ShapedModel(dict):
@@ -43,6 +140,9 @@ class ShapedModel(dict):
         _type_name: Name of the dynamically generated type
         _shape_spec: Shape specification used to create this instance
     """
+
+    # True on a record whose key set says something, such as a revision's `changes`, which holds only the fields that moved: decoding leaves an unsent schema field out instead of reading `None`.
+    _sparse: ClassVar[bool] = False
 
     def __init__(self, data: dict[str, Any], type_name: str, shape_spec: ShapeSpec | None = None):
         """Initialize a shaped model instance
@@ -209,37 +309,24 @@ class ShapedModel(dict):
 
 
 def build_parser_registry_from_client(client: Any) -> dict[str, Callable]:
-    """Build a parser registry from TangoClient parser methods
+    """Build the parser registry a `TangoClient`'s model factory decodes with.
 
-    This function creates a dictionary mapping field type names to parser functions
-    from a TangoClient instance. It registers all the standard parsers like
-    _parse_date, _parse_decimal, _parse_location, etc.
-
-    Args:
-        client: TangoClient instance with parser methods
-
-    Returns:
-        Dictionary mapping type names to parser functions
+    Every scalar type a schema declares gets the parser in `SCALAR_PARSERS`, which accepts each form prod sends for it; a client's `_parse_date`, `_parse_datetime`, or `_parse_decimal` takes that type's place.
 
     Examples:
         >>> from tango import TangoClient
-        >>> client = TangoClient(api_key="test")
-        >>> parsers = build_parser_registry_from_client(client)
-        >>> parsers['date']
-        <bound method TangoClient._parse_date of ...>
+        >>> parsers = build_parser_registry_from_client(TangoClient(api_key="test"))
+        >>> parsers["date"]("2024-01-15")
+        datetime.date(2024, 1, 15)
     """
-    registry: dict[str, Callable] = {}
-
-    # Register basic type parsers that still exist on the client
-    if hasattr(client, "_parse_date"):
-        registry["date"] = client._parse_date
-
-    if hasattr(client, "_parse_datetime"):
-        registry["datetime"] = client._parse_datetime
-
-    if hasattr(client, "_parse_decimal"):
-        registry["Decimal"] = client._parse_decimal
-
+    registry: dict[str, Callable] = dict(SCALAR_PARSERS)
+    for type_name, method in (
+        ("date", "_parse_date"),
+        ("datetime", "_parse_datetime"),
+        ("Decimal", "_parse_decimal"),
+    ):
+        if hasattr(client, method):
+            registry[type_name] = getattr(client, method)
     return registry
 
 
@@ -267,36 +354,6 @@ def create_default_parser_registry() -> dict[str, Callable]:
         RecipientProfile,
     )
 
-    def parse_date(date_string: str | None) -> date | None:
-        """Parse date string to date object"""
-        if not date_string:
-            return None
-        try:
-            if "T" in date_string:
-                return datetime.fromisoformat(date_string.replace("Z", "+00:00")).date()
-            else:
-                return datetime.strptime(date_string, "%Y-%m-%d").date()
-        except (ValueError, TypeError):
-            return None
-
-    def parse_datetime(datetime_string: str | None) -> datetime | None:
-        """Parse datetime string to datetime object"""
-        if not datetime_string:
-            return None
-        try:
-            return datetime.fromisoformat(datetime_string.replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            return None
-
-    def parse_decimal(value: Any) -> Decimal | None:
-        """Parse numeric value to Decimal"""
-        if value is None:
-            return None
-        try:
-            return Decimal(str(value))
-        except (ValueError, TypeError, Exception):
-            return None
-
     def parse_location(location_data: dict[str, Any] | None) -> Location | None:
         """Parse location data"""
         if not location_data:
@@ -323,9 +380,10 @@ def create_default_parser_registry() -> dict[str, Callable]:
             return None
 
         department = None
-        if agency_data.get("department"):
-            dept_data = agency_data["department"]
-            department = Department(name=dept_data.get("name", ""), code=dept_data.get("code"))
+        if isinstance(agency_data.get("department"), dict):
+            department = ModelFactory(
+                TypeGenerator(), dict(SCALAR_PARSERS)
+            ).create_unshaped_instance(agency_data["department"], Department, Department)
 
         code = agency_data.get("code") or agency_data.get("office_code", "")
         name = agency_data.get("name") or agency_data.get("office_name", "")
@@ -376,9 +434,7 @@ def create_default_parser_registry() -> dict[str, Callable]:
         return value
 
     return {
-        "date": parse_date,
-        "datetime": parse_datetime,
-        "Decimal": parse_decimal,
+        **SCALAR_PARSERS,
         "Location": parse_location,
         "Agency": parse_agency,
         "RecipientProfile": parse_recipient_profile,
@@ -469,16 +525,22 @@ class ModelFactory:
                 # Determine the field name in the result (use alias if provided)
                 result_field_name = field_spec.alias or field_spec.name
 
-                # Handle wildcard - include all fields from data
+                # `name(*)` expands one field with every key it has; a bare `*` takes this object's own fields.
+                if field_spec.is_wildcard and field_spec.name != "*":
+                    result[result_field_name] = self._decode_whole(
+                        field_spec.name,
+                        data.get(field_spec.name),
+                        model_schema.get(field_spec.name),
+                    )
+                    continue
+
                 if field_spec.is_wildcard:
                     # Add all fields from data that exist in the model schema
                     for data_key, data_value in data.items():
                         if data_key in model_schema:
-                            field_schema = model_schema[data_key]
-                            parsed_value = self._parse_field(
-                                data_key, data_value, field_schema.type, field_schema
+                            result[data_key] = self._decode_whole(
+                                data_key, data_value, model_schema[data_key]
                             )
-                            result[data_key] = parsed_value
                     continue
 
                 # Get the value from data (use original field name, not alias)
@@ -501,6 +563,12 @@ class ModelFactory:
                     continue
 
                 field_schema = model_schema[field_spec.name]
+                if field_schema.nested_model:
+                    value = (
+                        [parse_json_object(item) for item in value]
+                        if isinstance(value, list)
+                        else parse_json_object(value)
+                    )
 
                 # Handle nested fields
                 if field_spec.nested_fields:
@@ -543,11 +611,10 @@ class ModelFactory:
                             result[result_field_name] = value
 
                 else:
-                    # Simple field - parse using appropriate parser
-                    parsed_value = self._parse_field(
-                        field_spec.name, value, field_schema.type, field_schema
+                    # A field named without a selection: a scalar is parsed, and an object decodes whole against its schema.
+                    result[result_field_name] = self._decode_whole(
+                        field_spec.name, value, field_schema
                     )
-                    result[result_field_name] = parsed_value
 
             # Include automatic fields that are always returned by the API
             # even if not explicitly in the shape
@@ -594,6 +661,63 @@ class ModelFactory:
             raise ModelInstantiationError(
                 f"Failed to create instance of {base_model.__name__}: {e}"
             ) from e
+
+    def create_unshaped_instance[R: ShapedModel](
+        self, data: dict[str, Any], base_model: type | str, row_type: type[R]
+    ) -> R:
+        """Decode a row from a route the API doesn't shape, keeping every key it sent.
+
+        Keys in `base_model`'s schema are parsed to their types, nested objects decoded the same way as their own row types, any other key passes through as sent, and a schema field the row lacks reads `None` unless `row_type` is sparse.
+        """
+        if not isinstance(data, dict):
+            raise ModelInstantiationError(f"Expected dictionary data, got {type(data).__name__}")
+        model_schema = self.schema_registry.get_schema(base_model)
+        result: dict[str, Any] = {} if row_type._sparse else dict.fromkeys(model_schema)
+        for key, value in data.items():
+            field_schema = model_schema.get(key)
+            if field_schema is None:
+                result[key] = value
+            elif field_schema.nested_model:
+                result[key] = self._decode_unshaped_nested(value, field_schema.nested_model)
+            else:
+                result[key] = self._parse_field(key, value, field_schema.type, field_schema)
+        name = base_model if isinstance(base_model, str) else base_model.__name__
+        return row_type(result, name)
+
+    def _decode_unshaped_nested(self, value: Any, nested_model: type | str) -> Any:
+        """Decode a nested object, or each one in a list, as its schema's row type; a bare value (a code sent without its object) is kept as sent."""
+        if isinstance(value, list):
+            return [self._decode_unshaped_nested(item, nested_model) for item in value]
+        value = parse_json_object(value)
+        if not isinstance(value, dict):
+            return value
+        name = nested_model if isinstance(nested_model, str) else nested_model.__name__
+        from tango import models
+
+        row_type = getattr(models, name, None)
+        if not (isinstance(row_type, type) and issubclass(row_type, ShapedModel)):
+            row_type = ShapedModel
+        return self.create_unshaped_instance(value, name, row_type)
+
+    def _decode_whole(self, name: str, value: Any, field_schema: Any) -> Any:
+        """Decode a field the shape took whole (`name(*)`): every key of a nested object is kept, and those in its schema are parsed to their types."""
+        if value is None or field_schema is None:
+            return value
+        if not field_schema.nested_model:
+            return self._parse_field(name, value, field_schema.type, field_schema)
+        model = self._resolve_nested_model(field_schema.nested_model)
+        schema = self.schema_registry.get_schema(model)
+
+        def decode(item: Any) -> Any:
+            item = parse_json_object(item)
+            if not isinstance(item, dict):
+                return item
+            return ShapedModel(
+                {key: self._decode_whole(key, val, schema.get(key)) for key, val in item.items()},
+                f"{model.__name__}Shaped",
+            )
+
+        return [decode(item) for item in value] if isinstance(value, list) else decode(value)
 
     def _resolve_nested_model(self, nested_model: type | str) -> type:
         """Resolve a nested model reference to an actual model class
@@ -673,42 +797,38 @@ class ModelFactory:
         return self.create_instance(data, nested_shape, resolved_model, nested_type)
 
     def _parse_field(self, field_name: str, value: Any, field_type: type, field_schema: Any) -> Any:
-        """Parse a single field value using appropriate parser
+        """Parse one field's value, or each item of a list field, with the parser its type names.
 
-        Args:
-            field_name: Name of the field
-            value: Raw value from API response
-            field_type: Expected type of the field
-            field_schema: FieldSchema object with metadata
-
-        Returns:
-            Parsed value
+        A type with no parser (`dict`, `list`) passes through as sent.
 
         Raises:
-            ModelInstantiationError: If parsing fails in strict mode
+            ModelInstantiationError: If the value is none of the forms its type accepts
         """
-        # Handle None values
         if value is None:
             return None
-
-        # Get type name for parser lookup
-        type_name = field_type.__name__ if hasattr(field_type, "__name__") else str(field_type)
-
-        # Check if we have a parser for this type
-        if type_name in self.parsers:
-            parser_func = self.parsers[type_name]
-            try:
-                return parser_func(value)
-            except Exception as e:
-                logger.warning(
-                    f"Failed to parse field '{field_name}' with type {type_name}: {e}, "
-                    f"using raw value"
-                )
-                return value
-
-        # No specific parser - return value as-is
-        # This handles basic types like str, int, bool, etc.
-        return value
+        type_name = getattr(field_type, "__name__", str(field_type))
+        parser = self.parsers.get(type_name)
+        if parser is None:
+            return value
+        is_list = bool(getattr(field_schema, "is_list", False))
+        if is_list and not isinstance(value, list):
+            raise ModelInstantiationError(
+                f"Field '{field_name}' expects a list of {type_name}, got {value!r}",
+                field_name=field_name,
+                expected_type=field_type,
+                actual_value=value,
+            )
+        try:
+            if is_list:
+                return [None if item is None else parser(item) for item in value]
+            return parser(value)
+        except (ValueError, TypeError) as e:
+            raise ModelInstantiationError(
+                f"Field '{field_name}': {e}",
+                field_name=field_name,
+                expected_type=field_type,
+                actual_value=value,
+            ) from e
 
     def validate_data(
         self, data: dict[str, Any], shape_spec: ShapeSpec, base_model: type | str

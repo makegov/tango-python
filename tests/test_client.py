@@ -1,8 +1,11 @@
 """Tests for TangoClient"""
 
+import importlib.metadata
+import json
 import warnings
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import httpx
@@ -240,6 +243,27 @@ class TestTangoClient:
         assert orgs.count == 1
         assert orgs.results[0]["key"] == "ORG1"
 
+    @pytest.mark.parametrize(
+        ("type_arg", "query"),
+        [
+            ("AGENCY", "type=AGENCY"),
+            (["AGENCY", "MAJOR COMMAND"], "type=AGENCY&type=MAJOR+COMMAND"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_list_organizations_sends_type_as_repeated_keys(self, mock_request, type_arg, query):
+        mock_response = Mock()
+        mock_response.is_success = True
+        mock_response.json.return_value = {"count": 0, "next": None, "results": []}
+        mock_response.content = b"{}"
+        mock_request.return_value = mock_response
+
+        TangoClient(api_key="test-key").list_organizations(type=type_arg, shape="")
+
+        kwargs = mock_request.call_args.kwargs
+        sent = httpx.Request("GET", kwargs["url"], params=kwargs["params"]).url.query.decode()
+        assert sent == f"page=1&limit=25&{query}"
+
     @patch("tango.client.httpx.Client.request")
     def test_list_otas_with_default_shape(self, mock_request):
         """Test list_otas uses default minimal shape and cursor pagination"""
@@ -303,44 +327,34 @@ class TestTangoClient:
         assert page.cursor == "next-page-token"
 
     @pytest.mark.parametrize(
-        ("method", "args", "deprecated", "path"),
+        ("method", "args", "path"),
         [
-            (
-                "get_contract_transactions",
-                ("C-1",),
-                {"cursor": "abc", "ordering": "-action_date"},
-                "/api/contracts/C-1/transactions/",
-            ),
-            (
-                "list_idv_transactions",
-                ("IDV-1",),
-                {"cursor": "abc"},
-                "/api/idvs/IDV-1/transactions/",
-            ),
+            ("get_contract_transactions", ("C-1",), "/api/contracts/C-1/transactions/"),
+            ("list_idv_transactions", ("IDV-1",), "/api/idvs/IDV-1/transactions/"),
         ],
     )
     @patch("tango.client.httpx.Client.request")
-    def test_transactions_page_by_number_and_drop_deprecated_args(
-        self, mock_request, method, args, deprecated, path
-    ):
+    def test_transactions_page_by_number(self, mock_request, method, args, path):
         _stub_empty_page(mock_request)
 
-        with pytest.warns(DeprecationWarning) as record:
-            getattr(TangoClient(api_key="test-key"), method)(*args, page=3, **deprecated)
+        getattr(TangoClient(api_key="test-key"), method)(*args, page=3)
 
         assert mock_request.call_args[1]["url"].endswith(path)
         assert mock_request.call_args[1]["params"] == {"limit": 100, "page": 3}
-        warned = [str(w.message).split("`")[1] for w in record]
-        assert sorted(warned) == sorted(deprecated)
 
-    @patch("tango.client.httpx.Client.request")
-    def test_transactions_positional_cursor_still_accepted(self, mock_request):
-        _stub_empty_page(mock_request)
-
-        with pytest.warns(DeprecationWarning, match="Pass `page=` instead"):
-            TangoClient(api_key="test-key").get_contract_transactions("C-1", 50, "abc")
-
-        assert mock_request.call_args[1]["params"] == {"limit": 50}
+    @pytest.mark.parametrize(
+        ("method", "args", "kwargs"),
+        [
+            ("get_contract_transactions", ("C-1", 50, "abc"), {}),
+            ("get_contract_transactions", ("C-1",), {"cursor": "abc"}),
+            ("get_contract_transactions", ("C-1",), {"ordering": "-action_date"}),
+            ("list_idv_transactions", ("IDV-1", 50, "abc"), {}),
+            ("list_idv_transactions", ("IDV-1",), {"cursor": "abc"}),
+        ],
+    )
+    def test_transactions_refuse_the_removed_cursor_and_ordering(self, method, args, kwargs):
+        with pytest.raises(TypeError):
+            getattr(TangoClient(api_key="test-key"), method)(*args, **kwargs)
 
     @pytest.mark.parametrize(
         ("method", "args"),
@@ -416,7 +430,7 @@ class TestTangoClient:
                     "description": "OTIDV",
                     "total_contract_value": "100000.00",
                     "obligated": "50000.00",
-                    "idv_type": {},
+                    "idv_type": "O",
                 }
             ],
         }
@@ -564,7 +578,7 @@ class TestTangoClient:
         assert call_args[1]["url"].endswith("/api/itdashboard/021-000000001/")
         assert call_args[1]["params"]["shape"] == ShapeConfig.ITDASHBOARD_INVESTMENTS_COMPREHENSIVE
         assert investment["uii"] == "021-000000001"
-        assert investment["agency_code"] == 21
+        assert investment["agency_code"] == "21"
 
     @patch("tango.client.httpx.Client.request")
     def test_list_itdashboard_investments_funding_expansion(self, mock_request):
@@ -580,8 +594,8 @@ class TestTangoClient:
                     "uii": "021-X",
                     "agency_name": "DOT",
                     "funding": {
-                        "fy2024_internal_funding": "1000000.00",
-                        "fy2024_contribution": "50000.00",
+                        "fy2024_internal_funding": 1000000.0,
+                        "fy2024_contribution": 50000.0,
                     },
                     "cio_evaluation": [{"cioRating": "3 - Medium Risk", "latestIndicator": "Y"}],
                 }
@@ -597,7 +611,7 @@ class TestTangoClient:
 
         result = investments.results[0]
         assert result["uii"] == "021-X"
-        assert result["funding"]["fy2024_internal_funding"] == "1000000.00"
+        assert result["funding"]["fy2024_internal_funding"] == Decimal("1000000.0")
         assert result["cio_evaluation"][0]["latestIndicator"] == "Y"
 
     @patch("tango.client.httpx.Client.request")
@@ -837,6 +851,62 @@ class TestTangoClient:
         assert account["source_anomalies"] == [{"code": "some_future_code"}]
         assert account["account_category"] == "budgetary"
 
+    @patch("tango.client.httpx.Client.request")
+    def test_list_budget_accounts_default_shape_carries_attribution_fields(self, mock_request):
+        mock_response = Mock()
+        mock_response.is_success = True
+        mock_response.json.return_value = {
+            "count": 1,
+            "next": None,
+            "results": [
+                {
+                    "id": 7,
+                    "attribution_status": "estimated",
+                    "attribution_confidence": "low",
+                    "contract_obligated_estimated": 1250000.5,
+                }
+            ],
+        }
+        mock_response.content = b"{}"
+        mock_request.return_value = mock_response
+
+        page = TangoClient(api_key="test-key").list_budget_accounts()
+
+        sent = mock_request.call_args.kwargs["params"]["shape"].split(",")
+        assert sent[
+            sent.index("contract_obligated") + 1 : sent.index("contract_obligated") + 4
+        ] == [
+            "attribution_status",
+            "attribution_confidence",
+            "contract_obligated_estimated",
+        ]
+        assert page.results[0]["attribution_status"] == "estimated"
+        assert page.results[0]["contract_obligated_estimated"] == Decimal("1250000.5")
+
+    @pytest.mark.parametrize(
+        ("method", "route", "filters"),
+        [
+            ("get_budget_account_quarters", "quarters", {"tas": "012-1234"}),
+            ("get_budget_account_recipients", "recipients", {"funding_organization_id": "u-1"}),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_budget_account_sub_routes_send_page(self, mock_request, method, route, filters):
+        mock_response = Mock()
+        mock_response.is_success = True
+        mock_response.json.return_value = {"count": 0, "next": None, "results": []}
+        mock_response.content = b"{}"
+        mock_request.return_value = mock_response
+        client = TangoClient(api_key="test-key")
+
+        getattr(client, method)(7, **filters)
+        first_page = mock_request.call_args.kwargs["params"]
+        getattr(client, method)(7, page=3, **filters)
+
+        assert mock_request.call_args.kwargs["url"].endswith(f"/api/budget/accounts/7/{route}/")
+        assert first_page == {"limit": 25, **filters}
+        assert mock_request.call_args.kwargs["params"] == {"limit": 25, "page": 3, **filters}
+
     @pytest.mark.parametrize(
         ("method", "args"),
         [("list_vehicles", ()), ("get_vehicle", ("11111111-1111-1111-1111-111111111111",))],
@@ -941,6 +1011,7 @@ class TestWebhooksEndpoints:
             "event_type": "awards.new_award",
             "sample_delivery": {
                 "timestamp": "2026-01-01T00:00:00Z",
+                "delivery_id": "6f1c2a9e-0000-4000-8000-000000000001",
                 "events": [{"event_type": "awards.new_award"}],
             },
         }
@@ -953,6 +1024,8 @@ class TestWebhooksEndpoints:
 
         sample = client.get_webhook_sample_payload(event_type="awards.new_award")
         assert sample["event_type"] == "awards.new_award"
+        assert sample["sample_delivery"]["timestamp"] == datetime(2026, 1, 1, tzinfo=UTC)
+        assert sample["sample_delivery"]["delivery_id"] == "6f1c2a9e-0000-4000-8000-000000000001"
 
         calls = mock_request.call_args_list
         assert calls[0][1]["method"] == "POST"
@@ -1428,6 +1501,47 @@ class TestDynamicModelsConvenienceMethods:
 # ============================================================================
 
 
+CONTRACT_SHAPE = json.loads(
+    (Path(__file__).resolve().parents[1] / "contracts" / "filter_shape_contract.json").read_text(
+        encoding="utf-8"
+    )
+)["resources"]["contracts"]["runtime"]["shape"]
+
+
+def _available_fields(tree):
+    """`available_fields` as the API renders a route's shape tree in a shape error."""
+    return {
+        "fields": sorted(set(tree["fields"]) | set(tree["expands"])),
+        "expands": {
+            name: _available_fields(child) for name, child in sorted(tree["expands"].items())
+        },
+        "wildcard_fields": False,
+    }
+
+
+# Error bodies as the API sends them today (tango src/api/lib/exceptions.py, permissions.py, throttles.py, views/errors.py).
+PROD_UNKNOWN_PARAM = {
+    "error": "Unknown query parameter: 'fiscal_yaer'. Did you mean: 'fiscal_yaer' -> 'fiscal_year'?"
+}
+PROD_SHAPE_ERROR = {
+    "error": "Invalid shape",
+    "issues": [{"path": "recipient.uie", "reason": "unknown_field"}],
+    "available_fields": _available_fields(CONTRACT_SHAPE),
+}
+PROD_TIER_REQUIRED = {
+    "error": "This endpoint requires Small tier or above. Your current tier is Free.",
+    "code": "tier_required",
+    "required_tier": "Small",
+    "current_tier": "Free",
+    "upgrade_url": "https://docs.makegov.com/getting-started/pricing/",
+}
+PROD_NOT_FOUND = {"error": "Unable to find contract matching `CONT_AWD_X`."}
+PROD_THROTTLED = {
+    "detail": "Rate limit exceeded for burst. Please try again in 45 seconds.",
+    "wait_in_seconds": 45,
+}
+
+
 class TestErrorHandling:
     """Test all error handling paths"""
 
@@ -1437,8 +1551,8 @@ class TestErrorHandling:
         mock_response = Mock()
         mock_response.is_success = False
         mock_response.status_code = 400
-        mock_response.content = b'{"error": "invalid params"}'
-        mock_response.json.return_value = {"error": "invalid params"}
+        mock_response.content = b"{}"
+        mock_response.json.return_value = PROD_UNKNOWN_PARAM
         mock_request.return_value = mock_response
 
         client = TangoClient(api_key="test-key")
@@ -1447,7 +1561,7 @@ class TestErrorHandling:
             client.list_agencies()
 
         assert exc_info.value.status_code == 400
-        assert exc_info.value.response_data == {"error": "invalid params"}
+        assert exc_info.value.response_data == PROD_UNKNOWN_PARAM
 
     @patch("tango.client.httpx.Client.request")
     def test_400_structured_shape_error(self, mock_request):
@@ -1486,8 +1600,8 @@ class TestErrorHandling:
         mock_response = Mock()
         mock_response.is_success = False
         mock_response.status_code = 400
-        mock_response.content = b'{"error": "invalid params"}'
-        mock_response.json.return_value = {"error": "invalid params"}
+        mock_response.content = b"{}"
+        mock_response.json.return_value = PROD_UNKNOWN_PARAM
         mock_request.return_value = mock_response
 
         client = TangoClient(api_key="test-key")
@@ -1760,60 +1874,80 @@ class TestErrorHandling:
         assert exc_info.value.code is None
         assert exc_info.value.issues == []
 
-    @patch("tango.client.httpx.Client.request")
-    def test_400_error_body_surfaces_detail_code_and_issues(self, mock_request):
-        body = {
-            "detail": "Unknown query parameter 'awarding_agnecy'. Did you mean 'awarding_agency'?",
-            "error": "Unknown query parameter 'awarding_agnecy'. Did you mean 'awarding_agency'?",
-            "code": "unknown_query_param",
-            "issues": [
-                {
-                    "path": "awarding_agnecy",
-                    "location": "query",
-                    "reason": "unknown_query_param",
-                    "suggestion": "awarding_agency",
-                }
-            ],
-        }
-        mock_request.return_value = httpx.Response(400, json=body)
-
-        with pytest.raises(TangoValidationError) as exc_info:
-            TangoClient(api_key="test-key").list_contracts(limit=1)
-
-        err = exc_info.value
-        assert str(err) == (
-            "Invalid request parameters: Unknown query parameter 'awarding_agnecy'. "
-            "Did you mean 'awarding_agency'?: awarding_agnecy (unknown_query_param)"
-        )
-        assert err.detail == body["detail"]
-        assert err.code == "unknown_query_param"
-        assert err.issues == body["issues"]
-        assert err.response_data == body
-
     @pytest.mark.parametrize(
-        ("status", "error_class", "code"),
+        ("status", "body", "error_class", "message", "detail", "code", "issues"),
         [
-            (401, TangoAuthError, "not_authenticated"),
-            (403, TangoAPIError, "tier_required"),
-            (404, TangoNotFoundError, "page_out_of_range"),
-            (429, TangoRateLimitError, "throttled"),
-            (503, TangoAPIError, "maintenance"),
+            (
+                400,
+                PROD_UNKNOWN_PARAM,
+                TangoValidationError,
+                f"Invalid request parameters: {PROD_UNKNOWN_PARAM['error']}",
+                PROD_UNKNOWN_PARAM["error"],
+                None,
+                [],
+            ),
+            (
+                400,
+                PROD_SHAPE_ERROR,
+                TangoValidationError,
+                "Invalid request parameters: Invalid shape: recipient.uie (unknown_field)",
+                "Invalid shape",
+                None,
+                [{"path": "recipient.uie", "reason": "unknown_field"}],
+            ),
+            (
+                403,
+                PROD_TIER_REQUIRED,
+                TangoAPIError,
+                f"API request failed with status 403: {PROD_TIER_REQUIRED['error']}",
+                PROD_TIER_REQUIRED["error"],
+                "tier_required",
+                [],
+            ),
+            (
+                404,
+                PROD_NOT_FOUND,
+                TangoNotFoundError,
+                "Resource not found",
+                PROD_NOT_FOUND["error"],
+                None,
+                [],
+            ),
+            (
+                429,
+                PROD_THROTTLED,
+                TangoRateLimitError,
+                PROD_THROTTLED["detail"],
+                PROD_THROTTLED["detail"],
+                None,
+                [],
+            ),
         ],
     )
     @patch("tango.client.httpx.Client.request")
-    def test_error_body_detail_and_code_on_every_status(
-        self, mock_request, status, error_class, code
+    def test_prod_error_bodies(
+        self, mock_request, status, body, error_class, message, detail, code, issues
     ):
-        body = {"detail": f"{code} happened.", "error": f"{code} happened.", "code": code}
         mock_request.return_value = httpx.Response(status, json=body)
 
         with pytest.raises(error_class) as exc_info:
-            TangoClient(api_key="test-key").list_agencies()
+            TangoClient(api_key="test-key", retries=0).get_contract("CONT_AWD_X")
 
-        assert exc_info.value.status_code == status
-        assert exc_info.value.detail == f"{code} happened."
-        assert exc_info.value.code == code
-        assert exc_info.value.response_data == body
+        err = exc_info.value
+        assert type(err) is error_class
+        assert str(err) == message
+        assert err.status_code == status
+        assert err.detail == detail
+        assert err.code == code
+        assert err.issues == issues
+        assert err.response_data == body
+
+    def test_a_prod_shape_error_carries_the_routes_fields(self):
+        error = TangoValidationError("Invalid shape", 400, PROD_SHAPE_ERROR)
+
+        assert error.available_fields is not None
+        assert "recipient" in error.available_fields["fields"]
+        assert "uei" in error.available_fields["expands"]["recipient"]["fields"]
 
     @patch("tango.client.httpx.Client.request")
     def test_network_error(self, mock_request):
@@ -1924,7 +2058,7 @@ class TestAdditionalEndpoints:
         assert params["awarding_agency"] == "GSA"
 
         # fiscal_year should pass through as-is
-        assert params["fiscal_year"] == 2024
+        assert params["fiscal_year"] == "2024"
 
         # Verify results were returned correctly
         assert results.count == 0
@@ -2175,7 +2309,7 @@ class TestAdditionalEndpoints:
 
     @patch("tango.client.httpx.Client.request")
     def test_get_entity_budget_flows_with_params(self, mock_request):
-        """page, limit, and fiscal_year flow through; limit caps at 100."""
+        """page, limit, and fiscal_year flow through; the server clamps limit, not the SDK."""
         mock_response = Mock()
         mock_response.is_success = True
         mock_response.content = b'{"count": 0}'
@@ -2191,7 +2325,7 @@ class TestAdditionalEndpoints:
         flows = client.get_entity_budget_flows("ABC123", page=2, limit=500, fiscal_year=2024)
 
         params = mock_request.call_args[1]["params"]
-        assert params == {"page": 2, "limit": 100, "fiscal_year": 2024}
+        assert params == {"page": 2, "limit": 500, "fiscal_year": 2024}
         assert flows.next == "https://example/next"
 
     def test_get_entity_budget_flows_requires_uei(self):
@@ -2332,10 +2466,8 @@ class TestParsers:
         assert result is None
 
     def test_parse_date_invalid(self):
-        """Test _parse_date with invalid format"""
-        client = TangoClient()
-        result = client._parse_date("invalid-date")
-        assert result is None
+        with pytest.raises(ValueError, match="'invalid-date'"):
+            TangoClient()._parse_date("invalid-date")
 
     def test_parse_datetime_iso(self):
         """Test _parse_datetime with ISO format"""
@@ -2351,10 +2483,8 @@ class TestParsers:
         assert result is None
 
     def test_parse_datetime_invalid(self):
-        """Test _parse_datetime with invalid format"""
-        client = TangoClient()
-        result = client._parse_datetime("invalid")
-        assert result is None
+        with pytest.raises(ValueError, match="'invalid'"):
+            TangoClient()._parse_datetime("invalid")
 
     def test_parse_decimal_valid(self):
         """Test _parse_decimal with valid value"""
@@ -2369,10 +2499,8 @@ class TestParsers:
         assert result is None
 
     def test_parse_decimal_invalid(self):
-        """Test _parse_decimal with invalid value"""
-        client = TangoClient()
-        result = client._parse_decimal("not-a-number")
-        assert result is None
+        with pytest.raises(ValueError, match="'not-a-number'"):
+            TangoClient()._parse_decimal("not-a-number")
 
     def test_parse_location_complete(self):
         """Test _parse_location with full data"""
@@ -2718,3 +2846,75 @@ class TestAgencyFilterDiagnostics:
             client.list_contracts(awarding_agency="HUDD")
 
         assert "HUDD" in str(excinfo.value)
+
+
+class TestRemovedInTwo:
+    @pytest.mark.parametrize(
+        ("args", "kwargs"),
+        [
+            (("O1",), {"shape": ""}),
+            (("O1",), {"flat": True}),
+            (("O1",), {"flat_lists": True}),
+            (("O1", 1, 25, "observed_at"), {}),
+        ],
+    )
+    def test_a_removed_revisions_argument_raises(self, args, kwargs):
+        with pytest.raises(TypeError):
+            TangoClient(api_key="k").list_sled_opportunity_revisions(*args, **kwargs)
+
+    def test_the_retired_method_and_constant_are_gone(self):
+        assert not hasattr(TangoClient, "search_opportunity_attachments")
+        assert not hasattr(ShapeConfig, "SLED_REVISIONS_MINIMAL")
+
+
+class TestWebhookSamplePayloadAll:
+    @patch("tango.client.httpx.Client.request")
+    def test_every_sample_delivery_has_its_timestamp_parsed(self, mock_request):
+        response = Mock()
+        response.is_success = True
+        response.status_code = 200
+        response.content = b"{}"
+        response.json.return_value = {
+            "samples": {
+                "alerts.contract.match": {
+                    "sample_delivery": {
+                        "timestamp": "2026-12-09T12:00:00.123456+00:00",
+                        "delivery_id": "6f1c2a9e-0000-4000-8000-000000000002",
+                        "events": [],
+                    }
+                }
+            },
+            "usage": "Use ?event_type=<event_type> to fetch a single sample delivery.",
+            "signature_header": "X-Tango-Signature: sha256=<hmac_sha256_signature>",
+            "note": "",
+        }
+        mock_request.return_value = response
+
+        payload = TangoClient(api_key="k").get_webhook_sample_payload()
+
+        delivery = payload["samples"]["alerts.contract.match"]["sample_delivery"]
+        assert delivery["timestamp"] == datetime(2026, 12, 9, 12, 0, 0, 123456, tzinfo=UTC)
+
+
+class TestUserAgent:
+    @staticmethod
+    def _sent_headers(client: TangoClient) -> httpx.Headers:
+        sent: list[httpx.Request] = []
+
+        def handle(transport, request):
+            sent.append(request)
+            return httpx.Response(200, json={"version": "5.20.1", "date": "2026-12-09"})
+
+        with patch("httpx.HTTPTransport.handle_request", handle):
+            client.get_version()
+        return sent[0].headers
+
+    def test_requests_name_the_sdk_and_its_version_by_default(self):
+        headers = self._sent_headers(TangoClient(api_key="k"))
+
+        assert headers["User-Agent"] == f"tango-python/{importlib.metadata.version('tango-python')}"
+
+    def test_user_agent_replaces_the_default(self):
+        headers = self._sent_headers(TangoClient(api_key="k", user_agent="my-app/1.0"))
+
+        assert headers["User-Agent"] == "my-app/1.0"

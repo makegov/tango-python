@@ -283,7 +283,7 @@ class TestVehiclesIntegration:
         ):
             value = metrics.get(fname)
             if value is not None:
-                assert isinstance(value, float), f"{fname} should be float"
+                assert isinstance(value, Decimal), f"{fname} should be Decimal"
         # Int-typed metrics
         for fname in ("using_agency_count", "recent_orders_24mo", "days_since_last_order"):
             value = metrics.get(fname)

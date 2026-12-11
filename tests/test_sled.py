@@ -6,7 +6,9 @@ shape schemas that back them. Requests are mocked; live behavior is exercised by
 the production smoke tests.
 """
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
@@ -19,6 +21,17 @@ from tango.models import (
     SledOpportunityRevision,
 )
 from tango.shapes.parser import ShapeParser
+
+CONTRACT_PATH = Path(__file__).resolve().parents[1] / "contracts" / "filter_shape_contract.json"
+
+REVISION_ROW = {
+    "observed_at": "2026-09-02T10:00:00",
+    "sequence": 2,
+    "kind": "deadline_change",
+    "changed_fields": ["response_deadline"],
+    "changes": {"response_deadline": ["2026-10-01", "2026-10-08"]},
+    "source_declared": False,
+}
 
 
 def _mock(mock_request, payload=None):
@@ -196,17 +209,82 @@ class TestSledRevisions:
         TangoClient(api_key="k").list_sled_opportunity_revisions(
             "abc", kind="deadline_change", source_declared=True
         )
-        params = _call_params(mock_request)
         assert "/api/sled/opportunities/abc/revisions/" in _call_url(mock_request)
-        assert params["kind"] == "deadline_change"
-        assert params["source_declared"] is True
-        assert params["shape"] == ShapeConfig.SLED_REVISIONS_MINIMAL
+        assert _call_params(mock_request) == {
+            "page": 1,
+            "limit": 25,
+            "kind": "deadline_change",
+            "source_declared": True,
+        }
 
-    def test_default_shape_omits_the_plan_gated_changes_leaf(self):
-        """`changes` needs a Small plan, so naming it by default would 403 a Free caller."""
-        assert "changed_fields" in ShapeConfig.SLED_REVISIONS_MINIMAL
-        assert "changes," not in ShapeConfig.SLED_REVISIONS_MINIMAL
-        assert not ShapeConfig.SLED_REVISIONS_MINIMAL.endswith("changes")
+    def test_the_revision_fixture_covers_every_field_the_contract_names(self):
+        contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
+        tree = contract["resources"]["sled/opportunities"]["runtime"]["shape"]["expands"]
+
+        assert set(REVISION_ROW) == set(tree["revisions"]["fields"])
+
+    @patch("tango.client.httpx.Client.request")
+    def test_rows_keep_every_key_the_api_sent(self, mock_request):
+        _mock(
+            mock_request,
+            {
+                "count": 2,
+                "next": None,
+                "previous": None,
+                "results": [
+                    {**REVISION_ROW, "portal_revision_id": "rev-88"},
+                    {
+                        "observed_at": "2026-09-01T10:00:00Z",
+                        "sequence": 1,
+                        "kind": "enrichment",
+                        "changed_fields": ["description"],
+                        "source_declared": False,
+                    },
+                ],
+            },
+        )
+
+        rows = TangoClient(api_key="k").list_sled_opportunity_revisions("abc").results
+
+        assert rows[0] == {
+            **REVISION_ROW,
+            "observed_at": datetime(2026, 9, 2, 10, tzinfo=UTC),
+            "portal_revision_id": "rev-88",
+        }
+        assert isinstance(rows[0], SledOpportunityRevision)
+        assert rows[0].kind == "deadline_change"
+        assert rows[1]["changes"] is None
+
+    @patch("tango.client.httpx.Client.request")
+    def test_changes_hold_only_the_fields_that_moved_each_typed(self, mock_request):
+        changes = {
+            "due_date": {"from": "2026-08-31T17:00:00", "to": "2029-08-31T17:00:00Z"},
+            "title": {"from": "Old title", "to": "New title"},
+            "description": {
+                "from": None,
+                "to": {"truncated": "The Texas Commission", "length": 1840},
+            },
+            "category_codes": {"from": ["91536"], "to": ["91536", "92000"]},
+            "files": {"added": ["a.pdf"], "removed": [], "replaced": []},
+        }
+        _mock(
+            mock_request,
+            {
+                "count": 1,
+                "next": None,
+                "previous": None,
+                "results": [{**REVISION_ROW, "changes": changes}],
+            },
+        )
+
+        row = TangoClient(api_key="k").list_sled_opportunity_revisions("abc").results[0]
+
+        assert set(row.changes) == set(changes)
+        assert row.changes["due_date"]["from"] == datetime(2026, 8, 31, 17, tzinfo=UTC)
+        assert row.changes["title"]["to"] == "New title"
+        assert row.changes["description"]["to"].length == 1840
+        assert row.changes["category_codes"]["to"] == ["91536", "92000"]
+        assert row.changes.files.added == ["a.pdf"]
 
     @patch("tango.client.httpx.Client.request")
     def test_enrichment_is_reachable_here(self, mock_request):
@@ -273,7 +351,6 @@ class TestSledShapes:
         [
             (ShapeConfig.SLED_OPPORTUNITIES_MINIMAL, SledOpportunity),
             (ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE, SledOpportunity),
-            (ShapeConfig.SLED_REVISIONS_MINIMAL, SledOpportunityRevision),
             (ShapeConfig.SLED_FORECASTS_MINIMAL, SledForecast),
             (ShapeConfig.SLED_FORECASTS_COMPREHENSIVE, SledForecast),
         ],

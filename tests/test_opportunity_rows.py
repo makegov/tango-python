@@ -4,7 +4,10 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import Mock, patch
 
+import pytest
+
 from tango import EbuyOpportunity, TangoClient
+from tango.exceptions import ModelInstantiationError
 from tango.shapes.factory import ShapedModel
 
 
@@ -84,6 +87,13 @@ class TestEbuyRows:
         row = EbuyOpportunity.from_api({"domain": "ebuy", **nulls})
 
         assert row == EbuyOpportunity(domain="ebuy")
+
+    @pytest.mark.parametrize("value", ["next Tuesday", 1757001600])
+    def test_from_api_refuses_a_timestamp_it_cant_read(self, value):
+        with pytest.raises(
+            ModelInstantiationError, match="`closes_at` is not an ISO 8601 timestamp"
+        ):
+            EbuyOpportunity.from_api(_ebuy_row(closes_at=value))
 
 
 class TestCombinedRows:

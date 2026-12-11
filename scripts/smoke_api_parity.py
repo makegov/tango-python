@@ -283,22 +283,6 @@ run(
 print("\n=== Misc ===")
 run("get_version()", client.get_version)
 run("list_api_keys()", client.list_api_keys)
-# attachment-search may 404 locally if the feature flag / RAG index isn't set
-# up. Treat 404 as SKIP, anything else as a real result.
-_attach_label = "search_opportunity_attachments(q='cyber', top_k=3)"
-try:
-    client.search_opportunity_attachments(q="cyber", top_k=3)
-    results.append((_attach_label, True, "ok"))
-    print(f"  PASS  {_attach_label}")
-except Exception as exc:  # noqa: BLE001
-    if type(exc).__name__ == "TangoNotFoundError":
-        results.append(
-            (_attach_label, True, "skipped: 404 (feature flag / index not enabled locally)")
-        )
-        print(f"  SKIP  {_attach_label} — 404 locally")
-    else:
-        results.append((_attach_label, False, f"{type(exc).__name__}: {exc}"))
-        print(f"  FAIL  {_attach_label} — {type(exc).__name__}: {exc}")
 
 
 # ============================================================================

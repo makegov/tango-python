@@ -63,6 +63,8 @@ client = TangoClient(api_key="your-api-key")
 client = TangoClient()
 ```
 
+The base URL defaults to `https://tango.makegov.com`; pass `base_url=` or set `TANGO_BASE_URL` to point the client elsewhere.
+
 ## Core Concepts
 
 ### Dynamic Response Shaping
@@ -90,6 +92,20 @@ for contract in contracts.results:
     print(f"Recipient: {contract.recipient.display_name}")
 
 ```
+
+### Default shapes
+
+A shaped call that passes no `shape` sends the route's `ShapeConfig` preset: a small, validated field set (`CONTRACTS_MINIMAL` for `list_contracts()`, for example), parsed into typed rows. That's the `"minimal"` mode, and it's the default. `default_shape_mode="api_default"` sends no shape instead, so the API applies its own default fields, and rows come back as the plain dicts it sent.
+
+```python
+client = TangoClient(default_shape_mode="api_default")  # the default is "minimal"
+
+client.list_contracts()                                     # no shape sent: the API's default fields
+client.list_contracts(shape=ShapeConfig.CONTRACTS_MINIMAL)  # a shape you pass always wins
+client.list_contracts(shape="")                             # "" asks for the API's default in either mode
+```
+
+The mode only changes calls that pass no `shape`; see [Default shapes](docs/SHAPES.md#default-shapes).
 
 ## API Methods
 
@@ -303,13 +319,14 @@ contract = client.get_gsa_elibrary_contract("UUID")
 ### Reference Data
 
 ```python
-# Offices, organizations, NAICS, PSC, subawards, business types
+# Offices, organizations, NAICS, PSC, subawards, subgrants, business types
 offices = client.list_offices(search="acquisitions")
 organizations = client.list_organizations(level=1)
 naics = client.list_naics(search="software")
 get_naics = client.get_naics("541511")
 psc = client.list_psc()
 subawards = client.list_subawards(prime_uei="UEI123")
+subgrants = client.list_subgrants(prime_uei="UEI123")  # subawards under assistance primes
 business_types = client.list_business_types()
 mas_sins = client.list_mas_sins()
 assistance = client.list_assistance_listings()
@@ -362,7 +379,13 @@ for contract in response.results:
 # Get next page (contracts use keyset/cursor pagination)
 if response.next:
     next_response = client.list_contracts(cursor=response.cursor, limit=25)
+
+# Or let an iterator follow every page for you
+for contract in client.iterate_contracts(awarding_agency="4700", limit=100):
+    print(contract["piid"])
 ```
+
+Every paginated `list_*` method has an `iterate_*` twin that takes the same arguments; see the [Pagination Guide](docs/PAGINATION.md#iterators).
 
 ## Error Handling
 

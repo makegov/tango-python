@@ -1,11 +1,18 @@
 """Tango API Client"""
 
+import inspect
+import math
 import os
+import re
+import time
 import warnings
-from datetime import date, datetime
+from collections.abc import Callable, Iterator, Sequence
+from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any, Literal, cast
-from urllib.parse import quote, urljoin
+from email.utils import parsedate_to_datetime
+from types import GenericAlias
+from typing import Any, Concatenate, Literal, cast, get_args, overload
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 import httpx
 
@@ -15,19 +22,31 @@ from tango.exceptions import (
     TangoAuthError,
     TangoNotFoundError,
     TangoRateLimitError,
+    TangoTimeoutError,
     TangoValidationError,
 )
 from tango.models import (
     IDV,
     OTA,
     OTIDV,
+    PSC,
     Agency,
+    ApiKey,
     AssistanceAward,
+    AssistanceAwardListing,
+    AssistanceListing,
+    AssistanceTransaction,
     AwardAnnouncement,
+    AwardTransaction,
     BudgetAccount,
+    BudgetAccountPage,
+    BudgetAccountQuarter,
+    BudgetAccountRecipient,
     BusinessType,
+    CommaJoined,
     Contract,
     ContractAppeal,
+    Department,
     DibbsAward,
     DibbsRfp,
     DibbsRfq,
@@ -35,47 +54,231 @@ from tango.models import (
     EbuyOpportunity,
     EbuyRequest,
     Entity,
+    EntityBudgetFlow,
+    EntityBudgetFlowPage,
     Exclusion,
     FederalRegisterDocument,
     Forecast,
     Grant,
     GsaElibraryContract,
     ITDashboardInvestment,
+    Lcat,
     Location,
+    MasSin,
+    MetricsResponse,
+    Naics,
     Notice,
+    Office,
     Opportunity,
     Organization,
     PaginatedResponse,
+    PipeJoined,
     Protest,
     RateLimitInfo,
+    RepeatedKey,
     ResolveCandidate,
     ResolveResult,
     SbirSolicitation,
     SbirTopic,
     SearchFilters,
     ShapeConfig,
+    SledCoverage,
     SledForecast,
     SledOpportunity,
     SledOpportunityRevision,
     Subaward,
+    Subgrant,
     ValidateResult,
     Vehicle,
+    VersionInfo,
     WebhookAlert,
     WebhookEndpoint,
     WebhookEventType,
     WebhookEventTypesResponse,
+    WebhookSampleDelivery,
+    WebhookSamplePayloadAllResponse,
     WebhookSamplePayloadResponse,
+    WebhookSamplePayloadSingleResponse,
     WebhookTestDeliveryResult,
 )
 from tango.shapes import (
     ModelFactory,
+    ShapedModel,
     ShapeParser,
     TypeGenerator,
     build_parser_registry_from_client,
 )
+from tango.shapes.factory import parse_date, parse_datetime, parse_decimal, parse_int
+
+_DEFAULT_BASE_URL = "https://tango.makegov.com"
+
+# The API's flattening separator. `joiner` goes out only when the caller picks another.
+_DEFAULT_JOINER = "."
+
+# Field names are letters, digits, and single underscores (Django forbids `__`), so a joiner of only these is ambiguous unless it holds `__`.
+_FIELD_NAME_CHARS = re.compile(r"[A-Za-z0-9_]+")
 
 # Where `_request` stores a list response's `X-Results-CountType` header so each `PaginatedResponse` reads its own, not the shared `last_response_headers`.
 _COUNT_TYPE_KEY = "_tango_count_type"
+
+
+def _is_value_list(value: object) -> bool:
+    """A sequence of values, such as a list or tuple; a string is one value even though it is a `Sequence`."""
+    return isinstance(value, Sequence) and not isinstance(value, str | bytes)
+
+
+def _joined(value: str | Sequence[str | int] | None, separator: str) -> str | None:
+    """A typed filter's wire value: a list or tuple joins on `separator`, a string goes as given."""
+    if value is None or isinstance(value, str):
+        return value
+    if not _is_value_list(value) or not value:
+        raise TangoValidationError(f"Expected a string or a non-empty list, got {value!r}")
+    if not all(isinstance(item, str | int) and not isinstance(item, bool) for item in value):
+        raise TangoValidationError(f"Expected a list of strings, got {value!r}")
+    return separator.join(map(str, value))
+
+
+def _pipe(value: str | Sequence[str] | None) -> str | None:
+    """A filter the API ORs from `a|b`: a list joins with `|`."""
+    return _joined(value, "|")
+
+
+def _comma(value: str | Sequence[str | int] | None) -> str | None:
+    """A filter the API reads from `a,b` (`*__in`, `group_by`, multi-field `ordering`): a list joins with commas."""
+    return _joined(value, ",")
+
+
+def _repeated(value: Sequence[str]) -> list[str]:
+    """A filter the API reads from repeated `key=value` pairs: httpx sends a list that way."""
+    if not _is_value_list(value) or not value or not all(isinstance(v, str) for v in value):
+        raise TangoValidationError(
+            f"Expected a string or a non-empty list of strings, got {value!r}"
+        )
+    return list(value)
+
+
+# Query params a passthrough can't carry, because a typed argument owns them.
+_PAGING_PARAMS = ("page", "cursor", "limit")
+_SHAPING_PARAMS = ("shape", "flat", "flat_lists", "joiner")
+
+
+def _scalar_param(method: str, key: str, value: str | int | float | bool) -> str:
+    """One passthrough value as it goes on the wire: a bool as `true` or `false`, a number as its plain decimal string."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise TangoValidationError(
+                f"{method}() can't send `{key}={value!r}`: not a finite number"
+            )
+        # `repr` is the shortest exact form; the `f` format drops its exponent (`1e-07` -> `0.0000001`).
+        return format(Decimal(repr(value)), "f")
+    return str(value)
+
+
+def _passthrough(method: str, extra: dict[str, Any]) -> dict[str, str | list[str]]:
+    """Check and encode a method's passthrough query params.
+
+    A paging or shaping param raises, so a passthrough can't override the page an iterator asks for.
+    A string, integer, float, or bool goes out as its wire string; a list raises unless wrapped in `PipeJoined`, `CommaJoined`, or `RepeatedKey`.
+    """
+    params: dict[str, str | list[str]] = {}
+    for key, value in extra.items():
+        if value is None:
+            continue
+        if key in _PAGING_PARAMS or key in _SHAPING_PARAMS:
+            raise TangoValidationError(
+                f"{method}() can't take `{key}` as a passthrough filter; use its `{key}` argument, or leave it to the iterator"
+                if key in _PAGING_PARAMS
+                else f"{method}() can't take `{key}` as a passthrough filter; use its `{key}` argument"
+            )
+        if isinstance(value, PipeJoined | CommaJoined | RepeatedKey):
+            params[key] = value.encode()
+        elif isinstance(value, str | int | float | bool):
+            params[key] = _scalar_param(method, key, value)
+        else:
+            raise TangoValidationError(
+                f"{method}() can't send `{key}={value!r}`: pass a string, number, or bool, or wrap several values in PipeJoined, CommaJoined, or RepeatedKey to say how the API reads them"
+            )
+    return params
+
+
+_RETRYABLE_METHODS = frozenset({"GET", "HEAD"})
+# Failures after the request may have left: a timeout, a dropped or refused connection, a malformed response.
+_RETRYABLE_ERRORS = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
+_BACKOFF_BASE_SECONDS = 0.25
+_MAX_RETRY_WAIT_SECONDS = 10.0
+_sleep = time.sleep
+
+
+def _backoff(attempt: int) -> float:
+    """Exponential backoff before retry `attempt` (0-based): 0.25 s, 0.5 s, 1 s, …, capped at 10 s."""
+    return min(_BACKOFF_BASE_SECONDS * 2.0**attempt, _MAX_RETRY_WAIT_SECONDS)
+
+
+def _seconds(value: Any) -> float | None:
+    """A non-negative wait in seconds from a body number or a `Retry-After` header (seconds or an HTTP date), else `None`."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int | float):
+        return float(value) if value >= 0 else None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        seconds = (when - datetime.now(UTC)).total_seconds()
+    return max(seconds, 0.0)
+
+
+def _retry_delay(response: httpx.Response, attempt: int) -> float | None:
+    """How long to wait before retrying a GET that got `response`, or `None` when it shouldn't be retried.
+
+    Retries 408 and 5xx with backoff, honoring a `Retry-After` of up to 10 s, and a 429 only when the server's wait is 10 s or less.
+    """
+    status = response.status_code
+    if response.is_success:
+        return None
+    retry_after = _seconds(response.headers.get("Retry-After"))
+    if status == 429:
+        wait = _seconds(_error_body(response).get("wait_in_seconds"))
+        wait = retry_after if wait is None else wait
+        return wait if wait is not None and wait <= _MAX_RETRY_WAIT_SECONDS else None
+    if status == 408 or status >= 500:
+        if retry_after is not None and retry_after <= _MAX_RETRY_WAIT_SECONDS:
+            return retry_after
+        return _backoff(attempt)
+    return None
+
+
+type _JSON = dict[str, Any] | list[Any] | str | int | float | bool | None
+
+
+def _sample_delivery(delivery: dict[str, Any]) -> WebhookSampleDelivery:
+    """A sample delivery with its `timestamp` parsed, as a live delivery's would be."""
+    return cast(
+        WebhookSampleDelivery, {**delivery, "timestamp": parse_datetime(delivery.get("timestamp"))}
+    )
+
+
+def _json_object(data: _JSON) -> dict[str, Any]:
+    """`data` when it is a JSON object; any other JSON value raises, since only `list_api_keys()` reads a bare array."""
+    if isinstance(data, dict):
+        return data
+    raise TangoAPIError(f"Expected a JSON object from the API, got {type(data).__name__}")
+
+
+def _transport_error(error: httpx.HTTPError) -> TangoAPIError:
+    """The SDK error for a request that got no HTTP response."""
+    if isinstance(error, httpx.TimeoutException):
+        return TangoTimeoutError(f"Request timed out: {error}")
+    return TangoAPIError(f"Request failed: {error}")
 
 
 def _error_body(response: httpx.Response) -> dict[str, Any]:
@@ -103,18 +306,6 @@ def _error_reason(error_data: dict[str, Any]) -> str | None:
     return None
 
 
-def _warn_ignored_transaction_params(method: str, **deprecated: str | None) -> None:
-    """Warn about the transaction-list args the SDK accepts but no longer sends: the endpoint pages by number and has no ordering, so the API answers either with a 400."""
-    for name, value in deprecated.items():
-        if value:
-            replacement = " Pass `page=` instead." if name == "cursor" else ""
-            warnings.warn(
-                f"`{name}` on {method}() is deprecated and ignored: the transactions endpoint does not accept it.{replacement}",
-                DeprecationWarning,
-                stacklevel=3,
-            )
-
-
 def _upstream_warnings(data: dict[str, Any]) -> list[str] | None:
     """A list response's top-level `upstream_warnings`, or `None` when it sends none."""
     warnings = data.get("upstream_warnings")
@@ -123,8 +314,52 @@ def _upstream_warnings(data: dict[str, Any]) -> list[str] | None:
     return [str(warning) for warning in warnings]
 
 
+def _next_token(next_url: str | None, param: str) -> str | None:
+    """The `page` or `cursor` value in a list response's `next` URL, or `None` on the last page."""
+    if not next_url:
+        return None
+    values = parse_qs(urlparse(next_url).query).get(param)
+    return values[0] if values else None
+
+
+def _iterator[**P, T](
+    list_method: Callable[Concatenate["TangoClient", P], PaginatedResponse[T]],
+    paging: Literal["page", "cursor"],
+) -> Callable[Concatenate["TangoClient", P], Iterator[T]]:
+    """Build an `iterate_*` method over `list_method`: same arguments, yielding every row and following each page's `next`."""
+    signature = inspect.signature(list_method)
+    list_name = list_method.__name__
+    fetch: Callable[..., PaginatedResponse[T]] = list_method
+    row_type = next(iter(get_args(signature.return_annotation)), Any)
+
+    def iterate(self: "TangoClient", *args: P.args, **kwargs: P.kwargs) -> Iterator[T]:
+        bound = signature.bind(self, *args, **kwargs)
+        seen: set[str] = set()
+        while True:
+            page = fetch(*bound.args, **bound.kwargs)
+            yield from page.results
+            token = _next_token(page.next, paging)
+            if token is None or token in seen:
+                return
+            seen.add(token)
+            bound.arguments[paging] = int(token) if paging == "page" else token
+
+    name = "iterate_" + list_name.removeprefix("list_").removeprefix("get_")
+    iterate.__name__ = name
+    iterate.__qualname__ = f"TangoClient.{name}"
+    iterate.__doc__ = f"Yield every row of `{list_name}()` across pages, following each `next`. Same arguments; `{paging}` sets the start."
+    vars(iterate)["__signature__"] = signature.replace(
+        return_annotation=GenericAlias(Iterator, (row_type,))
+    )
+    return iterate
+
+
 # Funding-organization keys the metrics endpoints accept in `group_by`.
 MetricsGroupBy = Literal["agency", "department"]
+
+# What a shaped call sends when the caller passes no `shape`: the route's `ShapeConfig` preset, or no shape so the API applies its own default.
+DefaultShapeMode = Literal["minimal", "api_default"]
+DEFAULT_SHAPE_MODES: tuple[DefaultShapeMode, ...] = ("minimal", "api_default")
 
 
 class TangoClient:
@@ -133,9 +368,13 @@ class TangoClient:
     def __init__(
         self,
         api_key: str | None = None,
-        base_url: str = "https://tango.makegov.com",
+        base_url: str | None = None,
         user_agent: str | None = None,
         extra_headers: dict[str, str] | None = None,
+        *,
+        timeout: float | httpx.Timeout = 30.0,
+        retries: int = 3,
+        default_shape_mode: DefaultShapeMode = "minimal",
     ):
         """
         Initialize the Tango API client
@@ -143,24 +382,36 @@ class TangoClient:
         Args:
             api_key: API key for authentication. If not provided, will attempt to load from
                     TANGO_API_KEY environment variable.
-            base_url: Base URL for the API
-            user_agent: Custom User-Agent header value.
+            base_url: Base URL for the API; defaults to the TANGO_BASE_URL environment variable, then https://tango.makegov.com.
+            user_agent: User-Agent header value; defaults to `tango-python/<version>`, so the API can tell this SDK's requests apart.
             extra_headers: Additional headers to include in every request.
+            timeout: Seconds to wait on each request before giving up, or an `httpx.Timeout` for per-phase limits. Defaults to 30.
+            retries: GET retries after a timeout, connection error, 408, 5xx, or a 429 whose wait is 10 s or less; 0 disables. Defaults to 3.
+            default_shape_mode: What a shaped call with no `shape` sends: `"minimal"` (the default), the route's `ShapeConfig` preset; `"api_default"`, none.
         """
+        if retries < 0:
+            raise ValueError("retries must be 0 or more")
+        if default_shape_mode not in DEFAULT_SHAPE_MODES:
+            raise ValueError(
+                f"default_shape_mode must be one of {', '.join(map(repr, DEFAULT_SHAPE_MODES))}"
+            )
+        self.retries = retries
+        self.default_shape_mode = default_shape_mode
         # Load API key from environment if not provided
         self.api_key = api_key or os.getenv("TANGO_API_KEY")
-        self.base_url = base_url.rstrip("/")
+        self.base_url = (base_url or os.getenv("TANGO_BASE_URL") or _DEFAULT_BASE_URL).rstrip("/")
 
         # Build headers
         headers = {}
         if self.api_key:
             headers["X-API-KEY"] = self.api_key
-        if user_agent:
-            headers["User-Agent"] = user_agent
+        from tango import __version__
+
+        headers["User-Agent"] = user_agent or f"tango-python/{__version__}"
         if extra_headers:
             headers.update(extra_headers)
 
-        self.client = httpx.Client(headers=headers, timeout=30.0)
+        self.client = httpx.Client(headers=headers, timeout=timeout)
         self._last_rate_limit_info: RateLimitInfo | None = None
         self._last_response_headers: httpx.Headers | None = None
 
@@ -224,25 +475,41 @@ class TangoClient:
         endpoint: str,
         params: dict[str, Any] | None = None,
         json_data: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Make an API request"""
+    ) -> _JSON:
+        """Make an API request and return the JSON it answered with, `{}` for an empty body."""
         url = urljoin(f"{self.base_url}/", endpoint.lstrip("/"))
+        response = self._send(method, url, params=params, json=json_data)
+        self._last_response_headers = response.headers
+        self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
 
-        try:
-            response = self.client.request(method=method, url=url, params=params, json=json_data)
-            self._last_response_headers = response.headers
-            self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
+        self._raise_for_status(response)
 
-            self._raise_for_status(response)
+        data = response.json() if response.content else {}
+        count_type = response.headers.get("X-Results-CountType")
+        if isinstance(count_type, str) and isinstance(data, dict) and "count" in data:
+            data[_COUNT_TYPE_KEY] = count_type.lower()
+        return data
 
-            data = response.json() if response.content else {}
-            count_type = response.headers.get("X-Results-CountType")
-            if isinstance(count_type, str) and isinstance(data, dict) and "count" in data:
-                data[_COUNT_TYPE_KEY] = count_type.lower()
-            return data
-
-        except httpx.HTTPError as e:
-            raise TangoAPIError(f"Request failed: {str(e)}") from e
+    def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        """Send one request, retrying a GET per the client's retry policy; a transport failure that outlasts it raises the SDK error."""
+        retryable = method.upper() in _RETRYABLE_METHODS
+        attempt = 0
+        while True:
+            try:
+                response = self.client.request(method=method, url=url, **kwargs)
+            except httpx.HTTPError as e:
+                if retryable and attempt < self.retries and isinstance(e, _RETRYABLE_ERRORS):
+                    _sleep(_backoff(attempt))
+                    attempt += 1
+                    continue
+                raise _transport_error(e) from e
+            delay = (
+                _retry_delay(response, attempt) if retryable and attempt < self.retries else None
+            )
+            if delay is None:
+                return response
+            _sleep(delay)
+            attempt += 1
 
     def _raise_for_status(self, response: httpx.Response) -> None:
         """Raise the SDK exception matching a non-success response; return quietly on success."""
@@ -299,8 +566,8 @@ class TangoClient:
             )
 
     def _get(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Make a GET request"""
-        return self._request("GET", endpoint, params=params)
+        """Make a GET request to an endpoint that answers with a JSON object"""
+        return _json_object(self._request("GET", endpoint, params=params))
 
     def _post(
         self,
@@ -321,7 +588,7 @@ class TangoClient:
         body = json_data if json_data is not None else json
         if body is None:
             body = {}
-        return self._request("POST", endpoint, json_data=body)
+        return _json_object(self._request("POST", endpoint, json_data=body))
 
     def _patch(
         self,
@@ -342,15 +609,43 @@ class TangoClient:
         body = json_data if json_data is not None else json
         if body is None:
             body = {}
-        return self._request("PATCH", endpoint, json_data=body)
+        return _json_object(self._request("PATCH", endpoint, json_data=body))
 
     def _delete(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Make a DELETE request"""
-        return self._request("DELETE", endpoint, params=params)
+        return _json_object(self._request("DELETE", endpoint, params=params))
 
     # ============================================================================
     # Shape Parsing Utilities
     # ============================================================================
+
+    def _default_shape(self, shape: str | None, preset: str) -> str:
+        """The shape a call sends: the caller's own (`""` being the API's default), else `preset` in `minimal` mode and `""` in `api_default` mode."""
+        if shape is not None:
+            return shape
+        return preset if self.default_shape_mode == "minimal" else ""
+
+    @staticmethod
+    def _apply_shaping(
+        params: dict[str, Any], shape: str | None, flat: bool, flat_lists: bool, joiner: str
+    ) -> None:
+        """Add the shaping params to a request. `flat`, `flat_lists`, and `joiner` go out with or without a shape: the API flattens its own default fields too."""
+        if not joiner or (_FIELD_NAME_CHARS.fullmatch(joiner) and "__" not in joiner):
+            raise TangoValidationError(
+                f"joiner={joiner!r} can occur inside a field name, so flat keys couldn't be split back apart; use punctuation such as '.', '/', or '__'"
+            )
+        if joiner != _DEFAULT_JOINER and not flat:
+            raise TangoValidationError(
+                f"joiner={joiner!r} only applies with flat=True, which joins nested keys"
+            )
+        if shape:
+            params["shape"] = shape
+        if flat:
+            params["flat"] = "true"
+            if joiner and joiner != _DEFAULT_JOINER:
+                params["joiner"] = joiner
+        if flat_lists:
+            params["flat_lists"] = "true"
 
     def _parse_response_with_shape(
         self,
@@ -379,6 +674,9 @@ class TangoClient:
             TypeGenerationError: If type generation fails
             ModelInstantiationError: If instance creation fails
         """
+        # No shape went out, so the API sent its own default fields; hand them back as the plain dict, unflattened like a shaped one.
+        if not shape:
+            return self._unflatten_response(data, joiner=joiner) if flat else data
 
         # Parse shape string
         shape_spec = self._shape_parser.parse(shape)
@@ -453,37 +751,17 @@ class TangoClient:
     # Data Parsing Utilities
     # ============================================================================
 
-    def _parse_date(self, date_string: str | None) -> date | None:
-        """Parse date string to date object"""
-        if not date_string:
-            return None
-        try:
-            # Handle various date formats
-            if "T" in date_string:
-                return datetime.fromisoformat(date_string.replace("Z", "+00:00")).date()
-            else:
-                return datetime.strptime(date_string, "%Y-%m-%d").date()
-        except (ValueError, TypeError):
-            return None
+    def _parse_date(self, value: Any) -> date | None:
+        """Parse an ISO 8601 date, extended (`2001-05-01`) or basic (`20010501`), or the date of a datetime string; anything else raises `ValueError`."""
+        return parse_date(value)
 
-    def _parse_datetime(self, datetime_string: str | None) -> datetime | None:
-        """Parse datetime string to datetime object"""
-        if not datetime_string:
-            return None
-        try:
-            return datetime.fromisoformat(datetime_string.replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            return None
+    def _parse_datetime(self, value: Any) -> datetime | None:
+        """Parse an ISO 8601 datetime, reading one without a UTC offset as UTC; anything else raises `ValueError`."""
+        return parse_datetime(value)
 
     def _parse_decimal(self, value: Any) -> Decimal | None:
-        """Parse numeric value to Decimal"""
-        if value is None:
-            return None
-        try:
-            return Decimal(str(value))
-        except (ValueError, TypeError, Exception):
-            # Catch InvalidOperation and other decimal exceptions
-            return None
+        """Parse a JSON number or numeric string to `Decimal`; anything else raises `ValueError`."""
+        return parse_decimal(value)
 
     def _parse_agency(self, data: dict[str, Any]) -> Agency | None:
         """Parse agency data (for endpoints without shape support)
@@ -495,14 +773,10 @@ class TangoClient:
             return None
         try:
             department = None
-            if data.get("department"):
-                dept_data = data["department"]
-                if isinstance(dept_data, dict):
-                    from .models import Department
-
-                    department = Department(
-                        name=dept_data.get("name", ""), code=str(dept_data.get("code", ""))
-                    )
+            if isinstance(data.get("department"), dict):
+                department = self._model_factory.create_unshaped_instance(
+                    data["department"], Department, Department
+                )
 
             # Handle office fields (office_code/office_name) when standard fields aren't present
             code = data.get("code") or data.get("office_code") or data.get("agency_code", "")
@@ -554,33 +828,94 @@ class TangoClient:
 
     # Agency endpoints
     def list_agencies(
-        self, page: int = 1, limit: int = 25, search: str | None = None
+        self,
+        page: int = 1,
+        limit: int = 25,
+        search: str | Sequence[str] | None = None,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
     ) -> PaginatedResponse:
-        """List all agencies"""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        """List all agencies (`/api/agencies/`).
+
+        Rows are `Agency` instances, or, given any `shape` (`""` included), the dicts the API sent, unflattened when `flat` is True.
+        """
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if search:
-            params["search"] = search
+            params["search"] = _pipe(search)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/agencies/", params)
+        rows = [
+            self._unflatten_response(row, joiner=joiner) if flat else row for row in data["results"]
+        ]
+        results: list[Any] = (
+            rows
+            if shape is not None
+            else [ag for ag in (self._parse_agency(row) for row in rows) if ag is not None]
+        )
         return PaginatedResponse(
             count=data["count"],
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=[
-                ag
-                for ag in (self._parse_agency(agency) for agency in data["results"])
-                if ag is not None
-            ],
+            results=results,
             meta=data.get("meta"),
         )
 
-    def get_agency(self, code: str) -> Agency:
+    iterate_agencies = _iterator(list_agencies, "page")
+
+    @overload
+    def get_agency(
+        self,
+        code: str,
+        *,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Agency: ...
+
+    @overload
+    def get_agency(
+        self,
+        code: str,
+        *,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
+
+    def get_agency(
+        self,
+        code: str,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Agency | dict[str, Any]:
         """Get agency by code
 
+        Args:
+            code: Agency code
+            shape: Response shape. Omitted, the API default applies and the result is an `Agency`; given, `""` included, the result is the dict the API sent
+            flat: If True, flatten nested objects in the shaped response; the result is unflattened back into a nested dict
+            flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
+
         Returns:
-            Agency object
+            Agency object, or the shaped dict when `shape` is given
         """
-        data = self._get(f"/api/agencies/{code}/")
+        params: dict[str, Any] = {}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/agencies/{code}/", params)
+        if flat:
+            data = self._unflatten_response(data, joiner=joiner)
+        if shape is not None:
+            return data
         agency = self._parse_agency(data)
         if agency is None:
             raise TangoNotFoundError(f"Agency '{code}' not found", 404)
@@ -590,25 +925,69 @@ class TangoClient:
         self,
         page: int = 1,
         limit: int = 25,
-        search: str | None = None,
+        search: str | Sequence[str] | None = None,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
     ) -> PaginatedResponse:
-        """List offices (`/api/offices/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        """List offices (`/api/offices/`).
+
+        Rows are `Office` records, or, given any `shape` (`""` included), the dicts the API sent.
+        """
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if search is not None:
-            params["search"] = search
+            params["search"] = _pipe(search)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/offices/", params)
         return PaginatedResponse(
             count=data.get("count", 0),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results", []),
+            results=self._reference_rows(data.get("results") or [], Office, shape, flat, joiner),
             meta=data.get("meta"),
         )
 
-    def get_office(self, code: str) -> dict[str, Any]:
-        """Get a single office by code (`/api/offices/{code}/`)."""
-        return self._get(f"/api/offices/{code}/")
+    iterate_offices = _iterator(list_offices, "page")
+
+    @overload
+    def get_office(
+        self,
+        code: str,
+        *,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Office: ...
+
+    @overload
+    def get_office(
+        self,
+        code: str,
+        *,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
+
+    def get_office(
+        self,
+        code: str,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Office | dict[str, Any]:
+        """Get an office by code (`/api/offices/{code}/`): an `Office`, or, given any `shape` (`""` included), the dict the API sent."""
+        params: dict[str, Any] = {}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/offices/{code}/", params)
+        return self._reference_row(data, Office, shape, flat, joiner)
 
     def list_organizations(
         self,
@@ -621,19 +1000,18 @@ class TangoClient:
         include_inactive: bool | None = None,
         level: int | None = None,
         parent: str | None = None,
-        search: str | None = None,
-        type: str | None = None,
+        search: str | Sequence[str] | None = None,
+        type: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
-        """List organizations (`/api/organizations/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape is None:
-            shape = ShapeConfig.ORGANIZATIONS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        """List organizations (`/api/organizations/`).
+
+        `type` takes one organization type or a list, sent as repeated `type` keys; the API ignores `"AGENCY|OFFICE"`.
+        """
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        shape = self._default_shape(shape, ShapeConfig.ORGANIZATIONS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if cgac is not None:
             params["cgac"] = cgac
         if include_inactive is not None:
@@ -643,12 +1021,14 @@ class TangoClient:
         if parent is not None:
             params["parent"] = parent
         if search is not None:
-            params["search"] = search
+            params["search"] = _pipe(search)
         if type is not None:
-            params["type"] = type
+            params["type"] = [type] if isinstance(type, str) else _repeated(type)
         data = self._get("/api/organizations/", params)
         results = [
-            self._parse_response_with_shape(obj, shape, Organization, flat, flat_lists)
+            self._parse_response_with_shape(
+                obj, shape, Organization, flat, flat_lists, joiner=joiner
+            )
             for obj in data.get("results", [])
         ]
         return PaginatedResponse(
@@ -660,31 +1040,31 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_organizations = _iterator(list_organizations, "page")
+
     def get_organization(
         self,
         fh_key: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """Get a single organization by fh_key (`/api/organizations/{fh_key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.ORGANIZATIONS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.ORGANIZATIONS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/organizations/{fh_key}/", params)
-        return self._parse_response_with_shape(data, shape, Organization, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, Organization, flat, flat_lists, joiner=joiner
+        )
 
     # Contract endpoints
     def list_contracts(
         self,
         cursor: str | None = None,
-        limit: int = 25,
+        limit: int | None = None,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
@@ -693,33 +1073,35 @@ class TangoClient:
         award_date_gte: str | None = None,
         award_date_lte: str | None = None,
         award_type: str | None = None,
-        awarding_agency: str | None = None,
-        commercial_item_acquisition_procedures: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        commercial_item_acquisition_procedures: str | Sequence[str] | None = None,
         expiring_gte: str | None = None,
         expiring_lte: str | None = None,
         fiscal_year: int | None = None,
         fiscal_year_gte: int | None = None,
         fiscal_year_lte: int | None = None,
-        funding_agency: str | None = None,
+        funding_agency: str | Sequence[str] | None = None,
         obligated_gte: str | None = None,
         obligated_lte: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         piid: str | None = None,
         pop_end_date_gte: str | None = None,
         pop_end_date_lte: str | None = None,
         pop_start_date_gte: str | None = None,
         pop_start_date_lte: str | None = None,
-        solicitation_identifier: str | None = None,
+        solicitation_identifier: str | Sequence[str] | None = None,
         keyword: str | None = None,
-        naics_code: str | None = None,
-        psc_code: str | None = None,
+        naics_code: str | Sequence[str] | None = None,
+        psc_code: str | Sequence[str] | None = None,
         recipient_name: str | None = None,
-        recipient_uei: str | None = None,
-        set_aside_type: str | None = None,
+        recipient_uei: str | Sequence[str] | None = None,
+        set_aside_type: str | Sequence[str] | None = None,
         sort: str | None = None,
         order: str | None = None,
         *,
         exact: bool = False,
+        key: str | Sequence[str] | None = None,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List contracts with optional filtering
@@ -727,13 +1109,12 @@ class TangoClient:
         Args:
             cursor: Cursor token for pagination (from previous response.cursor).
                    If not provided, starts from the beginning.
-            limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape).
-                   Use None to disable shaping, ShapeConfig.CONTRACTS_MINIMAL for minimal,
-                   or provide custom shape string
+            limit: Results per page; 25 unless `filters` sets it
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response using dot notation
             flat_lists: If True, flatten arrays using indexed keys (e.g., items.0.field)
-            filters: Optional SearchFilters object or dict for backward compatibility.
+            joiner: Separator for flattened keys when `flat` is True
+            filters: Optional SearchFilters object or dict for backward compatibility. Its `limit` applies when `limit` isn't passed; a `cursor` or `page` in it raises, so pass `cursor=`.
             award_date: Award date (exact match, YYYY-MM-DD)
             award_date_gte: Award date >= (YYYY-MM-DD)
             award_date_lte: Award date <= (YYYY-MM-DD)
@@ -763,6 +1144,7 @@ class TangoClient:
             set_aside_type: Set-aside type (mapped to 'set_aside' API param)
             sort: Field to sort by (combined with 'order' to produce 'ordering')
             order: Sort order ('asc' or 'desc', default 'asc')
+            key: Contract award key; join several with `|` for OR
             exact: If True, ask the API for an exact count. A filtered list past 10,000 matches otherwise reports an estimate (``count_type == "approximate"``) that is only a lower bound.
 
         Examples:
@@ -774,32 +1156,27 @@ class TangoClient:
             ... )
             >>> contracts = client.list_contracts(keyword="software development")
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
-        if cursor:
-            params["cursor"] = cursor
-        # /api/contracts/ is cursor-only (KeysetPagination). When no cursor is
-        # supplied, send neither page nor cursor — the API returns the first
-        # page by default. (Previously sent page=1, which the endpoint ignores.)
-
-        # Handle legacy filters parameter (backward compatibility)
+        # `filters` is the legacy SearchFilters (or dict) form of the named filters below; `sort` and `order` in it become `ordering`.
         filter_dict: dict[str, Any] = {}
         if filters is not None:
-            if hasattr(filters, "to_dict"):
-                filter_dict = filters.to_dict()
-            else:
-                filter_dict = dict(filters)
+            filter_dict = filters.to_dict() if hasattr(filters, "to_dict") else dict(filters)
+        legacy_sort = filter_dict.pop("sort", None)
+        legacy_order = filter_dict.pop("order", None)
+        legacy_limit = filter_dict.pop("limit", None)
+        if limit is not None and legacy_limit is not None and legacy_limit != limit:
+            raise TangoValidationError(
+                f"list_contracts() got limit={limit} and a `filters` limit of {legacy_limit}; pass one"
+            )
+        legacy_params = _passthrough("list_contracts", filter_dict)
 
-            if limit == 25 and "limit" in filter_dict:
-                params["limit"] = min(filter_dict.pop("limit", 25), 100)
+        # /api/contracts/ is cursor-only, so the first page sends no cursor at all.
+        page_size = limit if limit is not None else legacy_limit
+        params: dict[str, Any] = {"limit": 25 if page_size is None else page_size}
+        if cursor:
+            params["cursor"] = cursor
 
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         api_param_mapping = {
             "naics_code": "naics",
@@ -812,47 +1189,48 @@ class TangoClient:
 
         # Collect explicit filter params; legacy filter_dict values are used as fallback
         filter_params: dict[str, Any] = {}
-        for key, val in (
+        for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
             ("award_date_lte", award_date_lte),
             ("award_type", award_type),
-            ("awarding_agency", awarding_agency),
-            ("commercial_item_acquisition_procedures", commercial_item_acquisition_procedures),
+            ("awarding_agency", _pipe(awarding_agency)),
+            (
+                "commercial_item_acquisition_procedures",
+                _pipe(commercial_item_acquisition_procedures),
+            ),
             ("expiring_gte", expiring_gte),
             ("expiring_lte", expiring_lte),
             ("fiscal_year", fiscal_year),
             ("fiscal_year_gte", fiscal_year_gte),
             ("fiscal_year_lte", fiscal_year_lte),
-            ("funding_agency", funding_agency),
+            ("funding_agency", _pipe(funding_agency)),
             ("obligated_gte", obligated_gte),
             ("obligated_lte", obligated_lte),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
             ("piid", piid),
             ("pop_end_date_gte", pop_end_date_gte),
             ("pop_end_date_lte", pop_end_date_lte),
             ("pop_start_date_gte", pop_start_date_gte),
             ("pop_start_date_lte", pop_start_date_lte),
-            ("solicitation_identifier", solicitation_identifier),
+            ("solicitation_identifier", _pipe(solicitation_identifier)),
             ("keyword", keyword),
-            ("naics_code", naics_code),
-            ("psc_code", psc_code),
+            ("naics_code", _pipe(naics_code)),
+            ("psc_code", _pipe(psc_code)),
             ("recipient_name", recipient_name),
-            ("recipient_uei", recipient_uei),
-            ("set_aside_type", set_aside_type),
+            ("recipient_uei", _pipe(recipient_uei)),
+            ("set_aside_type", _pipe(set_aside_type)),
+            ("key", _pipe(key)),
         ):
             if val is not None:
-                filter_params[key] = val
+                filter_params[name] = val
 
-        # Merge: explicit params take precedence over legacy filter_dict. `sort` and `order` are not API params: they become `ordering` below.
-        excluded = {"shape", "flat", "flat_lists", "cursor", "page", "limit", "sort", "order"}
-        for k, v in filter_dict.items():
-            if k not in excluded and k not in filter_params and v is not None:
-                filter_params[k] = v
+        # A named argument wins over the same filter in `filters`.
+        for k, v in legacy_params.items():
+            filter_params.setdefault(k, v)
 
-        # Handle sort + order → ordering conversion
-        sort_field = sort or filter_dict.get("sort")
-        sort_order = order or filter_dict.get("order")
+        sort_field = sort or legacy_sort
+        sort_order = order or legacy_order
         if sort_field and "ordering" not in filter_params:
             prefix = "-" if sort_order == "desc" else ""
             filter_params["ordering"] = f"{prefix}{sort_field}"
@@ -868,7 +1246,9 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(contract, shape, Contract, flat, flat_lists)
+            self._parse_response_with_shape(
+                contract, shape, Contract, flat, flat_lists, joiner=joiner
+            )
             for contract in data["results"]
         ]
 
@@ -882,6 +1262,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_contracts = _iterator(list_contracts, "cursor")
+
     def get_contract(
         self,
         key: str,
@@ -892,16 +1274,8 @@ class TangoClient:
     ) -> Any:
         """Get a single contract by key (`/api/contracts/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/contracts/{key}/", params)
         return self._parse_response_with_shape(
             data, shape, Contract, flat, flat_lists, joiner=joiner
@@ -915,24 +1289,45 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
+        award_key: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        prime_uei: str | None = None,
+        recipient: str | Sequence[str] | None = None,
+        sub_uei: str | None = None,
     ) -> PaginatedResponse:
-        """List subawards under a contract (`/api/contracts/{key}/subawards/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape is None:
-            shape = ShapeConfig.SUBAWARDS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        """List subawards under a contract (`/api/contracts/{key}/subawards/`).
+
+        Takes `list_subawards()`'s filters as keyword-only arguments.
+        """
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
-            params["ordering"] = ordering
+            params["ordering"] = _comma(ordering)
+        for name, val in (
+            ("award_key", award_key),
+            ("awarding_agency", _pipe(awarding_agency)),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", _pipe(funding_agency)),
+            ("prime_uei", prime_uei),
+            ("recipient", _pipe(recipient)),
+            ("sub_uei", sub_uei),
+        ):
+            if val is not None:
+                params[name] = val
         data = self._get(f"/api/contracts/{key}/subawards/", params)
         raw_results = data.get("results") or []
         results = [
-            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists)
+            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
             for obj in raw_results
         ]
         return PaginatedResponse(
@@ -945,40 +1340,38 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_contract_subawards = _iterator(get_contract_subawards, "page")
+
     def get_contract_transactions(
         self,
         key: str,
         limit: int = 100,
-        cursor: str | None = None,
-        ordering: str | None = None,
         *,
         page: int | None = None,
-    ) -> PaginatedResponse:
-        """List transactions under a contract (`/api/contracts/{key}/transactions/`).
+    ) -> PaginatedResponse[AwardTransaction]:
+        """List transactions under a contract (`/api/contracts/{key}/transactions/`), each an `AwardTransaction`.
 
         Args:
             key: Contract key
             limit: Results per page (max 500)
-            cursor: Deprecated and ignored: transactions page by number, so pass `page` instead
-            ordering: Deprecated and ignored: transactions come in the API's own order
             page: Page number, starting at 1; omitted, the API returns page 1
         """
-        _warn_ignored_transaction_params(
-            "get_contract_transactions", cursor=cursor, ordering=ordering
-        )
-        params: dict[str, Any] = {"limit": min(limit, 500)}
+        params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
         data = self._get(f"/api/contracts/{key}/transactions/", params)
+        results = self._unshaped_rows(data, AwardTransaction)
         return PaginatedResponse(
-            count=int(data.get("count") or len(data.get("results") or [])),
+            count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results") or [],
+            results=results,
             cursor=data.get("cursor"),
             meta=data.get("meta"),
         )
+
+    iterate_contract_transactions = _iterator(get_contract_transactions, "page")
 
     # ============================================================================
     # IDVs (Awards)
@@ -995,30 +1388,31 @@ class TangoClient:
         award_date: str | None = None,
         award_date_gte: str | None = None,
         award_date_lte: str | None = None,
-        awarding_agency: str | None = None,
-        commercial_item_acquisition_procedures: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        commercial_item_acquisition_procedures: str | Sequence[str] | None = None,
         expiring_gte: str | None = None,
         expiring_lte: str | None = None,
         fiscal_year: int | None = None,
         fiscal_year_gte: int | None = None,
         fiscal_year_lte: int | None = None,
-        funding_agency: str | None = None,
+        funding_agency: str | Sequence[str] | None = None,
         idv_type: str | None = None,
         last_date_to_order_gte: str | None = None,
         last_date_to_order_lte: str | None = None,
-        naics: str | None = None,
-        ordering: str | None = None,
+        naics: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
         piid: str | None = None,
         pop_start_date_gte: str | None = None,
         pop_start_date_lte: str | None = None,
-        psc: str | None = None,
+        psc: str | Sequence[str] | None = None,
         recipient: str | None = None,
         search: str | None = None,
-        set_aside: str | None = None,
-        solicitation_identifier: str | None = None,
-        uei: str | None = None,
+        set_aside: str | Sequence[str] | None = None,
+        solicitation_identifier: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
         *,
         exact: bool = False,
+        key: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """
         List IDVs (indefinite delivery vehicles) with keyset pagination.
@@ -1028,52 +1422,50 @@ class TangoClient:
 
         `commercial_item_acquisition_procedures` takes an FPDS commercial item acquisition procedures code `A`–`E` (case-insensitive; `E` is DoD Section 803 Commercial Solutions Opening), pipe-separated for OR, e.g. `"A|E"`; an unknown code matches nothing.
 
+        `key` filters by IDV award key; join several with `|`.
+
         Pass `exact=True` for an exact `count`: a filtered list past 10,000 matches otherwise reports an estimate (`count_type == "approximate"`) that is only a lower bound.
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
 
-        if shape is None:
-            shape = ShapeConfig.IDVS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        for key, val in (
+        for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
             ("award_date_lte", award_date_lte),
-            ("awarding_agency", awarding_agency),
-            ("commercial_item_acquisition_procedures", commercial_item_acquisition_procedures),
+            ("awarding_agency", _pipe(awarding_agency)),
+            (
+                "commercial_item_acquisition_procedures",
+                _pipe(commercial_item_acquisition_procedures),
+            ),
             ("expiring_gte", expiring_gte),
             ("expiring_lte", expiring_lte),
             ("fiscal_year", fiscal_year),
             ("fiscal_year_gte", fiscal_year_gte),
             ("fiscal_year_lte", fiscal_year_lte),
-            ("funding_agency", funding_agency),
+            ("funding_agency", _pipe(funding_agency)),
             ("idv_type", idv_type),
             ("last_date_to_order_gte", last_date_to_order_gte),
             ("last_date_to_order_lte", last_date_to_order_lte),
-            ("naics", naics),
-            ("ordering", ordering),
+            ("naics", _pipe(naics)),
+            ("ordering", _comma(ordering)),
             ("piid", piid),
             ("pop_start_date_gte", pop_start_date_gte),
             ("pop_start_date_lte", pop_start_date_lte),
-            ("psc", psc),
+            ("psc", _pipe(psc)),
             ("recipient", recipient),
             ("search", search),
-            ("set_aside", set_aside),
-            ("solicitation_identifier", solicitation_identifier),
-            ("uei", uei),
+            ("set_aside", _pipe(set_aside)),
+            ("solicitation_identifier", _pipe(solicitation_identifier)),
+            ("uei", _pipe(uei)),
+            ("key", _pipe(key)),
         ):
             if val is not None:
-                params[key] = val
+                params[name] = val
 
         if exact:
             params["exact"] = "true"
@@ -1092,9 +1484,10 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_idvs = _iterator(list_idvs, "cursor")
 
     def get_idv(
         self,
@@ -1106,16 +1499,8 @@ class TangoClient:
     ) -> Any:
         """Get a single IDV by award key (`/api/idvs/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.IDVS_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.IDVS_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/idvs/{key}/", params)
         return self._parse_response_with_shape(data, shape, IDV, flat, flat_lists, joiner=joiner)
@@ -1130,35 +1515,60 @@ class TangoClient:
         flat_lists: bool = False,
         joiner: str = ".",
         filters: SearchFilters | dict[str, Any] | None = None,
+        *,
+        award_date: str | None = None,
+        award_date_gte: str | None = None,
+        award_date_lte: str | None = None,
+        award_type: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        commercial_item_acquisition_procedures: str | Sequence[str] | None = None,
+        expiring_gte: str | None = None,
+        expiring_lte: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        award_key: str | Sequence[str] | None = None,
+        naics: str | Sequence[str] | None = None,
+        obligated_gte: str | None = None,
+        obligated_lte: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        piid: str | None = None,
+        pop_end_date_gte: str | None = None,
+        pop_end_date_lte: str | None = None,
+        pop_start_date_gte: str | None = None,
+        pop_start_date_lte: str | None = None,
+        psc: str | Sequence[str] | None = None,
+        recipient: str | None = None,
+        search: str | None = None,
+        set_aside: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
+        exact: bool = False,
         **kwargs: Any,
     ) -> PaginatedResponse:
         """
         List child awards (contracts) under an IDV (`/api/idvs/{key}/awards/`).
 
         This endpoint behaves like `/api/contracts/`, but scoped to a specific IDV.
+
+        Every filter is a keyword-only argument under its API name, except `award_key`, the child award key, which goes out as `key`.
+        `solicitation_identifier`, which the API is renaming, goes through the passthrough until then.
+        Pass `exact=True` for an exact `count`: a filtered list past 10,000 matches otherwise reports an estimate (`count_type == "approximate"`) that is only a lower bound.
+
+        `filters` and extra keyword arguments still pass through as in `list_contracts()`; a named argument wins on a clash.
         """
         # Reuse list_contracts mapping and behavior by calling the endpoint directly.
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
 
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         filter_dict: dict[str, Any] = {}
         if filters is not None:
-            filter_dict = filters.to_dict() if hasattr(filters, "to_dict") else filters
+            filter_dict = filters.to_dict() if hasattr(filters, "to_dict") else dict(filters)
         filter_params = {**filter_dict, **kwargs}
-        for param in {"shape", "flat", "flat_lists", "joiner", "limit", "cursor"}:
-            filter_params.pop(param, None)
 
         # Same mapping used by list_contracts()
         api_param_mapping = {
@@ -1175,12 +1585,44 @@ class TangoClient:
             prefix = "-" if sort_order == "desc" else ""
             filter_params["ordering"] = f"{prefix}{sort_field}"
 
-        api_params: dict[str, Any] = {}
-        for k, v in filter_params.items():
-            if v is None:
-                continue
-            api_params[api_param_mapping.get(k, k)] = v
-        params.update(api_params)
+        for k, v in _passthrough("list_idv_awards", filter_params).items():
+            params[api_param_mapping.get(k, k)] = v
+        for name, val in (
+            ("award_date", award_date),
+            ("award_date_gte", award_date_gte),
+            ("award_date_lte", award_date_lte),
+            ("award_type", award_type),
+            ("awarding_agency", _pipe(awarding_agency)),
+            (
+                "commercial_item_acquisition_procedures",
+                _pipe(commercial_item_acquisition_procedures),
+            ),
+            ("expiring_gte", expiring_gte),
+            ("expiring_lte", expiring_lte),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", _pipe(funding_agency)),
+            ("key", _pipe(award_key)),
+            ("naics", _pipe(naics)),
+            ("obligated_gte", obligated_gte),
+            ("obligated_lte", obligated_lte),
+            ("ordering", _comma(ordering)),
+            ("piid", piid),
+            ("pop_end_date_gte", pop_end_date_gte),
+            ("pop_end_date_lte", pop_end_date_lte),
+            ("pop_start_date_gte", pop_start_date_gte),
+            ("pop_start_date_lte", pop_start_date_lte),
+            ("psc", _pipe(psc)),
+            ("recipient", recipient),
+            ("search", search),
+            ("set_aside", _pipe(set_aside)),
+            ("uei", _pipe(uei)),
+        ):
+            if val is not None:
+                params[name] = val
+        if exact:
+            params["exact"] = "true"
 
         data = self._get(f"/api/idvs/{key}/awards/", params)
         raw_results = data.get("results") or []
@@ -1196,9 +1638,10 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_idv_awards = _iterator(list_idv_awards, "cursor")
 
     def list_idv_child_idvs(
         self,
@@ -1209,25 +1652,84 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
+        *,
+        award_date: str | None = None,
+        award_date_gte: str | None = None,
+        award_date_lte: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        commercial_item_acquisition_procedures: str | Sequence[str] | None = None,
+        expiring_gte: str | None = None,
+        expiring_lte: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        idv_type: str | None = None,
+        idv_key: str | Sequence[str] | None = None,
+        last_date_to_order_gte: str | None = None,
+        last_date_to_order_lte: str | None = None,
+        naics: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        piid: str | None = None,
+        pop_start_date_gte: str | None = None,
+        pop_start_date_lte: str | None = None,
+        psc: str | Sequence[str] | None = None,
+        recipient: str | None = None,
+        search: str | None = None,
+        set_aside: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
+        exact: bool = False,
         **filters: Any,
     ) -> PaginatedResponse:
-        """List child IDVs under an IDV (`/api/idvs/{key}/idvs/`)."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        """List child IDVs under an IDV (`/api/idvs/{key}/idvs/`).
+
+        Every filter is a keyword-only argument under its API name, except `idv_key`, the child IDV key, which goes out as `key`.
+        Pass `exact=True` for an exact `count`: a filtered list past 10,000 matches otherwise reports an estimate (`count_type == "approximate"`) that is only a lower bound.
+
+        Extra keyword arguments still pass through as query params; a named argument wins on a clash.
+        """
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
 
-        if shape is None:
-            shape = ShapeConfig.IDVS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        params.update({k: v for k, v in filters.items() if v is not None})
+        params.update(_passthrough("list_idv_child_idvs", filters))
+        for name, val in (
+            ("award_date", award_date),
+            ("award_date_gte", award_date_gte),
+            ("award_date_lte", award_date_lte),
+            ("awarding_agency", _pipe(awarding_agency)),
+            (
+                "commercial_item_acquisition_procedures",
+                _pipe(commercial_item_acquisition_procedures),
+            ),
+            ("expiring_gte", expiring_gte),
+            ("expiring_lte", expiring_lte),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", _pipe(funding_agency)),
+            ("idv_type", idv_type),
+            ("key", _pipe(idv_key)),
+            ("last_date_to_order_gte", last_date_to_order_gte),
+            ("last_date_to_order_lte", last_date_to_order_lte),
+            ("naics", _pipe(naics)),
+            ("ordering", _comma(ordering)),
+            ("piid", piid),
+            ("pop_start_date_gte", pop_start_date_gte),
+            ("pop_start_date_lte", pop_start_date_lte),
+            ("psc", _pipe(psc)),
+            ("recipient", recipient),
+            ("search", search),
+            ("set_aside", _pipe(set_aside)),
+            ("uei", _pipe(uei)),
+        ):
+            if val is not None:
+                params[name] = val
+        if exact:
+            params["exact"] = "true"
 
         data = self._get(f"/api/idvs/{key}/idvs/", params)
         raw_results = data.get("results") or []
@@ -1243,36 +1745,37 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
+    iterate_idv_child_idvs = _iterator(list_idv_child_idvs, "cursor")
+
     def list_idv_transactions(
-        self, key: str, limit: int = 100, cursor: str | None = None, *, page: int | None = None
-    ) -> PaginatedResponse:
-        """List transactions for an IDV (`/api/idvs/{key}/transactions/`).
+        self, key: str, limit: int = 100, *, page: int | None = None
+    ) -> PaginatedResponse[AwardTransaction]:
+        """List transactions for an IDV (`/api/idvs/{key}/transactions/`), each an `AwardTransaction`.
 
         Args:
             key: IDV key
             limit: Results per page (max 500)
-            cursor: Deprecated and ignored: transactions page by number, so pass `page` instead
             page: Page number, starting at 1; omitted, the API returns page 1
         """
-        _warn_ignored_transaction_params("list_idv_transactions", cursor=cursor)
-        params: dict[str, Any] = {"limit": min(limit, 500)}
+        params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
         data = self._get(f"/api/idvs/{key}/transactions/", params)
+        results = self._unshaped_rows(data, AwardTransaction)
         return PaginatedResponse(
-            count=int(data.get("count") or len(data.get("results") or [])),
+            count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results") or [],
+            results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_idv_transactions = _iterator(list_idv_transactions, "page")
 
     def list_otas(
         self,
@@ -1285,62 +1788,57 @@ class TangoClient:
         award_date: str | None = None,
         award_date_gte: str | None = None,
         award_date_lte: str | None = None,
-        awarding_agency: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
         expiring_gte: str | None = None,
         expiring_lte: str | None = None,
         fiscal_year: int | None = None,
         fiscal_year_gte: int | None = None,
         fiscal_year_lte: int | None = None,
-        funding_agency: str | None = None,
-        ordering: str | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
         piid: str | None = None,
         pop_end_date_gte: str | None = None,
         pop_end_date_lte: str | None = None,
         pop_start_date_gte: str | None = None,
         pop_start_date_lte: str | None = None,
-        psc: str | None = None,
+        psc: str | Sequence[str] | None = None,
         recipient: str | None = None,
         search: str | None = None,
-        uei: str | None = None,
+        uei: str | Sequence[str] | None = None,
+        *,
+        key: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List OTAs (Other Transaction Agreements) (`/api/otas/`). Keyset pagination."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.OTAS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
-        for key, val in (
+        shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
             ("award_date_lte", award_date_lte),
-            ("awarding_agency", awarding_agency),
+            ("awarding_agency", _pipe(awarding_agency)),
             ("expiring_gte", expiring_gte),
             ("expiring_lte", expiring_lte),
             ("fiscal_year", fiscal_year),
             ("fiscal_year_gte", fiscal_year_gte),
             ("fiscal_year_lte", fiscal_year_lte),
-            ("funding_agency", funding_agency),
-            ("ordering", ordering),
+            ("funding_agency", _pipe(funding_agency)),
+            ("ordering", _comma(ordering)),
             ("piid", piid),
             ("pop_end_date_gte", pop_end_date_gte),
             ("pop_end_date_lte", pop_end_date_lte),
             ("pop_start_date_gte", pop_start_date_gte),
             ("pop_start_date_lte", pop_start_date_lte),
-            ("psc", psc),
+            ("psc", _pipe(psc)),
             ("recipient", recipient),
             ("search", search),
-            ("uei", uei),
+            ("uei", _pipe(uei)),
+            ("key", _pipe(key)),
         ):
             if val is not None:
-                params[key] = val
+                params[name] = val
         data = self._get("/api/otas/", params)
         raw_results = data.get("results") or []
         results = [
@@ -1354,9 +1852,10 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_otas = _iterator(list_otas, "cursor")
 
     def get_ota(
         self,
@@ -1368,16 +1867,8 @@ class TangoClient:
     ) -> Any:
         """Get a single OTA by key (`/api/otas/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.OTAS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/otas/{key}/", params)
         return self._parse_response_with_shape(data, shape, OTA, flat, flat_lists, joiner=joiner)
 
@@ -1392,62 +1883,57 @@ class TangoClient:
         award_date: str | None = None,
         award_date_gte: str | None = None,
         award_date_lte: str | None = None,
-        awarding_agency: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
         expiring_gte: str | None = None,
         expiring_lte: str | None = None,
         fiscal_year: int | None = None,
         fiscal_year_gte: int | None = None,
         fiscal_year_lte: int | None = None,
-        funding_agency: str | None = None,
-        ordering: str | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
         piid: str | None = None,
         pop_end_date_gte: str | None = None,
         pop_end_date_lte: str | None = None,
         pop_start_date_gte: str | None = None,
         pop_start_date_lte: str | None = None,
-        psc: str | None = None,
+        psc: str | Sequence[str] | None = None,
         recipient: str | None = None,
         search: str | None = None,
-        uei: str | None = None,
+        uei: str | Sequence[str] | None = None,
+        *,
+        key: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List OTIDVs (Other Transaction IDVs) (`/api/otidvs/`). Keyset pagination."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.OTIDVS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
-        for key, val in (
+        shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        for name, val in (
             ("award_date", award_date),
             ("award_date_gte", award_date_gte),
             ("award_date_lte", award_date_lte),
-            ("awarding_agency", awarding_agency),
+            ("awarding_agency", _pipe(awarding_agency)),
             ("expiring_gte", expiring_gte),
             ("expiring_lte", expiring_lte),
             ("fiscal_year", fiscal_year),
             ("fiscal_year_gte", fiscal_year_gte),
             ("fiscal_year_lte", fiscal_year_lte),
-            ("funding_agency", funding_agency),
-            ("ordering", ordering),
+            ("funding_agency", _pipe(funding_agency)),
+            ("ordering", _comma(ordering)),
             ("piid", piid),
             ("pop_end_date_gte", pop_end_date_gte),
             ("pop_end_date_lte", pop_end_date_lte),
             ("pop_start_date_gte", pop_start_date_gte),
             ("pop_start_date_lte", pop_start_date_lte),
-            ("psc", psc),
+            ("psc", _pipe(psc)),
             ("recipient", recipient),
             ("search", search),
-            ("uei", uei),
+            ("uei", _pipe(uei)),
+            ("key", _pipe(key)),
         ):
             if val is not None:
-                params[key] = val
+                params[name] = val
         data = self._get("/api/otidvs/", params)
         raw_results = data.get("results") or []
         results = [
@@ -1461,9 +1947,10 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_otidvs = _iterator(list_otidvs, "cursor")
 
     def get_otidv(
         self,
@@ -1475,16 +1962,8 @@ class TangoClient:
     ) -> Any:
         """Get a single OTIDV by key (`/api/otidvs/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.OTIDVS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/otidvs/{key}/", params)
         return self._parse_response_with_shape(data, shape, OTIDV, flat, flat_lists, joiner=joiner)
 
@@ -1497,39 +1976,79 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        award_date: str | None = None,
+        award_date_gte: str | None = None,
+        award_date_lte: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        expiring_gte: str | None = None,
+        expiring_lte: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        award_key: str | Sequence[str] | None = None,
+        piid: str | None = None,
+        pop_end_date_gte: str | None = None,
+        pop_end_date_lte: str | None = None,
+        pop_start_date_gte: str | None = None,
+        pop_start_date_lte: str | None = None,
+        psc: str | Sequence[str] | None = None,
+        recipient: str | None = None,
+        search: str | None = None,
+        uei: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
-        """List child awards under an OTIDV (`/api/otidvs/{key}/awards/`).
+        """List child awards under an OTIDV (`/api/otidvs/{key}/awards/`), which are OTAs; rows decode against the `OTA` schema.
 
         Args:
             key: The OTIDV key.
             limit: Results per page (max 100).
             cursor: Cursor token for keyset pagination.
-            shape: Response shape string (defaults to minimal contract shape).
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects using dot notation.
             flat_lists: If True, flatten arrays using indexed keys.
             joiner: Separator used when flattening.
             ordering: Server-side sort (prefix with '-' for descending).
+            award_key: Child award key, sent as `key`; join several with `|`.
+
+        The other keyword-only filters are `list_otas()`'s.
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
-            params["ordering"] = ordering
+            params["ordering"] = _comma(ordering)
+        for name, val in (
+            ("award_date", award_date),
+            ("award_date_gte", award_date_gte),
+            ("award_date_lte", award_date_lte),
+            ("awarding_agency", _pipe(awarding_agency)),
+            ("expiring_gte", expiring_gte),
+            ("expiring_lte", expiring_lte),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", _pipe(funding_agency)),
+            ("key", _pipe(award_key)),
+            ("piid", piid),
+            ("pop_end_date_gte", pop_end_date_gte),
+            ("pop_end_date_lte", pop_end_date_lte),
+            ("pop_start_date_gte", pop_start_date_gte),
+            ("pop_start_date_lte", pop_start_date_lte),
+            ("psc", _pipe(psc)),
+            ("recipient", recipient),
+            ("search", search),
+            ("uei", _pipe(uei)),
+        ):
+            if val is not None:
+                params[name] = val
         data = self._get(f"/api/otidvs/{key}/awards/", params)
         raw_results = data.get("results") or []
         results = [
-            self._parse_response_with_shape(obj, shape, Contract, flat, flat_lists, joiner=joiner)
+            self._parse_response_with_shape(obj, shape, OTA, flat, flat_lists, joiner=joiner)
             for obj in raw_results
         ]
         return PaginatedResponse(
@@ -1539,9 +2058,10 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
+
+    iterate_otidv_awards = _iterator(list_otidv_awards, "cursor")
 
     def list_subawards(
         self,
@@ -1551,43 +2071,39 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         award_key: str | None = None,
-        awarding_agency: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
         fiscal_year: int | None = None,
         fiscal_year_gte: int | None = None,
         fiscal_year_lte: int | None = None,
-        funding_agency: str | None = None,
-        ordering: str | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
         prime_uei: str | None = None,
-        recipient: str | None = None,
+        recipient: str | Sequence[str] | None = None,
         sub_uei: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """List subawards (`/api/subawards/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape is None:
-            shape = ShapeConfig.SUBAWARDS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for key, val in (
             ("award_key", award_key),
-            ("awarding_agency", awarding_agency),
+            ("awarding_agency", _pipe(awarding_agency)),
             ("fiscal_year", fiscal_year),
             ("fiscal_year_gte", fiscal_year_gte),
             ("fiscal_year_lte", fiscal_year_lte),
-            ("funding_agency", funding_agency),
-            ("ordering", ordering),
+            ("funding_agency", _pipe(funding_agency)),
+            ("ordering", _comma(ordering)),
             ("prime_uei", prime_uei),
-            ("recipient", recipient),
+            ("recipient", _pipe(recipient)),
             ("sub_uei", sub_uei),
         ):
             if val is not None:
                 params[key] = val
         data = self._get("/api/subawards/", params)
         results = [
-            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists)
+            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
             for obj in data.get("results", [])
         ]
         return PaginatedResponse(
@@ -1599,6 +2115,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_subawards = _iterator(list_subawards, "page")
+
     def get_subaward(
         self,
         key: str,
@@ -1609,19 +2127,455 @@ class TangoClient:
     ) -> Any:
         """Get a single subaward by key (`/api/subawards/{key}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SUBAWARDS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/subawards/{key}/", params)
         return self._parse_response_with_shape(
             data, shape, Subaward, flat, flat_lists, joiner=joiner
+        )
+
+    # ============================================================================
+    # Subgrants (subawards under financial-assistance primes)
+    # ============================================================================
+
+    def _list_subgrants(
+        self,
+        path: str,
+        *,
+        page: int,
+        limit: int,
+        shape: str | None,
+        flat: bool,
+        flat_lists: bool,
+        joiner: str,
+        assistance_listing: str | None,
+        award_key: str | None,
+        fain: str | None,
+        fiscal_year: int | None,
+        fiscal_year_gte: int | None,
+        fiscal_year_lte: int | None,
+        include_retired: bool | None,
+        key: str | None,
+        prime_assistance_group: str | None,
+        prime_uei: str | None,
+        recipient: str | None,
+        sub_uei: str | None,
+        ordering: str | None,
+    ) -> PaginatedResponse:
+        """Shared body of the subgrant lists, which differ only in the route; `key` filters by subgrant report UUID."""
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        shape = self._default_shape(shape, ShapeConfig.SUBGRANTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        for name, val in (
+            ("assistance_listing", assistance_listing),
+            ("award_key", award_key),
+            ("fain", fain),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("include_retired", include_retired),
+            ("key", key),
+            ("prime_assistance_group", prime_assistance_group),
+            ("prime_uei", prime_uei),
+            ("recipient", recipient),
+            ("sub_uei", sub_uei),
+            ("ordering", ordering),
+        ):
+            if val is not None:
+                params[name] = val
+        data = self._get(path, params)
+        results = [
+            self._parse_response_with_shape(obj, shape, Subgrant, flat, flat_lists, joiner=joiner)
+            for obj in (data.get("results") or [])
+        ]
+        return PaginatedResponse(
+            count=int(data.get("count") or len(results)),
+            next=data.get("next"),
+            count_type=data.get(_COUNT_TYPE_KEY),
+            previous=data.get("previous"),
+            results=results,
+            meta=data.get("meta"),
+        )
+
+    def list_subgrants(
+        self,
+        page: int = 1,
+        limit: int = 25,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+        *,
+        assistance_listing: str | None = None,
+        award_key: str | None = None,
+        fain: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        include_retired: bool | None = None,
+        key: str | Sequence[str] | None = None,
+        prime_assistance_group: str | Sequence[str] | None = None,
+        prime_uei: str | None = None,
+        recipient: str | Sequence[str] | None = None,
+        sub_uei: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+    ) -> PaginatedResponse:
+        """List subawards reported under financial-assistance prime awards (`/api/assistance/subgrants/`).
+
+        The API returns 400 for any query parameter it doesn't read.
+
+        Args:
+            page: Page number
+            limit: Results per page (max 100)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SUBGRANTS_MINIMAL` by default), and `""` sends none.
+            flat: If True, flatten nested objects in the shaped response
+            flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
+            assistance_listing: Assistance listing (CFDA) number or title text, matched as a substring of the prime's listings, e.g. `"12.300"`
+            award_key: Prime assistance award key
+            fain: Prime award FAIN (case-insensitive)
+            fiscal_year: Fiscal year (exact)
+            fiscal_year_gte: Fiscal year >=
+            fiscal_year_lte: Fiscal year <=
+            include_retired: If True, include reports USAspending has retired (`retired_at` set); lists hide them otherwise
+            key: Subgrant report UUID; a list ORs several
+            prime_assistance_group: The prime's assistance table: `grant`, `loan`, `direct_payment`, or `other`; a list ORs several
+            prime_uei: Prime recipient UEI
+            recipient: Search the subgrant recipient by name (at least 2 characters); a list ORs several names
+            sub_uei: Subgrant recipient UEI
+            ordering: `last_modified_date` or `-last_modified_date`
+        """
+        return self._list_subgrants(
+            "/api/assistance/subgrants/",
+            page=page,
+            limit=limit,
+            shape=shape,
+            flat=flat,
+            flat_lists=flat_lists,
+            joiner=joiner,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=_pipe(key),
+            prime_assistance_group=_pipe(prime_assistance_group),
+            prime_uei=prime_uei,
+            recipient=_pipe(recipient),
+            sub_uei=sub_uei,
+            ordering=_comma(ordering),
+        )
+
+    iterate_subgrants = _iterator(list_subgrants, "page")
+
+    def list_assistance_grant_subgrants(
+        self,
+        key: str,
+        page: int = 1,
+        limit: int = 25,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+        *,
+        assistance_listing: str | None = None,
+        award_key: str | None = None,
+        fain: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        include_retired: bool | None = None,
+        subgrant_key: str | Sequence[str] | None = None,
+        prime_assistance_group: str | Sequence[str] | None = None,
+        prime_uei: str | None = None,
+        recipient: str | Sequence[str] | None = None,
+        sub_uei: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+    ) -> PaginatedResponse:
+        """List the subgrants under one grant or cooperative agreement (`/api/assistance/grants/{key}/subgrants/`).
+
+        `key` is the prime assistance award key; a retired key still resolves.
+        Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID, which is sent as `key`.
+        """
+        if not key:
+            raise TangoValidationError("Award key is required")
+        return self._list_subgrants(
+            f"/api/assistance/grants/{quote(key, safe='')}/subgrants/",
+            page=page,
+            limit=limit,
+            shape=shape,
+            flat=flat,
+            flat_lists=flat_lists,
+            joiner=joiner,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=_pipe(subgrant_key),
+            prime_assistance_group=_pipe(prime_assistance_group),
+            prime_uei=prime_uei,
+            recipient=_pipe(recipient),
+            sub_uei=sub_uei,
+            ordering=_comma(ordering),
+        )
+
+    iterate_assistance_grant_subgrants = _iterator(list_assistance_grant_subgrants, "page")
+
+    def list_assistance_loan_subgrants(
+        self,
+        key: str,
+        page: int = 1,
+        limit: int = 25,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+        *,
+        assistance_listing: str | None = None,
+        award_key: str | None = None,
+        fain: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        include_retired: bool | None = None,
+        subgrant_key: str | Sequence[str] | None = None,
+        prime_assistance_group: str | Sequence[str] | None = None,
+        prime_uei: str | None = None,
+        recipient: str | Sequence[str] | None = None,
+        sub_uei: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+    ) -> PaginatedResponse:
+        """List the subgrants under one loan (`/api/assistance/loans/{key}/subgrants/`).
+
+        `key` is the prime assistance award key; a retired key still resolves.
+        Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID, which is sent as `key`.
+        """
+        if not key:
+            raise TangoValidationError("Award key is required")
+        return self._list_subgrants(
+            f"/api/assistance/loans/{quote(key, safe='')}/subgrants/",
+            page=page,
+            limit=limit,
+            shape=shape,
+            flat=flat,
+            flat_lists=flat_lists,
+            joiner=joiner,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=_pipe(subgrant_key),
+            prime_assistance_group=_pipe(prime_assistance_group),
+            prime_uei=prime_uei,
+            recipient=_pipe(recipient),
+            sub_uei=sub_uei,
+            ordering=_comma(ordering),
+        )
+
+    iterate_assistance_loan_subgrants = _iterator(list_assistance_loan_subgrants, "page")
+
+    def list_assistance_direct_payment_subgrants(
+        self,
+        key: str,
+        page: int = 1,
+        limit: int = 25,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+        *,
+        assistance_listing: str | None = None,
+        award_key: str | None = None,
+        fain: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        include_retired: bool | None = None,
+        subgrant_key: str | Sequence[str] | None = None,
+        prime_assistance_group: str | Sequence[str] | None = None,
+        prime_uei: str | None = None,
+        recipient: str | Sequence[str] | None = None,
+        sub_uei: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+    ) -> PaginatedResponse:
+        """List the subgrants under one direct payment (`/api/assistance/direct_payments/{key}/subgrants/`).
+
+        `key` is the prime assistance award key; a retired key still resolves.
+        Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID, which is sent as `key`.
+        """
+        if not key:
+            raise TangoValidationError("Award key is required")
+        return self._list_subgrants(
+            f"/api/assistance/direct_payments/{quote(key, safe='')}/subgrants/",
+            page=page,
+            limit=limit,
+            shape=shape,
+            flat=flat,
+            flat_lists=flat_lists,
+            joiner=joiner,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=_pipe(subgrant_key),
+            prime_assistance_group=_pipe(prime_assistance_group),
+            prime_uei=prime_uei,
+            recipient=_pipe(recipient),
+            sub_uei=sub_uei,
+            ordering=_comma(ordering),
+        )
+
+    iterate_assistance_direct_payment_subgrants = _iterator(
+        list_assistance_direct_payment_subgrants, "page"
+    )
+
+    def list_assistance_other_subgrants(
+        self,
+        key: str,
+        page: int = 1,
+        limit: int = 25,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+        *,
+        assistance_listing: str | None = None,
+        award_key: str | None = None,
+        fain: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        include_retired: bool | None = None,
+        subgrant_key: str | Sequence[str] | None = None,
+        prime_assistance_group: str | Sequence[str] | None = None,
+        prime_uei: str | None = None,
+        recipient: str | Sequence[str] | None = None,
+        sub_uei: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+    ) -> PaginatedResponse:
+        """List the subgrants under one other assistance award (`/api/assistance/other/{key}/subgrants/`).
+
+        `key` is the prime assistance award key; a retired key still resolves.
+        Every other argument is `list_subgrants()`'s, except `subgrant_key`, the subgrant report UUID, which is sent as `key`.
+        """
+        if not key:
+            raise TangoValidationError("Award key is required")
+        return self._list_subgrants(
+            f"/api/assistance/other/{quote(key, safe='')}/subgrants/",
+            page=page,
+            limit=limit,
+            shape=shape,
+            flat=flat,
+            flat_lists=flat_lists,
+            joiner=joiner,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=_pipe(subgrant_key),
+            prime_assistance_group=_pipe(prime_assistance_group),
+            prime_uei=prime_uei,
+            recipient=_pipe(recipient),
+            sub_uei=sub_uei,
+            ordering=_comma(ordering),
+        )
+
+    iterate_assistance_other_subgrants = _iterator(list_assistance_other_subgrants, "page")
+
+    def list_entity_subgrants(
+        self,
+        uei: str,
+        page: int = 1,
+        limit: int = 25,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+        *,
+        assistance_listing: str | None = None,
+        award_key: str | None = None,
+        fain: str | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        include_retired: bool | None = None,
+        key: str | Sequence[str] | None = None,
+        prime_assistance_group: str | Sequence[str] | None = None,
+        prime_uei: str | None = None,
+        recipient: str | Sequence[str] | None = None,
+        sub_uei: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+    ) -> PaginatedResponse:
+        """List the subgrants an entity received (`/api/entities/{uei}/subgrants/`).
+
+        `uei` is the subgrant recipient's UEI. Every other argument is `list_subgrants()`'s.
+        """
+        if not uei:
+            raise TangoValidationError("UEI is required")
+        return self._list_subgrants(
+            f"/api/entities/{quote(uei, safe='')}/subgrants/",
+            page=page,
+            limit=limit,
+            shape=shape,
+            flat=flat,
+            flat_lists=flat_lists,
+            joiner=joiner,
+            assistance_listing=assistance_listing,
+            award_key=award_key,
+            fain=fain,
+            fiscal_year=fiscal_year,
+            fiscal_year_gte=fiscal_year_gte,
+            fiscal_year_lte=fiscal_year_lte,
+            include_retired=include_retired,
+            key=_pipe(key),
+            prime_assistance_group=_pipe(prime_assistance_group),
+            prime_uei=prime_uei,
+            recipient=_pipe(recipient),
+            sub_uei=sub_uei,
+            ordering=_comma(ordering),
+        )
+
+    iterate_entity_subgrants = _iterator(list_entity_subgrants, "page")
+
+    def get_subgrant(
+        self,
+        key: str,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Any:
+        """Get one subgrant by its report UUID (`/api/assistance/subgrants/{key}/`). A retired report is returned too, with `retired_at` set.
+
+        Args:
+            key: The subgrant report UUID
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SUBGRANTS_MINIMAL` by default), and `""` sends none.
+            flat: If True, flatten nested objects in the shaped response
+            flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
+        """
+        if not key:
+            raise TangoValidationError("Subgrant key is required")
+        params: dict[str, Any] = {}
+        shape = self._default_shape(shape, ShapeConfig.SUBGRANTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/assistance/subgrants/{quote(key, safe='')}/", params)
+        return self._parse_response_with_shape(
+            data, shape, Subgrant, flat, flat_lists, joiner=joiner
         )
 
     # ============================================================================
@@ -1642,19 +2596,11 @@ class TangoClient:
         **filters: Any,
     ) -> PaginatedResponse:
         """Shared body of the four `list_assistance_*` methods, which differ only in the route."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.ASSISTANCE_AWARDS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.ASSISTANCE_AWARDS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         params.update({k: v for k, v in filters.items() if v is not None})
         if exact:
             params["exact"] = "true"
@@ -1689,32 +2635,50 @@ class TangoClient:
         if not key:
             raise TangoValidationError("Award key is required")
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.ASSISTANCE_AWARDS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.ASSISTANCE_AWARDS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/assistance/{segment}/{quote(key, safe='')}/", params)
         return self._parse_response_with_shape(
             data, shape, AssistanceAward, flat, flat_lists, joiner=joiner
         )
 
-    def _list_assistance_award_rows(
-        self, segment: str, key: str, sub_route: str, *, page: int, limit: int
-    ) -> PaginatedResponse[dict[str, Any]]:
-        """An award's `/transactions/` or `/listings/` page. These sub-routes take no shape, so rows come back as plain dicts."""
+    def _reference_rows[R: ShapedModel](
+        self, rows: list[Any], row_type: type[R], shape: str | None, flat: bool, joiner: str
+    ) -> list[Any]:
+        """A reference route's rows: the dicts the API sent when a `shape` went out, `""` included, else each a `row_type` record, unflattened first when `flat` is True."""
+        return [self._reference_row(row, row_type, shape, flat, joiner) for row in rows]
+
+    def _reference_row[R: ShapedModel](
+        self, data: dict[str, Any], row_type: type[R], shape: str | None, flat: bool, joiner: str
+    ) -> R | dict[str, Any]:
+        """One reference record: the dict the API sent when a `shape` went out, `""` included, else a `row_type` with every key the API sent."""
+        if shape is not None:
+            return data
+        if flat:
+            data = self._unflatten_response(data, joiner=joiner)
+        return self._model_factory.create_unshaped_instance(data, row_type, row_type)
+
+    def _unshaped_rows[R: ShapedModel](self, data: dict[str, Any], row_type: type[R]) -> list[R]:
+        """A page's `results` from a route the API doesn't shape, each decoded as `row_type` with every key the API sent."""
+        return [
+            self._model_factory.create_unshaped_instance(row, row_type, row_type)
+            for row in (data.get("results") or [])
+        ]
+
+    def _list_assistance_award_rows[R: AssistanceTransaction | AssistanceAwardListing](
+        self, segment: str, key: str, sub_route: str, row_type: type[R], *, page: int, limit: int
+    ) -> PaginatedResponse[R]:
+        """An award's `/transactions/` or `/listings/` page, each row decoded as `row_type` with every key the API sent."""
         if not key:
             raise TangoValidationError("Award key is required")
         data = self._get(
             f"/api/assistance/{segment}/{quote(key, safe='')}/{sub_route}/",
             {"page": page, "limit": limit},
         )
-        results = data.get("results") or []
+        results = [
+            self._model_factory.create_unshaped_instance(row, row_type, row_type)
+            for row in (data.get("results") or [])
+        ]
         return PaginatedResponse(
             count=int(data.get("count") or len(results)),
             next=data.get("next"),
@@ -1732,20 +2696,20 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        key: str | None = None,
-        fain: str | None = None,
-        uri: str | None = None,
-        uei: str | None = None,
-        recipient: str | None = None,
+        key: str | Sequence[str] | None = None,
+        fain: str | Sequence[str] | None = None,
+        uri: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
+        recipient: str | Sequence[str] | None = None,
         search: str | None = None,
-        awarding_agency: str | None = None,
-        funding_agency: str | None = None,
-        cfda_number: str | None = None,
-        assistance_type: str | None = None,
-        record_type: str | None = None,
-        business_funds_indicator: str | None = None,
-        disaster_emergency_fund_code: str | None = None,
-        funding_opportunity_number: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        cfda_number: str | Sequence[str] | None = None,
+        assistance_type: str | Sequence[str] | None = None,
+        record_type: str | Sequence[str] | None = None,
+        business_funds_indicator: str | Sequence[str] | None = None,
+        disaster_emergency_fund_code: str | Sequence[str] | None = None,
+        funding_opportunity_number: str | Sequence[str] | None = None,
         award_date: str | None = None,
         award_date_gte: str | None = None,
         award_date_lte: str | None = None,
@@ -1756,12 +2720,12 @@ class TangoClient:
         pop_start_date_lte: str | None = None,
         pop_end_date_gte: str | None = None,
         pop_end_date_lte: str | None = None,
-        pop_state: str | None = None,
-        pop_country: str | None = None,
-        pop_zip: str | None = None,
+        pop_state: str | Sequence[str] | None = None,
+        pop_country: str | Sequence[str] | None = None,
+        pop_zip: str | Sequence[str] | None = None,
         obligated_gte: float | str | None = None,
         obligated_lte: float | str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         *,
         exact: bool = False,
     ) -> PaginatedResponse:
@@ -1774,7 +2738,7 @@ class TangoClient:
         Args:
             cursor: Cursor token from a previous response's ``cursor``; omit for the first page
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to ``ShapeConfig.ASSISTANCE_AWARDS_MINIMAL``, the API's own default)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.ASSISTANCE_AWARDS_MINIMAL` by default, the API's own default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
             joiner: Separator for flattened keys when ``flat`` is True
@@ -1782,7 +2746,7 @@ class TangoClient:
             fain: Federal Award Identification Number (exact). OR several with ``|``
             uri: Unique Record Identifier, carried by aggregate records (exact). OR several with ``|``
             uei: Recipient UEI (exact). OR several with ``|``
-            recipient: Recipient name or UEI. Each term matches the recipients closest to it by name; a term under three characters returns 400. OR several with ``|``
+            recipient: Recipient name or UEI. Each term matches the recipients closest to it by name; a term under three characters returns 400. A list ORs several
             search: Full-text search over identifiers, recipient names, assistance listing titles and descriptions, web-search style
             awarding_agency: Awarding agency (code, name or abbreviation). OR several with ``|``
             funding_agency: Funding agency or department, matched like ``awarding_agency``. OR several with ``|``
@@ -1823,20 +2787,20 @@ class TangoClient:
             flat_lists=flat_lists,
             joiner=joiner,
             exact=exact,
-            key=key,
-            fain=fain,
-            uri=uri,
-            uei=uei,
-            recipient=recipient,
+            key=_pipe(key),
+            fain=_pipe(fain),
+            uri=_pipe(uri),
+            uei=_pipe(uei),
+            recipient=_pipe(recipient),
             search=search,
-            awarding_agency=awarding_agency,
-            funding_agency=funding_agency,
-            cfda_number=cfda_number,
-            assistance_type=assistance_type,
-            record_type=record_type,
-            business_funds_indicator=business_funds_indicator,
-            disaster_emergency_fund_code=disaster_emergency_fund_code,
-            funding_opportunity_number=funding_opportunity_number,
+            awarding_agency=_pipe(awarding_agency),
+            funding_agency=_pipe(funding_agency),
+            cfda_number=_pipe(cfda_number),
+            assistance_type=_pipe(assistance_type),
+            record_type=_pipe(record_type),
+            business_funds_indicator=_pipe(business_funds_indicator),
+            disaster_emergency_fund_code=_pipe(disaster_emergency_fund_code),
+            funding_opportunity_number=_pipe(funding_opportunity_number),
             award_date=award_date,
             award_date_gte=award_date_gte,
             award_date_lte=award_date_lte,
@@ -1847,13 +2811,15 @@ class TangoClient:
             pop_start_date_lte=pop_start_date_lte,
             pop_end_date_gte=pop_end_date_gte,
             pop_end_date_lte=pop_end_date_lte,
-            pop_state=pop_state,
-            pop_country=pop_country,
-            pop_zip=pop_zip,
+            pop_state=_pipe(pop_state),
+            pop_country=_pipe(pop_country),
+            pop_zip=_pipe(pop_zip),
             obligated_gte=obligated_gte,
             obligated_lte=obligated_lte,
-            ordering=ordering,
+            ordering=_comma(ordering),
         )
+
+    iterate_assistance_grants = _iterator(list_assistance_grants, "cursor")
 
     def get_assistance_grant(
         self,
@@ -1874,25 +2840,31 @@ class TangoClient:
 
     def list_assistance_grant_transactions(
         self, key: str, page: int = 1, limit: int = 100
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/grants/{key}/transactions/`).
 
-        Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "grants", key, "transactions", page=page, limit=min(limit, 500)
+            "grants", key, "transactions", AssistanceTransaction, page=page, limit=limit
         )
+
+    iterate_assistance_grant_transactions = _iterator(list_assistance_grant_transactions, "page")
 
     def list_assistance_grant_listings(
         self, key: str, page: int = 1, limit: int = 10
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/grants/{key}/listings/`).
 
-        Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "grants", key, "listings", page=page, limit=min(limit, 100)
+            "grants", key, "listings", AssistanceAwardListing, page=page, limit=limit
         )
+
+    iterate_assistance_grant_listings = _iterator(list_assistance_grant_listings, "page")
 
     def list_assistance_loans(
         self,
@@ -1902,20 +2874,20 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        key: str | None = None,
-        fain: str | None = None,
-        uri: str | None = None,
-        uei: str | None = None,
-        recipient: str | None = None,
+        key: str | Sequence[str] | None = None,
+        fain: str | Sequence[str] | None = None,
+        uri: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
+        recipient: str | Sequence[str] | None = None,
         search: str | None = None,
-        awarding_agency: str | None = None,
-        funding_agency: str | None = None,
-        cfda_number: str | None = None,
-        assistance_type: str | None = None,
-        record_type: str | None = None,
-        business_funds_indicator: str | None = None,
-        disaster_emergency_fund_code: str | None = None,
-        funding_opportunity_number: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        cfda_number: str | Sequence[str] | None = None,
+        assistance_type: str | Sequence[str] | None = None,
+        record_type: str | Sequence[str] | None = None,
+        business_funds_indicator: str | Sequence[str] | None = None,
+        disaster_emergency_fund_code: str | Sequence[str] | None = None,
+        funding_opportunity_number: str | Sequence[str] | None = None,
         award_date: str | None = None,
         award_date_gte: str | None = None,
         award_date_lte: str | None = None,
@@ -1926,12 +2898,12 @@ class TangoClient:
         pop_start_date_lte: str | None = None,
         pop_end_date_gte: str | None = None,
         pop_end_date_lte: str | None = None,
-        pop_state: str | None = None,
-        pop_country: str | None = None,
-        pop_zip: str | None = None,
+        pop_state: str | Sequence[str] | None = None,
+        pop_country: str | Sequence[str] | None = None,
+        pop_zip: str | Sequence[str] | None = None,
         obligated_gte: float | str | None = None,
         obligated_lte: float | str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         *,
         exact: bool = False,
     ) -> PaginatedResponse:
@@ -1951,20 +2923,20 @@ class TangoClient:
             flat_lists=flat_lists,
             joiner=joiner,
             exact=exact,
-            key=key,
-            fain=fain,
-            uri=uri,
-            uei=uei,
-            recipient=recipient,
+            key=_pipe(key),
+            fain=_pipe(fain),
+            uri=_pipe(uri),
+            uei=_pipe(uei),
+            recipient=_pipe(recipient),
             search=search,
-            awarding_agency=awarding_agency,
-            funding_agency=funding_agency,
-            cfda_number=cfda_number,
-            assistance_type=assistance_type,
-            record_type=record_type,
-            business_funds_indicator=business_funds_indicator,
-            disaster_emergency_fund_code=disaster_emergency_fund_code,
-            funding_opportunity_number=funding_opportunity_number,
+            awarding_agency=_pipe(awarding_agency),
+            funding_agency=_pipe(funding_agency),
+            cfda_number=_pipe(cfda_number),
+            assistance_type=_pipe(assistance_type),
+            record_type=_pipe(record_type),
+            business_funds_indicator=_pipe(business_funds_indicator),
+            disaster_emergency_fund_code=_pipe(disaster_emergency_fund_code),
+            funding_opportunity_number=_pipe(funding_opportunity_number),
             award_date=award_date,
             award_date_gte=award_date_gte,
             award_date_lte=award_date_lte,
@@ -1975,13 +2947,15 @@ class TangoClient:
             pop_start_date_lte=pop_start_date_lte,
             pop_end_date_gte=pop_end_date_gte,
             pop_end_date_lte=pop_end_date_lte,
-            pop_state=pop_state,
-            pop_country=pop_country,
-            pop_zip=pop_zip,
+            pop_state=_pipe(pop_state),
+            pop_country=_pipe(pop_country),
+            pop_zip=_pipe(pop_zip),
             obligated_gte=obligated_gte,
             obligated_lte=obligated_lte,
-            ordering=ordering,
+            ordering=_comma(ordering),
         )
+
+    iterate_assistance_loans = _iterator(list_assistance_loans, "cursor")
 
     def get_assistance_loan(
         self,
@@ -2002,25 +2976,31 @@ class TangoClient:
 
     def list_assistance_loan_transactions(
         self, key: str, page: int = 1, limit: int = 100
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/loans/{key}/transactions/`).
 
-        Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "loans", key, "transactions", page=page, limit=min(limit, 500)
+            "loans", key, "transactions", AssistanceTransaction, page=page, limit=limit
         )
+
+    iterate_assistance_loan_transactions = _iterator(list_assistance_loan_transactions, "page")
 
     def list_assistance_loan_listings(
         self, key: str, page: int = 1, limit: int = 10
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/loans/{key}/listings/`).
 
-        Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "loans", key, "listings", page=page, limit=min(limit, 100)
+            "loans", key, "listings", AssistanceAwardListing, page=page, limit=limit
         )
+
+    iterate_assistance_loan_listings = _iterator(list_assistance_loan_listings, "page")
 
     def list_assistance_direct_payments(
         self,
@@ -2030,20 +3010,20 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        key: str | None = None,
-        fain: str | None = None,
-        uri: str | None = None,
-        uei: str | None = None,
-        recipient: str | None = None,
+        key: str | Sequence[str] | None = None,
+        fain: str | Sequence[str] | None = None,
+        uri: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
+        recipient: str | Sequence[str] | None = None,
         search: str | None = None,
-        awarding_agency: str | None = None,
-        funding_agency: str | None = None,
-        cfda_number: str | None = None,
-        assistance_type: str | None = None,
-        record_type: str | None = None,
-        business_funds_indicator: str | None = None,
-        disaster_emergency_fund_code: str | None = None,
-        funding_opportunity_number: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        cfda_number: str | Sequence[str] | None = None,
+        assistance_type: str | Sequence[str] | None = None,
+        record_type: str | Sequence[str] | None = None,
+        business_funds_indicator: str | Sequence[str] | None = None,
+        disaster_emergency_fund_code: str | Sequence[str] | None = None,
+        funding_opportunity_number: str | Sequence[str] | None = None,
         award_date: str | None = None,
         award_date_gte: str | None = None,
         award_date_lte: str | None = None,
@@ -2054,12 +3034,12 @@ class TangoClient:
         pop_start_date_lte: str | None = None,
         pop_end_date_gte: str | None = None,
         pop_end_date_lte: str | None = None,
-        pop_state: str | None = None,
-        pop_country: str | None = None,
-        pop_zip: str | None = None,
+        pop_state: str | Sequence[str] | None = None,
+        pop_country: str | Sequence[str] | None = None,
+        pop_zip: str | Sequence[str] | None = None,
         obligated_gte: float | str | None = None,
         obligated_lte: float | str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         *,
         exact: bool = False,
     ) -> PaginatedResponse:
@@ -2079,20 +3059,20 @@ class TangoClient:
             flat_lists=flat_lists,
             joiner=joiner,
             exact=exact,
-            key=key,
-            fain=fain,
-            uri=uri,
-            uei=uei,
-            recipient=recipient,
+            key=_pipe(key),
+            fain=_pipe(fain),
+            uri=_pipe(uri),
+            uei=_pipe(uei),
+            recipient=_pipe(recipient),
             search=search,
-            awarding_agency=awarding_agency,
-            funding_agency=funding_agency,
-            cfda_number=cfda_number,
-            assistance_type=assistance_type,
-            record_type=record_type,
-            business_funds_indicator=business_funds_indicator,
-            disaster_emergency_fund_code=disaster_emergency_fund_code,
-            funding_opportunity_number=funding_opportunity_number,
+            awarding_agency=_pipe(awarding_agency),
+            funding_agency=_pipe(funding_agency),
+            cfda_number=_pipe(cfda_number),
+            assistance_type=_pipe(assistance_type),
+            record_type=_pipe(record_type),
+            business_funds_indicator=_pipe(business_funds_indicator),
+            disaster_emergency_fund_code=_pipe(disaster_emergency_fund_code),
+            funding_opportunity_number=_pipe(funding_opportunity_number),
             award_date=award_date,
             award_date_gte=award_date_gte,
             award_date_lte=award_date_lte,
@@ -2103,13 +3083,15 @@ class TangoClient:
             pop_start_date_lte=pop_start_date_lte,
             pop_end_date_gte=pop_end_date_gte,
             pop_end_date_lte=pop_end_date_lte,
-            pop_state=pop_state,
-            pop_country=pop_country,
-            pop_zip=pop_zip,
+            pop_state=_pipe(pop_state),
+            pop_country=_pipe(pop_country),
+            pop_zip=_pipe(pop_zip),
             obligated_gte=obligated_gte,
             obligated_lte=obligated_lte,
-            ordering=ordering,
+            ordering=_comma(ordering),
         )
+
+    iterate_assistance_direct_payments = _iterator(list_assistance_direct_payments, "cursor")
 
     def get_assistance_direct_payment(
         self,
@@ -2130,25 +3112,35 @@ class TangoClient:
 
     def list_assistance_direct_payment_transactions(
         self, key: str, page: int = 1, limit: int = 100
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/direct_payments/{key}/transactions/`).
 
-        Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "direct_payments", key, "transactions", page=page, limit=min(limit, 500)
+            "direct_payments", key, "transactions", AssistanceTransaction, page=page, limit=limit
         )
+
+    iterate_assistance_direct_payment_transactions = _iterator(
+        list_assistance_direct_payment_transactions, "page"
+    )
 
     def list_assistance_direct_payment_listings(
         self, key: str, page: int = 1, limit: int = 10
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/direct_payments/{key}/listings/`).
 
-        Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "direct_payments", key, "listings", page=page, limit=min(limit, 100)
+            "direct_payments", key, "listings", AssistanceAwardListing, page=page, limit=limit
         )
+
+    iterate_assistance_direct_payment_listings = _iterator(
+        list_assistance_direct_payment_listings, "page"
+    )
 
     def list_assistance_other(
         self,
@@ -2158,20 +3150,20 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        key: str | None = None,
-        fain: str | None = None,
-        uri: str | None = None,
-        uei: str | None = None,
-        recipient: str | None = None,
+        key: str | Sequence[str] | None = None,
+        fain: str | Sequence[str] | None = None,
+        uri: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
+        recipient: str | Sequence[str] | None = None,
         search: str | None = None,
-        awarding_agency: str | None = None,
-        funding_agency: str | None = None,
-        cfda_number: str | None = None,
-        assistance_type: str | None = None,
-        record_type: str | None = None,
-        business_funds_indicator: str | None = None,
-        disaster_emergency_fund_code: str | None = None,
-        funding_opportunity_number: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        cfda_number: str | Sequence[str] | None = None,
+        assistance_type: str | Sequence[str] | None = None,
+        record_type: str | Sequence[str] | None = None,
+        business_funds_indicator: str | Sequence[str] | None = None,
+        disaster_emergency_fund_code: str | Sequence[str] | None = None,
+        funding_opportunity_number: str | Sequence[str] | None = None,
         award_date: str | None = None,
         award_date_gte: str | None = None,
         award_date_lte: str | None = None,
@@ -2182,12 +3174,12 @@ class TangoClient:
         pop_start_date_lte: str | None = None,
         pop_end_date_gte: str | None = None,
         pop_end_date_lte: str | None = None,
-        pop_state: str | None = None,
-        pop_country: str | None = None,
-        pop_zip: str | None = None,
+        pop_state: str | Sequence[str] | None = None,
+        pop_country: str | Sequence[str] | None = None,
+        pop_zip: str | Sequence[str] | None = None,
         obligated_gte: float | str | None = None,
         obligated_lte: float | str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         *,
         exact: bool = False,
     ) -> PaginatedResponse:
@@ -2207,20 +3199,20 @@ class TangoClient:
             flat_lists=flat_lists,
             joiner=joiner,
             exact=exact,
-            key=key,
-            fain=fain,
-            uri=uri,
-            uei=uei,
-            recipient=recipient,
+            key=_pipe(key),
+            fain=_pipe(fain),
+            uri=_pipe(uri),
+            uei=_pipe(uei),
+            recipient=_pipe(recipient),
             search=search,
-            awarding_agency=awarding_agency,
-            funding_agency=funding_agency,
-            cfda_number=cfda_number,
-            assistance_type=assistance_type,
-            record_type=record_type,
-            business_funds_indicator=business_funds_indicator,
-            disaster_emergency_fund_code=disaster_emergency_fund_code,
-            funding_opportunity_number=funding_opportunity_number,
+            awarding_agency=_pipe(awarding_agency),
+            funding_agency=_pipe(funding_agency),
+            cfda_number=_pipe(cfda_number),
+            assistance_type=_pipe(assistance_type),
+            record_type=_pipe(record_type),
+            business_funds_indicator=_pipe(business_funds_indicator),
+            disaster_emergency_fund_code=_pipe(disaster_emergency_fund_code),
+            funding_opportunity_number=_pipe(funding_opportunity_number),
             award_date=award_date,
             award_date_gte=award_date_gte,
             award_date_lte=award_date_lte,
@@ -2231,13 +3223,15 @@ class TangoClient:
             pop_start_date_lte=pop_start_date_lte,
             pop_end_date_gte=pop_end_date_gte,
             pop_end_date_lte=pop_end_date_lte,
-            pop_state=pop_state,
-            pop_country=pop_country,
-            pop_zip=pop_zip,
+            pop_state=_pipe(pop_state),
+            pop_country=_pipe(pop_country),
+            pop_zip=_pipe(pop_zip),
             obligated_gte=obligated_gte,
             obligated_lte=obligated_lte,
-            ordering=ordering,
+            ordering=_comma(ordering),
         )
+
+    iterate_assistance_other = _iterator(list_assistance_other, "cursor")
 
     def get_assistance_other(
         self,
@@ -2258,25 +3252,31 @@ class TangoClient:
 
     def list_assistance_other_transactions(
         self, key: str, page: int = 1, limit: int = 100
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceTransaction]:
         """List an award's transactions, latest first (`/api/assistance/other/{key}/transactions/`).
 
-        Page-number pagination, max ``limit`` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 500. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceTransaction`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "other", key, "transactions", page=page, limit=min(limit, 500)
+            "other", key, "transactions", AssistanceTransaction, page=page, limit=limit
         )
+
+    iterate_assistance_other_transactions = _iterator(list_assistance_other_transactions, "page")
 
     def list_assistance_other_listings(
         self, key: str, page: int = 1, limit: int = 10
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> PaginatedResponse[AssistanceAwardListing]:
         """List an award's money by assistance listing (CFDA), primary listing first (`/api/assistance/other/{key}/listings/`).
 
-        Page-number pagination, max ``limit`` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Page-number pagination, max `limit` 100. Accepts a retired key; a key that names no award returns an empty page.
+        Each row is an `AssistanceAwardListing`, a dict with typed attribute access that keeps every key the API sent.
         """
         return self._list_assistance_award_rows(
-            "other", key, "listings", page=page, limit=min(limit, 100)
+            "other", key, "listings", AssistanceAwardListing, page=page, limit=limit
         )
+
+    iterate_assistance_other_listings = _iterator(list_assistance_other_listings, "page")
 
     # ============================================================================
     # GSA eLibrary Contracts
@@ -2292,34 +3292,26 @@ class TangoClient:
         joiner: str = ".",
         contract_number: str | None = None,
         key: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         piid: str | None = None,
         schedule: str | None = None,
-        search: str | None = None,
-        sin: str | None = None,
-        uei: str | None = None,
+        search: str | Sequence[str] | None = None,
+        sin: str | Sequence[str] | None = None,
+        uei: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List GSA eLibrary contracts (`/api/gsa_elibrary_contracts/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape is None:
-            shape = ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        shape = self._default_shape(shape, ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for k, val in (
             ("contract_number", contract_number),
             ("key", key),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
             ("piid", piid),
             ("schedule", schedule),
-            ("search", search),
-            ("sin", sin),
-            ("uei", uei),
+            ("search", _pipe(search)),
+            ("sin", _pipe(sin)),
+            ("uei", _pipe(uei)),
         ):
             if val is not None:
                 params[k] = val
@@ -2339,6 +3331,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_gsa_elibrary_contracts = _iterator(list_gsa_elibrary_contracts, "page")
+
     def get_gsa_elibrary_contract(
         self,
         uuid: str,
@@ -2349,16 +3343,8 @@ class TangoClient:
     ) -> Any:
         """Get a single GSA eLibrary contract by UUID (`/api/gsa_elibrary_contracts/{uuid}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/gsa_elibrary_contracts/{uuid}/", params)
         return self._parse_response_with_shape(
             data, shape, GsaElibraryContract, flat, flat_lists, joiner=joiner
@@ -2376,9 +3362,9 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        search: str | None = None,
+        search: str | Sequence[str] | None = None,
         agency_code: int | None = None,
-        agency_name: str | None = None,
+        agency_name: str | Sequence[str] | None = None,
         type_of_investment: str | None = None,
         updated_time_after: str | date | datetime | None = None,
         updated_time_before: str | date | datetime | None = None,
@@ -2386,7 +3372,7 @@ class TangoClient:
         cio_rating_max: int | None = None,
         performance_risk: bool | None = None,
         previous_uii: str | None = None,
-        agency: str | None = None,
+        agency: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List federal IT investments from the IT Dashboard (`/api/itdashboard/`).
 
@@ -2404,22 +3390,14 @@ class TangoClient:
         CIO ratings: 1=High Risk, 2=Moderately High, 3=Medium, 4=Moderately Low, 5=Low.
         ``performance_risk=True`` returns investments with at least one NOT MET metric.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape is None:
-            shape = ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        shape = self._default_shape(shape, ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         for k, val in (
-            ("search", search),
-            ("agency", agency),
+            ("search", _pipe(search)),
+            ("agency", _pipe(agency)),
             ("agency_code", agency_code),
-            ("agency_name", agency_name),
+            ("agency_name", _pipe(agency_name)),
             ("type_of_investment", type_of_investment),
             ("updated_time_after", updated_time_after),
             ("updated_time_before", updated_time_before),
@@ -2452,6 +3430,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_itdashboard_investments = _iterator(list_itdashboard_investments, "page")
+
     def get_itdashboard_investment(
         self,
         uii: str,
@@ -2462,16 +3442,8 @@ class TangoClient:
     ) -> Any:
         """Get a single IT Dashboard investment by UII (`/api/itdashboard/{uii}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.ITDASHBOARD_INVESTMENTS_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.ITDASHBOARD_INVESTMENTS_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/itdashboard/{uii}/", params)
         return self._parse_response_with_shape(
             data, shape, ITDashboardInvestment, flat, flat_lists, joiner=joiner
@@ -2524,15 +3496,15 @@ class TangoClient:
         flat_lists: bool = False,
         joiner: str = ".",
         search: str | None = None,
-        vehicle_type: str | None = None,
-        type_of_idc: str | None = None,
-        contract_type: str | None = None,
-        set_aside: str | None = None,
+        vehicle_type: str | Sequence[str] | None = None,
+        type_of_idc: str | Sequence[str] | None = None,
+        contract_type: str | Sequence[str] | None = None,
+        set_aside: str | Sequence[str] | None = None,
         who_can_use: str | None = None,
         naics_code: int | None = None,
         psc_code: str | None = None,
         program_acronym: str | None = None,
-        agency: str | None = None,
+        agency: str | Sequence[str] | None = None,
         organization_id: str | None = None,
         total_obligated_min: float | int | Decimal | None = None,
         total_obligated_max: float | int | Decimal | None = None,
@@ -2545,7 +3517,7 @@ class TangoClient:
         award_date_before: str | date | datetime | None = None,
         last_date_to_order_after: str | date | datetime | None = None,
         last_date_to_order_before: str | date | datetime | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List Vehicles (solicitation-centric groupings of IDVs).
 
@@ -2558,32 +3530,23 @@ class TangoClient:
         ``fiscal_year``, ``idv_count``, ``order_count``. Prefix with ``-`` for
         descending.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.VEHICLES_MINIMAL
-        else:
-            self._warn_deprecated_vehicle_shape(shape)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._warn_deprecated_vehicle_shape(shape)
+        shape = self._default_shape(shape, ShapeConfig.VEHICLES_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for k, val in (
             ("search", search),
-            ("vehicle_type", vehicle_type),
-            ("type_of_idc", type_of_idc),
-            ("contract_type", contract_type),
-            ("set_aside", set_aside),
+            ("vehicle_type", _pipe(vehicle_type)),
+            ("type_of_idc", _pipe(type_of_idc)),
+            ("contract_type", _pipe(contract_type)),
+            ("set_aside", _pipe(set_aside)),
             ("who_can_use", who_can_use),
             ("naics_code", naics_code),
             ("psc_code", psc_code),
             ("program_acronym", program_acronym),
-            ("agency", agency),
+            ("agency", _pipe(agency)),
             ("organization_id", organization_id),
             ("total_obligated_min", total_obligated_min),
             ("total_obligated_max", total_obligated_max),
@@ -2596,7 +3559,7 @@ class TangoClient:
             ("award_date_before", award_date_before),
             ("last_date_to_order_after", last_date_to_order_after),
             ("last_date_to_order_before", last_date_to_order_before),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
         ):
             if val is None:
                 continue
@@ -2623,6 +3586,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_vehicles = _iterator(list_vehicles, "page")
+
     def get_vehicle(
         self,
         uuid: str,
@@ -2635,18 +3600,9 @@ class TangoClient:
         """Get a Vehicle by UUID."""
         params: dict[str, Any] = {}
 
-        if shape is None:
-            shape = ShapeConfig.VEHICLES_COMPREHENSIVE
-        else:
-            self._warn_deprecated_vehicle_shape(shape)
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._warn_deprecated_vehicle_shape(shape)
+        shape = self._default_shape(shape, ShapeConfig.VEHICLES_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         # On vehicle detail, `search` filters expanded awardees when shaping includes `awardees(...)`.
         if search:
@@ -2674,18 +3630,10 @@ class TangoClient:
         (PIID, key, solicitation_identifier, NAICS, PSC, idv_type,
         fiscal_year) and recipient entity details (name, address).
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.VEHICLE_AWARDEES_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.VEHICLE_AWARDEES_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         if search:
             params["search"] = search
@@ -2706,6 +3654,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_vehicle_awardees = _iterator(list_vehicle_awardees, "page")
+
     def list_vehicle_orders(
         self,
         uuid: str,
@@ -2715,7 +3665,7 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List task orders under a Vehicle's IDVs (``/api/vehicles/{uuid}/orders/``).
 
@@ -2724,21 +3674,13 @@ class TangoClient:
                 ``obligated``, ``total_contract_value``. Prefix with ``-`` for
                 descending.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.VEHICLE_ORDERS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.VEHICLE_ORDERS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         if ordering:
-            params["ordering"] = ordering
+            params["ordering"] = _comma(ordering)
 
         data = self._get(f"/api/vehicles/{uuid}/orders/", params)
 
@@ -2756,6 +3698,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_vehicle_orders = _iterator(list_vehicle_orders, "page")
+
     # Business Types endpoints
     def list_business_types(
         self,
@@ -2764,33 +3708,26 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
-        """List business types.
+        """List business types (`/api/business_types/`).
 
-        When ``shape`` is omitted the API applies its own default
-        (``name,code``) and results are returned as :class:`BusinessType`
-        instances. When ``shape`` is provided, raw dicts are returned so the
-        caller can rely on the exact shape requested.
+        Rows are `BusinessType` records, or, given any `shape` (`""` included), the dicts the API sent.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/business_types/", params)
-        results: list[Any] = (
-            list(data["results"]) if shape else [BusinessType(**btype) for btype in data["results"]]
-        )
         return PaginatedResponse(
             count=data["count"],
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=results,
+            results=self._reference_rows(data["results"], BusinessType, shape, flat, joiner),
             meta=data.get("meta"),
         )
+
+    iterate_business_types = _iterator(list_business_types, "page")
 
     def list_naics(
         self,
@@ -2806,15 +3743,18 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """List NAICS codes (`/api/naics/`).
 
+        Rows are `Naics` records, or, given any `shape` (`""` included), the dicts the API sent.
         When ``shape`` is omitted the API applies its own default. Passing any
         of the ``revenue_limit*`` / ``employee_limit*`` filters causes the API
         to widen the default shape to include ``size_standards`` and
         ``federal_obligations``.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if employee_limit is not None:
             params["employee_limit"] = employee_limit
         if employee_limit_gte is not None:
@@ -2829,21 +3769,18 @@ class TangoClient:
             params["revenue_limit_lte"] = revenue_limit_lte
         if search is not None:
             params["search"] = search
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/naics/", params)
         return PaginatedResponse(
             count=data.get("count", 0),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results", []),
+            results=self._reference_rows(data.get("results") or [], Naics, shape, flat, joiner),
             meta=data.get("meta"),
         )
+
+    iterate_naics = _iterator(list_naics, "page")
 
     # Entity endpoints
     def list_entities(
@@ -2853,18 +3790,20 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        search: str | None = None,
+        search: str | Sequence[str] | None = None,
         cage_code: str | None = None,
-        naics: str | None = None,
+        naics: str | Sequence[str] | None = None,
         name: str | None = None,
-        psc: str | None = None,
+        psc: str | Sequence[str] | None = None,
         purpose_of_registration_code: str | None = None,
-        socioeconomic: str | None = None,
+        socioeconomic: str | Sequence[str] | None = None,
         state: str | None = None,
         total_awards_obligated_gte: str | None = None,
         total_awards_obligated_lte: str | None = None,
         uei: str | None = None,
         zip_code: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List entities (vendors/recipients)
@@ -2872,9 +3811,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.ENTITIES_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             search: Search query
             cage_code: CAGE code filter
             naics: NAICS code filter
@@ -2888,25 +3828,19 @@ class TangoClient:
             uei: Unique Entity Identifier
             zip_code: ZIP code filter
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.ENTITIES_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.ENTITIES_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("search", search),
+            ("search", _pipe(search)),
             ("cage_code", cage_code),
-            ("naics", naics),
+            ("naics", _pipe(naics)),
             ("name", name),
-            ("psc", psc),
+            ("psc", _pipe(psc)),
             ("purpose_of_registration_code", purpose_of_registration_code),
-            ("socioeconomic", socioeconomic),
+            ("socioeconomic", _pipe(socioeconomic)),
             ("state", state),
             ("total_awards_obligated_gte", total_awards_obligated_gte),
             ("total_awards_obligated_lte", total_awards_obligated_lte),
@@ -2920,7 +3854,7 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(entity, shape, Entity, flat, flat_lists)
+            self._parse_response_with_shape(entity, shape, Entity, flat, flat_lists, joiner=joiner)
             for entity in data["results"]
         ]
 
@@ -2933,30 +3867,33 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_entities = _iterator(list_entities, "page")
+
     def get_entity(
-        self, key: str, shape: str | None = None, flat: bool = False, flat_lists: bool = False
+        self,
+        key: str,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get entity by key (UEI or CAGE code)
 
         Args:
             key: Entity identifier (UEI or CAGE code)
-            shape: Response shape string (defaults to comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.ENTITIES_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
-        params = {}
-        if shape is None:
-            shape = ShapeConfig.ENTITIES_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {}
+        shape = self._default_shape(shape, ShapeConfig.ENTITIES_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/entities/{key}/", params)
-        return self._parse_response_with_shape(data, shape, Entity, flat, flat_lists)
+        return self._parse_response_with_shape(data, shape, Entity, flat, flat_lists, joiner=joiner)
 
     def get_entity_budget_flows(
         self,
@@ -2964,11 +3901,10 @@ class TangoClient:
         page: int = 1,
         limit: int = 25,
         fiscal_year: int | None = None,
-    ) -> PaginatedResponse[dict[str, Any]]:
+    ) -> EntityBudgetFlowPage:
         """Get budget flows for an entity (`/api/entities/{uei}/budget-flows/`).
 
-        Standard page/limit pagination (default 25, max 100). Each result row
-        is a hand-built dict from the backend (no shape system).
+        Standard page/limit pagination (default 25, max 100). Each row is an `EntityBudgetFlow`; the route is not shaped.
 
         Args:
             uei: Entity UEI. Required.
@@ -2978,18 +3914,24 @@ class TangoClient:
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if fiscal_year is not None:
             params["fiscal_year"] = fiscal_year
         data = self._get(f"/api/entities/{uei}/budget-flows/", params)
-        return PaginatedResponse(
+        return EntityBudgetFlowPage(
             count=int(data.get("count", 0)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._unshaped_rows(data, EntityBudgetFlow),
             meta=data.get("meta"),
+            uei=data.get("uei"),
+            fiscal_year=parse_int(data["fiscal_year"])
+            if data.get("fiscal_year") is not None
+            else None,
         )
+
+    iterate_entity_budget_flows = _iterator(get_entity_budget_flows, "page")
 
     # Forecast endpoints
     def list_forecasts(
@@ -2999,7 +3941,7 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        agency: str | None = None,
+        agency: str | Sequence[str] | None = None,
         award_date_after: str | None = None,
         award_date_before: str | None = None,
         fiscal_year: int | None = None,
@@ -3007,12 +3949,15 @@ class TangoClient:
         fiscal_year_lte: int | None = None,
         modified_after: str | None = None,
         modified_before: str | None = None,
-        naics_code: str | None = None,
-        naics_starts_with: str | None = None,
-        ordering: str | None = None,
-        search: str | None = None,
-        source_system: str | None = None,
-        status: str | None = None,
+        naics_code: str | Sequence[str] | None = None,
+        naics_starts_with: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        search: str | Sequence[str] | None = None,
+        source_system: str | Sequence[str] | None = None,
+        status: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
+        id: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """
         List contract forecasts
@@ -3020,9 +3965,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.FORECASTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             agency: Agency filter
             award_date_after: Award date after (YYYY-MM-DD)
             award_date_before: Award date before (YYYY-MM-DD)
@@ -3037,20 +3983,15 @@ class TangoClient:
             search: Search query
             source_system: Source system filter
             status: Status filter
+            id: Forecast id; join several with `|`
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.FORECASTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.FORECASTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("agency", agency),
+            ("agency", _pipe(agency)),
             ("award_date_after", award_date_after),
             ("award_date_before", award_date_before),
             ("fiscal_year", fiscal_year),
@@ -3058,12 +3999,13 @@ class TangoClient:
             ("fiscal_year_lte", fiscal_year_lte),
             ("modified_after", modified_after),
             ("modified_before", modified_before),
-            ("naics_code", naics_code),
-            ("naics_starts_with", naics_starts_with),
-            ("ordering", ordering),
-            ("search", search),
-            ("source_system", source_system),
-            ("status", status),
+            ("naics_code", _pipe(naics_code)),
+            ("naics_starts_with", _pipe(naics_starts_with)),
+            ("ordering", _comma(ordering)),
+            ("search", _pipe(search)),
+            ("source_system", _pipe(source_system)),
+            ("status", _pipe(status)),
+            ("id", _pipe(id)),
         ):
             if val is not None:
                 params[key] = val
@@ -3072,7 +4014,9 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(forecast, shape, Forecast, flat, flat_lists)
+            self._parse_response_with_shape(
+                forecast, shape, Forecast, flat, flat_lists, joiner=joiner
+            )
             for forecast in data["results"]
         ]
 
@@ -3085,6 +4029,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_forecasts = _iterator(list_forecasts, "page")
+
     def get_forecast(
         self,
         id: str,
@@ -3095,16 +4041,8 @@ class TangoClient:
     ) -> Any:
         """Get a single forecast by id (`/api/forecasts/{id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.FORECASTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.FORECASTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/forecasts/{id}/", params)
         return self._parse_response_with_shape(
             data, shape, Forecast, flat, flat_lists, joiner=joiner
@@ -3119,26 +4057,28 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         active: bool | None = None,
-        agency: str | None = None,
+        agency: str | Sequence[str] | None = None,
         first_notice_date_after: str | None = None,
         first_notice_date_before: str | None = None,
         last_notice_date_after: str | None = None,
         last_notice_date_before: str | None = None,
-        naics: str | None = None,
-        notice_type: str | None = None,
-        ordering: str | None = None,
-        place_of_performance: str | None = None,
-        psc: str | None = None,
+        naics: str | Sequence[str] | None = None,
+        notice_type: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        place_of_performance: str | Sequence[str] | None = None,
+        psc: str | Sequence[str] | None = None,
         response_deadline_after: str | None = None,
         response_deadline_before: str | None = None,
         search: str | None = None,
-        set_aside: str | None = None,
-        solicitation_number: str | None = None,
+        set_aside: str | Sequence[str] | None = None,
+        solicitation_number: str | Sequence[str] | None = None,
         *,
         awarded: bool | None = None,
-        awardee_uei: str | None = None,
+        awardee_uei: str | Sequence[str] | None = None,
         exact: bool = False,
-        domain: str | None = None,
+        domain: str | Sequence[str] | None = None,
+        joiner: str = ".",
+        opportunity_id: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """
         List contract opportunities/solicitations
@@ -3146,9 +4086,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.OPPORTUNITIES_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             active: Filter by active status
             agency: Agency filter
             awarded: Filter by whether the opportunity has an award, either posted on it or linked to it from a separate award notice. Searches every opportunity rather than only active ones. Requires Tango API 5.5.0
@@ -3159,6 +4100,7 @@ class TangoClient:
             last_notice_date_before: Last notice date before
             naics: NAICS code filter
             notice_type: Notice type filter
+            opportunity_id: Opportunity id; join several with `|`
             ordering: Sort field (prefix with '-' for descending)
             place_of_performance: Place of performance filter
             psc: PSC code filter
@@ -3168,42 +4110,37 @@ class TangoClient:
             set_aside: Set-aside type filter
             solicitation_number: Solicitation number filter
             exact: If True, ask the API for an exact count. A filtered list past 10,000 matches otherwise reports an estimate (``count_type == "approximate"``) that is only a lower bound. Requires Tango API 5.11.1
-            domain: Which listing to search; the API defaults to ``"sam"`` and returns 400 for a value it doesn't accept
+            domain: Which listing to search, or a list to combine (`["sam", "ebuy"]` sends `sam,ebuy`); the API defaults to `"sam"` and returns 400 for a value it doesn't accept
 
         Returns:
             A `PaginatedResponse` whose `results` hold one entry per row: a shaped opportunity for a row from the default SAM.gov listing, an `EbuyOpportunity` for a row from the eBuy listing (`domain` includes `"ebuy"`), and, when a combined listing returns SAM.gov rows, the plain dict the API sent, because the API doesn't apply `shape` to those. `upstream_warnings` lists the parts of a combined listing the API couldn't include in this page, such as `"ebuy: unavailable"`.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.OPPORTUNITIES_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.OPPORTUNITIES_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("active", active),
-            ("agency", agency),
+            ("agency", _pipe(agency)),
             ("awarded", awarded),
-            ("awardee_uei", awardee_uei),
-            ("domain", domain),
+            ("awardee_uei", _pipe(awardee_uei)),
+            ("domain", _comma(domain)),
             ("first_notice_date_after", first_notice_date_after),
             ("first_notice_date_before", first_notice_date_before),
             ("last_notice_date_after", last_notice_date_after),
             ("last_notice_date_before", last_notice_date_before),
-            ("naics", naics),
-            ("notice_type", notice_type),
-            ("ordering", ordering),
-            ("place_of_performance", place_of_performance),
-            ("psc", psc),
+            ("naics", _pipe(naics)),
+            ("notice_type", _pipe(notice_type)),
+            ("opportunity_id", _pipe(opportunity_id)),
+            ("ordering", _comma(ordering)),
+            ("place_of_performance", _pipe(place_of_performance)),
+            ("psc", _pipe(psc)),
             ("response_deadline_after", response_deadline_after),
             ("response_deadline_before", response_deadline_before),
             ("search", search),
-            ("set_aside", set_aside),
-            ("solicitation_number", solicitation_number),
+            ("set_aside", _pipe(set_aside)),
+            ("solicitation_number", _pipe(solicitation_number)),
         ):
             if val is not None:
                 params[key] = val
@@ -3216,7 +4153,9 @@ class TangoClient:
         for opp in data["results"]:
             if "domain" not in opp:
                 results.append(
-                    self._parse_response_with_shape(opp, shape, Opportunity, flat, flat_lists)
+                    self._parse_response_with_shape(
+                        opp, shape, Opportunity, flat, flat_lists, joiner=joiner
+                    )
                 )
             elif opp["domain"] == "ebuy":
                 results.append(EbuyOpportunity.from_api(opp))
@@ -3234,6 +4173,8 @@ class TangoClient:
             upstream_warnings=_upstream_warnings(data),
         )
 
+    iterate_opportunities = _iterator(list_opportunities, "page")
+
     def get_opportunity(
         self,
         opportunity_id: str,
@@ -3244,16 +4185,8 @@ class TangoClient:
     ) -> Any:
         """Get a single opportunity by id (`/api/opportunities/{opportunity_id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.OPPORTUNITIES_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.OPPORTUNITIES_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/opportunities/{opportunity_id}/", params)
         return self._parse_response_with_shape(
             data, shape, Opportunity, flat, flat_lists, joiner=joiner
@@ -3268,19 +4201,20 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         active: bool | None = None,
-        agency: str | None = None,
-        naics: str | None = None,
-        notice_type: str | None = None,
+        agency: str | Sequence[str] | None = None,
+        naics: str | Sequence[str] | None = None,
+        notice_type: str | Sequence[str] | None = None,
         posted_date_after: str | None = None,
         posted_date_before: str | None = None,
-        psc: str | None = None,
+        psc: str | Sequence[str] | None = None,
         response_deadline_after: str | None = None,
         response_deadline_before: str | None = None,
         search: str | None = None,
-        set_aside: str | None = None,
-        solicitation_number: str | None = None,
+        set_aside: str | Sequence[str] | None = None,
+        solicitation_number: str | Sequence[str] | None = None,
         *,
         exact: bool = False,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List contract notices
@@ -3291,9 +4225,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.NOTICES_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             active: Filter by active status
             agency: Agency filter
             naics: NAICS code filter
@@ -3308,30 +4243,24 @@ class TangoClient:
             solicitation_number: Solicitation number filter
             exact: If True, ask the API for an exact count. A filtered list past 10,000 matches otherwise reports an estimate (``count_type == "approximate"``) that is only a lower bound. Requires Tango API 5.11.1
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.NOTICES_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.NOTICES_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("active", active),
-            ("agency", agency),
-            ("naics", naics),
-            ("notice_type", notice_type),
+            ("agency", _pipe(agency)),
+            ("naics", _pipe(naics)),
+            ("notice_type", _pipe(notice_type)),
             ("posted_date_after", posted_date_after),
             ("posted_date_before", posted_date_before),
-            ("psc", psc),
+            ("psc", _pipe(psc)),
             ("response_deadline_after", response_deadline_after),
             ("response_deadline_before", response_deadline_before),
             ("search", search),
-            ("set_aside", set_aside),
-            ("solicitation_number", solicitation_number),
+            ("set_aside", _pipe(set_aside)),
+            ("solicitation_number", _pipe(solicitation_number)),
         ):
             if val is not None:
                 params[key] = val
@@ -3342,7 +4271,7 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(notice, shape, Notice, flat, flat_lists)
+            self._parse_response_with_shape(notice, shape, Notice, flat, flat_lists, joiner=joiner)
             for notice in data["results"]
         ]
 
@@ -3355,6 +4284,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_notices = _iterator(list_notices, "page")
+
     def get_notice(
         self,
         notice_id: str,
@@ -3365,16 +4296,8 @@ class TangoClient:
     ) -> Any:
         """Get a single notice by id (`/api/notices/{notice_id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.NOTICES_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.NOTICES_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/notices/{notice_id}/", params)
         return self._parse_response_with_shape(data, shape, Notice, flat, flat_lists, joiner=joiner)
 
@@ -3389,19 +4312,21 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        source_system: str | None = None,
-        outcome: str | None = None,
-        case_type: str | None = None,
-        agency: str | None = None,
-        case_number: str | None = None,
-        solicitation_number: str | None = None,
-        protester: str | None = None,
+        source_system: str | Sequence[str] | None = None,
+        outcome: str | Sequence[str] | None = None,
+        case_type: str | Sequence[str] | None = None,
+        agency: str | Sequence[str] | None = None,
+        case_number: str | Sequence[str] | None = None,
+        solicitation_number: str | Sequence[str] | None = None,
+        protester: str | Sequence[str] | None = None,
         filed_date_after: str | None = None,
         filed_date_before: str | None = None,
         decision_date_after: str | None = None,
         decision_date_before: str | None = None,
         naics_code: str | None = None,
-        search: str | None = None,
+        search: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List bid protests.
@@ -3416,9 +4341,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.PROTESTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             source_system: Filter by source system: gao, cofc, or sba_oha
             outcome: Filter by outcome (e.g. Denied, Dismissed, Withdrawn, Sustained)
             case_type: Filter by case type
@@ -3433,31 +4359,25 @@ class TangoClient:
             naics_code: Filter by the NAICS code at issue in an SBA OHA size or NAICS appeal (e.g. 541519); GAO and COFC protests carry no NAICS code and never match
             search: Full-text search over protest searchable fields
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.PROTESTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.PROTESTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("source_system", source_system),
-            ("outcome", outcome),
-            ("case_type", case_type),
-            ("agency", agency),
-            ("case_number", case_number),
-            ("solicitation_number", solicitation_number),
-            ("protester", protester),
+            ("source_system", _pipe(source_system)),
+            ("outcome", _pipe(outcome)),
+            ("case_type", _pipe(case_type)),
+            ("agency", _pipe(agency)),
+            ("case_number", _pipe(case_number)),
+            ("solicitation_number", _pipe(solicitation_number)),
+            ("protester", _pipe(protester)),
             ("filed_date_after", filed_date_after),
             ("filed_date_before", filed_date_before),
             ("decision_date_after", decision_date_after),
             ("decision_date_before", decision_date_before),
             ("naics_code", naics_code),
-            ("search", search),
+            ("search", _pipe(search)),
         ):
             if val is not None:
                 params[key] = val
@@ -3465,7 +4385,7 @@ class TangoClient:
         data = self._get("/api/protests/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, Protest, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, Protest, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -3478,12 +4398,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_protests = _iterator(list_protests, "page")
+
     def get_protest(
         self,
         case_id: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single protest by case_id (RFC 4122 UUID).
@@ -3493,22 +4417,19 @@ class TangoClient:
 
         Args:
             case_id: Deterministic case UUID (from source_system + base_case_number)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.PROTESTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.PROTESTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.PROTESTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/protests/{case_id}/", params)
-        return self._parse_response_with_shape(data, shape, Protest, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, Protest, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # Contract Disputes Act appeals (CBCA and ASBCA)
@@ -3521,17 +4442,19 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        board: str | None = None,
-        docket: str | None = None,
-        appellant: str | None = None,
-        judge: str | None = None,
-        decision_type: str | None = None,
+        board: str | Sequence[str] | None = None,
+        docket: str | Sequence[str] | None = None,
+        appellant: str | Sequence[str] | None = None,
+        judge: str | Sequence[str] | None = None,
+        decision_type: str | Sequence[str] | None = None,
         decision_date_after: str | None = None,
         decision_date_before: str | None = None,
         listed: bool | None = None,
         document_id: str | None = None,
         search: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List Contract Disputes Act appeal decisions.
@@ -3544,9 +4467,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACT_APPEALS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             board: ``cbca`` or ``asbca``. Multi-value: ``cbca|asbca``
             docket: Exact docket match, e.g. ``3288-R``, ``59116`` or
                 ``7092-C(6682, 6765, 6767)``. A leading ``CBCA`` / ``ASBCA`` and
@@ -3574,29 +4498,23 @@ class TangoClient:
                 ``-decision_date``), ``appellant``, ``first_listed_at`` or
                 ``rank``. ``rank`` requires a non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.CONTRACT_APPEALS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.CONTRACT_APPEALS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("board", board),
-            ("docket", docket),
-            ("appellant", appellant),
-            ("judge", judge),
-            ("decision_type", decision_type),
+            ("board", _pipe(board)),
+            ("docket", _pipe(docket)),
+            ("appellant", _pipe(appellant)),
+            ("judge", _pipe(judge)),
+            ("decision_type", _pipe(decision_type)),
             ("decision_date_after", decision_date_after),
             ("decision_date_before", decision_date_before),
             ("listed", listed),
             ("document_id", document_id),
             ("search", search),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -3604,7 +4522,9 @@ class TangoClient:
         data = self._get("/api/contract_appeals/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, ContractAppeal, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, ContractAppeal, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -3617,34 +4537,35 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_contract_appeals = _iterator(list_contract_appeals, "page")
+
     def get_contract_appeal(
         self,
         appeal_id: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single Contract Disputes Act appeal decision by uuid.
 
         Args:
             appeal_id: Decision UUID
-            shape: Response shape string (defaults to the comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.CONTRACT_APPEALS_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.CONTRACT_APPEALS_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.CONTRACT_APPEALS_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/contract_appeals/{appeal_id}/", params)
-        return self._parse_response_with_shape(data, shape, ContractAppeal, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, ContractAppeal, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # Federal Register documents
@@ -3658,10 +4579,10 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         search: str | None = None,
-        document_number: str | None = None,
-        type: str | None = None,
-        agency: str | None = None,
-        fr_agency: str | None = None,
+        document_number: str | Sequence[str] | None = None,
+        type: str | Sequence[str] | None = None,
+        agency: str | Sequence[str] | None = None,
+        fr_agency: str | Sequence[str] | None = None,
         publication_date_after: str | None = None,
         publication_date_before: str | None = None,
         effective_on_after: str | None = None,
@@ -3672,9 +4593,11 @@ class TangoClient:
         cfr_title: str | None = None,
         cfr_part: str | None = None,
         significant: bool | None = None,
-        rin: str | None = None,
+        rin: str | Sequence[str] | None = None,
         executive_order_number: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List Federal Register documents.
@@ -3684,9 +4607,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.FEDERAL_REGISTER_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             search: Ranked full-text search over the title, abstract and action. Wrap in double quotes for a phrase
             document_number: Exact FR document number, e.g. ``2016-31922``. OR several with ``|``. A number the Federal Register reused before 2016 matches every document that carries it
             type: ``Notice``, ``Rule``, ``Proposed Rule``, ``Presidential Document``, ``Correction``, ``Sunshine Act Document`` or ``Uncategorized Document`` (case-insensitive). OR several with ``|``. Documents published before 2008 are mostly ``Uncategorized Document``
@@ -3706,23 +4630,17 @@ class TangoClient:
             executive_order_number: Exact executive order number
             ordering: Sort field — ``publication_date`` (the default, as ``-publication_date``), ``effective_on``, ``comments_close_on``, ``document_number`` or ``rank``. ``rank`` requires a non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.FEDERAL_REGISTER_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.FEDERAL_REGISTER_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("search", search),
-            ("document_number", document_number),
-            ("type", type),
-            ("agency", agency),
-            ("fr_agency", fr_agency),
+            ("document_number", _pipe(document_number)),
+            ("type", _pipe(type)),
+            ("agency", _pipe(agency)),
+            ("fr_agency", _pipe(fr_agency)),
             ("publication_date_after", publication_date_after),
             ("publication_date_before", publication_date_before),
             ("effective_on_after", effective_on_after),
@@ -3733,9 +4651,9 @@ class TangoClient:
             ("cfr_title", cfr_title),
             ("cfr_part", cfr_part),
             ("significant", significant),
-            ("rin", rin),
+            ("rin", _pipe(rin)),
             ("executive_order_number", executive_order_number),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -3743,7 +4661,9 @@ class TangoClient:
         data = self._get("/api/federal_register/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, FederalRegisterDocument, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, FederalRegisterDocument, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -3756,12 +4676,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_federal_register_documents = _iterator(list_federal_register_documents, "page")
+
     def get_federal_register_document(
         self,
         document_uuid: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single Federal Register document by uuid.
@@ -3771,23 +4695,18 @@ class TangoClient:
 
         Args:
             document_uuid: Document UUID
-            shape: Response shape string (defaults to the comprehensive shape). Name ``full_text`` here to get the document's plain text, which can run to several MB
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.FEDERAL_REGISTER_COMPREHENSIVE` by default), and `""` sends none. Name `full_text` here to get the document's plain text, which can run to several MB
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.FEDERAL_REGISTER_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.FEDERAL_REGISTER_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/federal_register/{document_uuid}/", params)
         return self._parse_response_with_shape(
-            data, shape, FederalRegisterDocument, flat, flat_lists
+            data, shape, FederalRegisterDocument, flat, flat_lists, joiner=joiner
         )
 
     # ============================================================================
@@ -3803,25 +4722,27 @@ class TangoClient:
         flat_lists: bool = False,
         search: str | None = None,
         source: str | None = None,
-        agency: str | None = None,
-        component: str | None = None,
+        agency: str | Sequence[str] | None = None,
+        component: str | Sequence[str] | None = None,
         published_date_after: str | None = None,
         published_date_before: str | None = None,
         award_date_after: str | None = None,
         award_date_before: str | None = None,
         amount_min: int | float | str | None = None,
         amount_max: int | float | str | None = None,
-        piid: str | None = None,
+        piid: str | Sequence[str] | None = None,
         awardee: str | None = None,
         uei: str | None = None,
-        action_type: str | None = None,
-        announcement_type: str | None = None,
+        action_type: str | Sequence[str] | None = None,
+        announcement_type: str | Sequence[str] | None = None,
         civilian: bool | None = None,
         small_business: bool | None = None,
         is_modification: bool | None = None,
         is_multiple_award: bool | None = None,
         include_withdrawn: bool | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List federal award announcements (Tango API 5.14.0).
@@ -3836,9 +4757,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape, which leaves out ``text``)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.AWARD_ANNOUNCEMENTS_MINIMAL` by default, which leaves out `text`), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             search: Full-text search over the title and text; a match in the title ranks above a match in the text. Wrap in double quotes for a phrase
             source: ``official_release`` or ``makegov_generated``
             agency: A Tango agency name, abbreviation, code or organization key for the awarding organization, e.g. ``Navy``. OR several with ``|``
@@ -3861,39 +4783,33 @@ class TangoClient:
             include_withdrawn: Include announcements DoD later withdrew
             ordering: Sort field — ``published_date``, ``amount`` or ``rank``, with a leading ``-`` for descending. Defaults to ``-published_date``, or to ``-rank`` under ``search``. ``rank`` requires a non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.AWARD_ANNOUNCEMENTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.AWARD_ANNOUNCEMENTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("search", search),
             ("source", source),
-            ("agency", agency),
-            ("component", component),
+            ("agency", _pipe(agency)),
+            ("component", _pipe(component)),
             ("published_date_after", published_date_after),
             ("published_date_before", published_date_before),
             ("award_date_after", award_date_after),
             ("award_date_before", award_date_before),
             ("amount_min", amount_min),
             ("amount_max", amount_max),
-            ("piid", piid),
+            ("piid", _pipe(piid)),
             ("awardee", awardee),
             ("uei", uei),
-            ("action_type", action_type),
-            ("announcement_type", announcement_type),
+            ("action_type", _pipe(action_type)),
+            ("announcement_type", _pipe(announcement_type)),
             ("civilian", civilian),
             ("small_business", small_business),
             ("is_modification", is_modification),
             ("is_multiple_award", is_multiple_award),
             ("include_withdrawn", include_withdrawn),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -3901,7 +4817,9 @@ class TangoClient:
         data = self._get("/api/news/award_announcements/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, AwardAnnouncement, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, AwardAnnouncement, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -3914,12 +4832,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_award_announcements = _iterator(list_award_announcements, "page")
+
     def get_award_announcement(
         self,
         announcement_uuid: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single award announcement by uuid (Tango API 5.14.0).
@@ -3929,22 +4851,19 @@ class TangoClient:
 
         Args:
             announcement_uuid: Announcement UUID
-            shape: Response shape string (defaults to the comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.AWARD_ANNOUNCEMENTS_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.AWARD_ANNOUNCEMENTS_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.AWARD_ANNOUNCEMENTS_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/news/award_announcements/{announcement_uuid}/", params)
-        return self._parse_response_with_shape(data, shape, AwardAnnouncement, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, AwardAnnouncement, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # GSA eBuy requests
@@ -3957,21 +4876,23 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        search: str | None = None,
-        rfq_id: str | None = None,
-        reference_number: str | None = None,
-        request_type: str | None = None,
-        status: str | None = None,
-        sin: str | None = None,
-        schedule: str | None = None,
-        buyer_agency: str | None = None,
-        agency: str | None = None,
-        contract_number: str | None = None,
+        search: str | Sequence[str] | None = None,
+        rfq_id: str | Sequence[str] | None = None,
+        reference_number: str | Sequence[str] | None = None,
+        request_type: str | Sequence[str] | None = None,
+        status: str | Sequence[str] | None = None,
+        sin: str | Sequence[str] | None = None,
+        schedule: str | Sequence[str] | None = None,
+        buyer_agency: str | Sequence[str] | None = None,
+        agency: str | Sequence[str] | None = None,
+        contract_number: str | Sequence[str] | None = None,
         issue_date_after: str | None = None,
         issue_date_before: str | None = None,
         close_date_after: str | None = None,
         close_date_before: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List GSA eBuy requests (RFQs, RFPs and RFIs).
@@ -3987,9 +4908,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.EBUY_REQUESTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             search: Full-text search over the title, description, reference number, request id and attachment text. Results rank by relevance unless ``ordering`` is given
             rfq_id: Exact request id, e.g. ``RFQ1835158``. OR several with ``|``
             reference_number: The buyer's own solicitation number; dashes are ignored
@@ -3999,40 +4921,34 @@ class TangoClient:
             schedule: GSA schedule. OR several with ``|``
             buyer_agency: The buyer agency as eBuy names it (free text). OR several with ``|``
             agency: A Tango agency name, abbreviation, code or organization key, e.g. ``GSA``. Matches the whole organization subtree, so a department includes its sub-agencies. OR several with ``|``. Requires Tango API 5.3.0
-            contract_number: Narrow to requests posted under one of your own linked contracts. A contract not linked to your account returns an empty page, not an error
+            contract_number: Narrow to requests posted under one of your own linked contracts; a list ORs several. A contract not linked to your account returns an empty page, not an error
             issue_date_after: Issued on or after (YYYY-MM-DD)
             issue_date_before: Issued on or before (YYYY-MM-DD)
             close_date_after: Closes on or after (YYYY-MM-DD)
             close_date_before: Closes on or before (YYYY-MM-DD)
             ordering: Sort field — ``issue_date`` (the default, as ``-issue_date``), ``close_date``, ``last_seen`` or ``modified``. Prefix ``-`` for descending
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.EBUY_REQUESTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.EBUY_REQUESTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("search", search),
-            ("rfq_id", rfq_id),
-            ("reference_number", reference_number),
-            ("request_type", request_type),
-            ("status", status),
-            ("sin", sin),
-            ("schedule", schedule),
-            ("buyer_agency", buyer_agency),
-            ("agency", agency),
-            ("contract_number", contract_number),
+            ("search", _pipe(search)),
+            ("rfq_id", _pipe(rfq_id)),
+            ("reference_number", _pipe(reference_number)),
+            ("request_type", _pipe(request_type)),
+            ("status", _pipe(status)),
+            ("sin", _pipe(sin)),
+            ("schedule", _pipe(schedule)),
+            ("buyer_agency", _pipe(buyer_agency)),
+            ("agency", _pipe(agency)),
+            ("contract_number", _pipe(contract_number)),
             ("issue_date_after", issue_date_after),
             ("issue_date_before", issue_date_before),
             ("close_date_after", close_date_after),
             ("close_date_before", close_date_before),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -4040,7 +4956,9 @@ class TangoClient:
         data = self._get("/api/ebuy/requests/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, EbuyRequest, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, EbuyRequest, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -4053,12 +4971,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_ebuy_requests = _iterator(list_ebuy_requests, "page")
+
     def get_ebuy_request(
         self,
         rfq_id: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single GSA eBuy request by its request id.
@@ -4067,22 +4989,19 @@ class TangoClient:
 
         Args:
             rfq_id: Request id, e.g. ``RFQ1835158``
-            shape: Response shape string (defaults to the comprehensive shape: every field plus the ``organization`` and ``attachments`` expands)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.EBUY_REQUESTS_COMPREHENSIVE` by default: every field plus the `organization` and `attachments` expands), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.EBUY_REQUESTS_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.EBUY_REQUESTS_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/ebuy/requests/{quote(rfq_id, safe='')}/", params)
-        return self._parse_response_with_shape(data, shape, EbuyRequest, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, EbuyRequest, flat, flat_lists, joiner=joiner
+        )
 
     def get_ebuy_attachment_url(self, rfq_id: str, doc_seq_num: int) -> str:
         """
@@ -4104,10 +5023,7 @@ class TangoClient:
         )
         url = urljoin(f"{self.base_url}/", endpoint.lstrip("/"))
 
-        try:
-            response = self.client.request(method="GET", url=url, follow_redirects=False)
-        except httpx.HTTPError as e:
-            raise TangoAPIError(f"Request failed: {str(e)}") from e
+        response = self._send("GET", url, follow_redirects=False)
         self._last_response_headers = response.headers
         self._last_rate_limit_info = self._parse_rate_limit_headers(response.headers)
 
@@ -4167,13 +5083,13 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        nsn: str | None = None,
-        part_number: str | None = None,
-        solicitation: str | None = None,
-        purchase_request: str | None = None,
-        organization: str | None = None,
-        status_code: str | None = None,
-        set_aside: str | None = None,
+        nsn: str | Sequence[str] | None = None,
+        part_number: str | Sequence[str] | None = None,
+        solicitation: str | Sequence[str] | None = None,
+        purchase_request: str | Sequence[str] | None = None,
+        organization: str | Sequence[str] | None = None,
+        status_code: str | Sequence[str] | None = None,
+        set_aside: str | Sequence[str] | None = None,
         open: bool | None = None,
         quantity_min: int | None = None,
         quantity_max: int | None = None,
@@ -4181,9 +5097,11 @@ class TangoClient:
         issue_date_before: str | None = None,
         return_by_date_after: str | None = None,
         return_by_date_before: str | None = None,
-        search: str | None = None,
-        ordering: str | None = None,
-        fsc: str | None = None,
+        search: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        fsc: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List DLA DIBBS request-for-quote solicitations.
@@ -4193,9 +5111,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_RFQS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             nsn: Filter by National Stock Number
             part_number: Filter by manufacturer part number
             fsc: Filter by four-digit Federal Supply Class (NSN prefix), e.g. "6515" or "6515|6530"
@@ -4216,26 +5135,20 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (issue_date, return_by_date, quantity, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.DIBBS_RFQS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_RFQS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("nsn", nsn),
-            ("part_number", part_number),
-            ("fsc", fsc),
-            ("solicitation", solicitation),
-            ("purchase_request", purchase_request),
-            ("organization", organization),
-            ("status_code", status_code),
-            ("set_aside", set_aside),
+            ("nsn", _pipe(nsn)),
+            ("part_number", _pipe(part_number)),
+            ("fsc", _pipe(fsc)),
+            ("solicitation", _pipe(solicitation)),
+            ("purchase_request", _pipe(purchase_request)),
+            ("organization", _pipe(organization)),
+            ("status_code", _pipe(status_code)),
+            ("set_aside", _pipe(set_aside)),
             ("open", open),
             ("quantity_min", quantity_min),
             ("quantity_max", quantity_max),
@@ -4243,8 +5156,8 @@ class TangoClient:
             ("issue_date_before", issue_date_before),
             ("return_by_date_after", return_by_date_after),
             ("return_by_date_before", return_by_date_before),
-            ("search", search),
-            ("ordering", ordering),
+            ("search", _pipe(search)),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -4252,7 +5165,7 @@ class TangoClient:
         data = self._get("/api/dibbs/rfqs/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, DibbsRfq, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, DibbsRfq, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -4265,12 +5178,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_dibbs_rfqs = _iterator(list_dibbs_rfqs, "page")
+
     def get_dibbs_rfq(
         self,
         uuid: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single DIBBS RFQ by uuid.
@@ -4279,22 +5196,19 @@ class TangoClient:
 
         Args:
             uuid: RFQ UUID
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_RFQS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.DIBBS_RFQS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_RFQS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/dibbs/rfqs/{uuid}/", params)
-        return self._parse_response_with_shape(data, shape, DibbsRfq, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, DibbsRfq, flat, flat_lists, joiner=joiner
+        )
 
     def list_dibbs_rfps(
         self,
@@ -4303,19 +5217,21 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        nsn: str | None = None,
-        part_number: str | None = None,
-        solicitation: str | None = None,
-        organization: str | None = None,
-        buyer_code: str | None = None,
+        nsn: str | Sequence[str] | None = None,
+        part_number: str | Sequence[str] | None = None,
+        solicitation: str | Sequence[str] | None = None,
+        organization: str | Sequence[str] | None = None,
+        buyer_code: str | Sequence[str] | None = None,
         open: bool | None = None,
         issued_date_after: str | None = None,
         issued_date_before: str | None = None,
         closes_date_after: str | None = None,
         closes_date_before: str | None = None,
-        search: str | None = None,
-        ordering: str | None = None,
-        fsc: str | None = None,
+        search: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        fsc: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List DLA DIBBS request-for-proposal solicitations.
@@ -4325,9 +5241,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_RFPS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             nsn: Filter by National Stock Number
             part_number: Filter by manufacturer part number
             fsc: Filter by four-digit Federal Supply Class (NSN prefix), e.g. "6515" or "6515|6530"
@@ -4344,31 +5261,25 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (issued_date, closes_date, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.DIBBS_RFPS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_RFPS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("nsn", nsn),
-            ("part_number", part_number),
-            ("fsc", fsc),
-            ("solicitation", solicitation),
-            ("organization", organization),
-            ("buyer_code", buyer_code),
+            ("nsn", _pipe(nsn)),
+            ("part_number", _pipe(part_number)),
+            ("fsc", _pipe(fsc)),
+            ("solicitation", _pipe(solicitation)),
+            ("organization", _pipe(organization)),
+            ("buyer_code", _pipe(buyer_code)),
             ("open", open),
             ("issued_date_after", issued_date_after),
             ("issued_date_before", issued_date_before),
             ("closes_date_after", closes_date_after),
             ("closes_date_before", closes_date_before),
-            ("search", search),
-            ("ordering", ordering),
+            ("search", _pipe(search)),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -4376,7 +5287,7 @@ class TangoClient:
         data = self._get("/api/dibbs/rfps/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, DibbsRfp, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, DibbsRfp, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -4389,12 +5300,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_dibbs_rfps = _iterator(list_dibbs_rfps, "page")
+
     def get_dibbs_rfp(
         self,
         uuid: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single DIBBS RFP by uuid.
@@ -4403,22 +5318,19 @@ class TangoClient:
 
         Args:
             uuid: RFP UUID
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_RFPS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.DIBBS_RFPS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_RFPS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/dibbs/rfps/{uuid}/", params)
-        return self._parse_response_with_shape(data, shape, DibbsRfp, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, DibbsRfp, flat, flat_lists, joiner=joiner
+        )
 
     def list_dibbs_awards(
         self,
@@ -4427,24 +5339,26 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        award_number: str | None = None,
-        delivery_order_number: str | None = None,
-        solicitation: str | None = None,
-        purchase_request: str | None = None,
-        nsn: str | None = None,
-        part_number: str | None = None,
-        awardee_cage: str | None = None,
-        entity: str | None = None,
-        organization: str | None = None,
+        award_number: str | Sequence[str] | None = None,
+        delivery_order_number: str | Sequence[str] | None = None,
+        solicitation: str | Sequence[str] | None = None,
+        purchase_request: str | Sequence[str] | None = None,
+        nsn: str | Sequence[str] | None = None,
+        part_number: str | Sequence[str] | None = None,
+        awardee_cage: str | Sequence[str] | None = None,
+        entity: str | Sequence[str] | None = None,
+        organization: str | Sequence[str] | None = None,
         total_contract_price_min: float | None = None,
         total_contract_price_max: float | None = None,
         award_date_after: str | None = None,
         award_date_before: str | None = None,
         posted_date_after: str | None = None,
         posted_date_before: str | None = None,
-        search: str | None = None,
-        ordering: str | None = None,
-        fsc: str | None = None,
+        search: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        fsc: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List DLA DIBBS awards.
@@ -4459,9 +5373,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_AWARDS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             award_number: Filter by award (contract) number
             delivery_order_number: Filter by delivery order number
             solicitation: Filter by solicitation number
@@ -4481,36 +5396,30 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (award_date, posted_date, total_contract_price, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.DIBBS_AWARDS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_AWARDS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("award_number", award_number),
-            ("delivery_order_number", delivery_order_number),
-            ("solicitation", solicitation),
-            ("purchase_request", purchase_request),
-            ("nsn", nsn),
-            ("part_number", part_number),
-            ("fsc", fsc),
-            ("awardee_cage", awardee_cage),
-            ("entity", entity),
-            ("organization", organization),
+            ("award_number", _pipe(award_number)),
+            ("delivery_order_number", _pipe(delivery_order_number)),
+            ("solicitation", _pipe(solicitation)),
+            ("purchase_request", _pipe(purchase_request)),
+            ("nsn", _pipe(nsn)),
+            ("part_number", _pipe(part_number)),
+            ("fsc", _pipe(fsc)),
+            ("awardee_cage", _pipe(awardee_cage)),
+            ("entity", _pipe(entity)),
+            ("organization", _pipe(organization)),
             ("total_contract_price_min", total_contract_price_min),
             ("total_contract_price_max", total_contract_price_max),
             ("award_date_after", award_date_after),
             ("award_date_before", award_date_before),
             ("posted_date_after", posted_date_after),
             ("posted_date_before", posted_date_before),
-            ("search", search),
-            ("ordering", ordering),
+            ("search", _pipe(search)),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -4518,7 +5427,9 @@ class TangoClient:
         data = self._get("/api/dibbs/awards/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, DibbsAward, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, DibbsAward, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -4531,12 +5442,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_dibbs_awards = _iterator(list_dibbs_awards, "page")
+
     def get_dibbs_award(
         self,
         uuid: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single DIBBS award by uuid.
@@ -4545,22 +5460,19 @@ class TangoClient:
 
         Args:
             uuid: Award UUID
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.DIBBS_AWARDS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.DIBBS_AWARDS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.DIBBS_AWARDS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/dibbs/awards/{uuid}/", params)
-        return self._parse_response_with_shape(data, shape, DibbsAward, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, DibbsAward, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # Exclusions (SAM.gov debarments)
@@ -4573,15 +5485,15 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        uei: str | None = None,
-        entity_uei: str | None = None,
-        cage_code: str | None = None,
-        npi: str | None = None,
-        classification_type: str | None = None,
-        exclusion_type: str | None = None,
-        exclusion_program: str | None = None,
-        excluding_agency_code: str | None = None,
-        excluding_agency_name: str | None = None,
+        uei: str | Sequence[str] | None = None,
+        entity_uei: str | Sequence[str] | None = None,
+        cage_code: str | Sequence[str] | None = None,
+        npi: str | Sequence[str] | None = None,
+        classification_type: str | Sequence[str] | None = None,
+        exclusion_type: str | Sequence[str] | None = None,
+        exclusion_program: str | Sequence[str] | None = None,
+        excluding_agency_code: str | Sequence[str] | None = None,
+        excluding_agency_name: str | Sequence[str] | None = None,
         active: bool | None = None,
         delisted: bool | None = None,
         activate_date_after: str | None = None,
@@ -4590,9 +5502,11 @@ class TangoClient:
         termination_date_before: str | None = None,
         update_date_after: str | None = None,
         update_date_before: str | None = None,
-        search: str | None = None,
-        ordering: str | None = None,
-        agency: str | None = None,
+        search: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        agency: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List SAM.gov exclusion (debarment) records.
@@ -4602,9 +5516,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.EXCLUSIONS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             uei: Filter by UEI
             entity_uei: Filter by the linked entity's UEI
             cage_code: Filter by CAGE code
@@ -4629,28 +5544,22 @@ class TangoClient:
             ordering: Sort field (activate_date, termination_date, create_date,
                 update_date, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.EXCLUSIONS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.EXCLUSIONS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("uei", uei),
-            ("entity_uei", entity_uei),
-            ("cage_code", cage_code),
-            ("npi", npi),
-            ("classification_type", classification_type),
-            ("exclusion_type", exclusion_type),
-            ("exclusion_program", exclusion_program),
-            ("agency", agency),
-            ("excluding_agency_code", excluding_agency_code),
-            ("excluding_agency_name", excluding_agency_name),
+            ("uei", _pipe(uei)),
+            ("entity_uei", _pipe(entity_uei)),
+            ("cage_code", _pipe(cage_code)),
+            ("npi", _pipe(npi)),
+            ("classification_type", _pipe(classification_type)),
+            ("exclusion_type", _pipe(exclusion_type)),
+            ("exclusion_program", _pipe(exclusion_program)),
+            ("agency", _pipe(agency)),
+            ("excluding_agency_code", _pipe(excluding_agency_code)),
+            ("excluding_agency_name", _pipe(excluding_agency_name)),
             ("active", active),
             ("delisted", delisted),
             ("activate_date_after", activate_date_after),
@@ -4659,8 +5568,8 @@ class TangoClient:
             ("termination_date_before", termination_date_before),
             ("update_date_after", update_date_after),
             ("update_date_before", update_date_before),
-            ("search", search),
-            ("ordering", ordering),
+            ("search", _pipe(search)),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -4668,7 +5577,7 @@ class TangoClient:
         data = self._get("/api/exclusions/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, Exclusion, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, Exclusion, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -4681,12 +5590,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_exclusions = _iterator(list_exclusions, "page")
+
     def get_exclusion(
         self,
         exclusion_key: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single exclusion by exclusion_key.
@@ -4695,22 +5608,19 @@ class TangoClient:
 
         Args:
             exclusion_key: Deterministic exclusion key
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.EXCLUSIONS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.EXCLUSIONS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.EXCLUSIONS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/exclusions/{exclusion_key}/", params)
-        return self._parse_response_with_shape(data, shape, Exclusion, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, Exclusion, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # SBIR/STTR (topics, DoD DSIP solicitations)
@@ -4726,7 +5636,7 @@ class TangoClient:
         topic_number: str | None = None,
         solicitation_number: str | None = None,
         cycle_name: str | None = None,
-        agency: str | None = None,
+        agency: str | Sequence[str] | None = None,
         activity: str | None = None,
         year: int | None = None,
         doc_source: str | None = None,
@@ -4737,7 +5647,9 @@ class TangoClient:
         release_date_after: str | None = None,
         release_date_before: str | None = None,
         search: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List SBIR/STTR topics.
@@ -4747,9 +5659,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SBIR_TOPICS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             topic_number: Filter by topic number
             solicitation_number: Filter by solicitation number
             cycle_name: Filter by DSIP solicitation cycle, exact (e.g. "DOD_SBIR_2026_P1_CBZ"; requires Tango API 5.3.1)
@@ -4766,22 +5679,16 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (open_date, close_date, release_date, year, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.SBIR_TOPICS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SBIR_TOPICS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("topic_number", topic_number),
             ("solicitation_number", solicitation_number),
             ("cycle_name", cycle_name),
-            ("agency", agency),
+            ("agency", _pipe(agency)),
             ("activity", activity),
             ("year", year),
             ("doc_source", doc_source),
@@ -4792,7 +5699,7 @@ class TangoClient:
             ("release_date_after", release_date_after),
             ("release_date_before", release_date_before),
             ("search", search),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -4800,7 +5707,7 @@ class TangoClient:
         data = self._get("/api/sbir/topics/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SbirTopic, flat, flat_lists)
+            self._parse_response_with_shape(item, shape, SbirTopic, flat, flat_lists, joiner=joiner)
             for item in data["results"]
         ]
 
@@ -4813,12 +5720,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_sbir_topics = _iterator(list_sbir_topics, "page")
+
     def get_sbir_topic(
         self,
         topic_id: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single SBIR/STTR topic by topic_id.
@@ -4827,22 +5738,19 @@ class TangoClient:
 
         Args:
             topic_id: Topic id
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SBIR_TOPICS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SBIR_TOPICS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SBIR_TOPICS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/sbir/topics/{topic_id}/", params)
-        return self._parse_response_with_shape(data, shape, SbirTopic, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, SbirTopic, flat, flat_lists, joiner=joiner
+        )
 
     def list_sbir_solicitations(
         self,
@@ -4863,7 +5771,9 @@ class TangoClient:
         end_date_after: str | None = None,
         end_date_before: str | None = None,
         search: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List DoD DSIP SBIR/STTR solicitations.
@@ -4873,9 +5783,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SBIR_SOLICITATIONS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             solicitation_number: Filter by solicitation number
             solicitation_status: Filter by solicitation status
             program: Filter by program (SBIR, STTR)
@@ -4890,16 +5801,10 @@ class TangoClient:
             search: Full-text search
             ordering: Sort field (start_date, end_date, year, rank, modified)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.SBIR_SOLICITATIONS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SBIR_SOLICITATIONS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
             ("solicitation_number", solicitation_number),
@@ -4914,7 +5819,7 @@ class TangoClient:
             ("end_date_after", end_date_after),
             ("end_date_before", end_date_before),
             ("search", search),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -4922,7 +5827,9 @@ class TangoClient:
         data = self._get("/api/sbir/solicitations/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SbirSolicitation, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, SbirSolicitation, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -4935,12 +5842,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_sbir_solicitations = _iterator(list_sbir_solicitations, "page")
+
     def get_sbir_solicitation(
         self,
         solicitation_id: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single DoD DSIP SBIR/STTR solicitation by solicitation_id.
@@ -4949,22 +5860,19 @@ class TangoClient:
 
         Args:
             solicitation_id: Solicitation id
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SBIR_SOLICITATIONS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SBIR_SOLICITATIONS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SBIR_SOLICITATIONS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/sbir/solicitations/{solicitation_id}/", params)
-        return self._parse_response_with_shape(data, shape, SbirSolicitation, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, SbirSolicitation, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # State, local and education (SLED) procurement
@@ -4977,20 +5885,20 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        state: str | None = None,
-        jurisdiction: str | None = None,
-        status: str | None = None,
+        state: str | Sequence[str] | None = None,
+        jurisdiction: str | Sequence[str] | None = None,
+        status: str | Sequence[str] | None = None,
         active: bool | None = None,
-        agency: str | None = None,
-        solicitation_number: str | None = None,
-        solicitation_type: str | None = None,
+        agency: str | Sequence[str] | None = None,
+        solicitation_number: str | Sequence[str] | None = None,
+        solicitation_type: str | Sequence[str] | None = None,
         has_documents: bool | None = None,
-        revision_kind: str | None = None,
-        naics: str | None = None,
-        nigp: str | None = None,
-        unspsc: str | None = None,
-        category: str | None = None,
-        category_code: str | None = None,
+        revision_kind: str | Sequence[str] | None = None,
+        naics: str | Sequence[str] | None = None,
+        nigp: str | Sequence[str] | None = None,
+        unspsc: str | Sequence[str] | None = None,
+        category: str | Sequence[str] | None = None,
+        category_code: str | Sequence[str] | None = None,
         posted_after: str | None = None,
         posted_before: str | None = None,
         response_deadline_after: str | None = None,
@@ -5000,11 +5908,14 @@ class TangoClient:
         change_seen_after: str | None = None,
         modified_after: str | None = None,
         modified_before: str | None = None,
-        platform: str | None = None,
-        native_id: str | None = None,
-        external_id: str | None = None,
-        search: str | None = None,
-        ordering: str | None = None,
+        platform: str | Sequence[str] | None = None,
+        native_id: str | Sequence[str] | None = None,
+        external_id: str | Sequence[str] | None = None,
+        search: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
+        verbose: bool = False,
     ) -> PaginatedResponse:
         """
         List state, local and education (SLED) solicitations.
@@ -5019,13 +5930,13 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SLED_OPPORTUNITIES_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
+            verbose: If True, sends `verbose=true`, adding `description` and `contact(*)` to the API's default shape; it matters only when no shape goes out, with `shape=""` or in `api_default` mode
             state: Two-letter state or territory code. Multi-value: ``TX|OK``
-            jurisdiction: Level of government — ``state``, ``local``,
-                ``education``, or ``unknown`` for aggregator rows that cannot
-                tell state from local
+            jurisdiction: Level of government — `state`, `local`, `education`, or `unknown` for aggregator rows that cannot tell state from local; a list ORs several
             status: Tango-derived liveness — ``open``, ``closed``, ``awarded``,
                 ``cancelled`` or ``unknown``. **Passing neither this nor**
                 ``active`` **returns open solicitations only.** ``unknown``
@@ -5039,9 +5950,7 @@ class TangoClient:
                 agencies have no entry in the federal organization tree
             solicitation_number: The number a human would quote. Null on roughly
                 a third of the corpus, where the portal publishes none
-            solicitation_type: ``rfp``, ``ifb``, ``rfq``, ``rfi``, ``itb``,
-                ``sole_source``, ``grant`` or ``other``. ``null`` (the portal
-                states no type) is a distinct answer from ``other``
+            solicitation_type: `rfp`, `ifb`, `rfq`, `rfi`, `itb`, `sole_source`, `grant`, or `other`; a list ORs several. `null` (the portal states no type) is a distinct answer from `other`
             has_documents: Whether the solicitation advertises at least one
                 document
             revision_kind: Kind of the most recent substantive revision —
@@ -5084,32 +5993,26 @@ class TangoClient:
                 ``last_change_seen_at``, ``modified``. ``rank`` requires a
                 non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.SLED_OPPORTUNITIES_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SLED_OPPORTUNITIES_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("state", state),
-            ("jurisdiction", jurisdiction),
-            ("status", status),
+            ("state", _pipe(state)),
+            ("jurisdiction", _pipe(jurisdiction)),
+            ("status", _pipe(status)),
             ("active", active),
-            ("agency", agency),
-            ("solicitation_number", solicitation_number),
-            ("solicitation_type", solicitation_type),
+            ("agency", _pipe(agency)),
+            ("solicitation_number", _pipe(solicitation_number)),
+            ("solicitation_type", _pipe(solicitation_type)),
             ("has_documents", has_documents),
-            ("revision_kind", revision_kind),
-            ("naics", naics),
-            ("nigp", nigp),
-            ("unspsc", unspsc),
-            ("category", category),
-            ("category_code", category_code),
+            ("revision_kind", _pipe(revision_kind)),
+            ("naics", _pipe(naics)),
+            ("nigp", _pipe(nigp)),
+            ("unspsc", _pipe(unspsc)),
+            ("category", _pipe(category)),
+            ("category_code", _pipe(category_code)),
             ("posted_after", posted_after),
             ("posted_before", posted_before),
             ("response_deadline_after", response_deadline_after),
@@ -5119,19 +6022,23 @@ class TangoClient:
             ("change_seen_after", change_seen_after),
             ("modified_after", modified_after),
             ("modified_before", modified_before),
-            ("platform", platform),
-            ("native_id", native_id),
-            ("external_id", external_id),
-            ("search", search),
-            ("ordering", ordering),
+            ("platform", _pipe(platform)),
+            ("native_id", _pipe(native_id)),
+            ("external_id", _pipe(external_id)),
+            ("search", _pipe(search)),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
 
+        if verbose:
+            params["verbose"] = "true"
         data = self._get("/api/sled/opportunities/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SledOpportunity, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, SledOpportunity, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -5144,12 +6051,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_sled_opportunities = _iterator(list_sled_opportunities, "page")
+
     def get_sled_opportunity(
         self,
         opportunity_id: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single SLED solicitation by opportunity_id, whatever its status.
@@ -5161,38 +6072,33 @@ class TangoClient:
 
         Args:
             opportunity_id: Solicitation UUID
-            shape: Response shape string (defaults to the comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/sled/opportunities/{opportunity_id}/", params)
-        return self._parse_response_with_shape(data, shape, SledOpportunity, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, SledOpportunity, flat, flat_lists, joiner=joiner
+        )
 
     def list_sled_opportunity_revisions(
         self,
         opportunity_id: str,
         page: int = 1,
         limit: int = 25,
-        shape: str | None = None,
-        flat: bool = False,
-        flat_lists: bool = False,
-        kind: str | None = None,
+        *,
+        kind: str | Sequence[str] | None = None,
         source_declared: bool | None = None,
         observed_after: str | None = None,
         observed_before: str | None = None,
-    ) -> PaginatedResponse:
+    ) -> PaginatedResponse[SledOpportunityRevision]:
         """
-        List one SLED solicitation's observed revision history.
+        List one SLED solicitation's observed revision history, each row a `SledOpportunityRevision`.
 
         API reference: https://tango.makegov.com/docs/api-reference/sled.md
 
@@ -5205,15 +6111,12 @@ class TangoClient:
         ``enrichment`` rows — Tango's own detail fetch filling in coverage rather
         than an agency amendment. Pass ``kind="enrichment"`` to see only those.
 
+        Rows carry every field the API sends; `changes` is `None` when the caller's plan doesn't include it.
+
         Args:
             opportunity_id: Solicitation UUID
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape). ``changes``
-                — the per-field before and after — needs a Small plan; name it
-                explicitly when the caller has one
-            flat: If True, flatten nested objects in shaped response
-            flat_lists: If True, flatten arrays using indexed keys
             kind: Revision kind, plus ``enrichment``. Multi-value: use ``|``
             source_declared: Whether the portal's own amendment marker moved at
                 this emission. True on about 5% of revisions; everything else is
@@ -5221,19 +6124,10 @@ class TangoClient:
             observed_after: Observed on or after (YYYY-MM-DD)
             observed_before: Observed on or before (YYYY-MM-DD)
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-
-        if shape is None:
-            shape = ShapeConfig.SLED_REVISIONS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
         for key, val in (
-            ("kind", kind),
+            ("kind", _pipe(kind)),
             ("source_declared", source_declared),
             ("observed_after", observed_after),
             ("observed_before", observed_before),
@@ -5243,10 +6137,7 @@ class TangoClient:
 
         data = self._get(f"/api/sled/opportunities/{opportunity_id}/revisions/", params)
 
-        results = [
-            self._parse_response_with_shape(item, shape, SledOpportunityRevision, flat, flat_lists)
-            for item in data["results"]
-        ]
+        results = self._unshaped_rows(data, SledOpportunityRevision)
 
         return PaginatedResponse(
             count=data["count"],
@@ -5257,7 +6148,9 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
-    def get_sled_coverage(self) -> dict[str, Any]:
+    iterate_sled_opportunity_revisions = _iterator(list_sled_opportunity_revisions, "page")
+
+    def get_sled_coverage(self) -> SledCoverage:
         """
         Get the per-state SLED coverage rollup.
 
@@ -5272,7 +6165,8 @@ class TangoClient:
         rows, so a total and two buckets never invite subtraction. Takes no
         parameters and is not shaped or paginated.
         """
-        return self._get("/api/sled/opportunities/coverage/", {})
+        data = self._get("/api/sled/opportunities/coverage/", {})
+        return self._model_factory.create_unshaped_instance(data, SledCoverage, SledCoverage)
 
     def list_sled_forecasts(
         self,
@@ -5281,20 +6175,22 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        state: str | None = None,
-        agency: str | None = None,
-        procurement_category: str | None = None,
-        procurement_method: str | None = None,
-        contract_number: str | None = None,
-        incumbent_name: str | None = None,
+        state: str | Sequence[str] | None = None,
+        agency: str | Sequence[str] | None = None,
+        procurement_category: str | Sequence[str] | None = None,
+        procurement_method: str | Sequence[str] | None = None,
+        contract_number: str | Sequence[str] | None = None,
+        incumbent_name: str | Sequence[str] | None = None,
         advertisement_after: str | None = None,
         advertisement_before: str | None = None,
         first_seen_after: str | None = None,
         first_seen_before: str | None = None,
         modified_after: str | None = None,
         modified_before: str | None = None,
-        search: str | None = None,
-        ordering: str | None = None,
+        search: str | Sequence[str] | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List planned state procurements (SLED forecasts).
@@ -5309,9 +6205,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SLED_FORECASTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             state: Two-letter state code. Multi-value: use ``|``
             agency: Substring match on the buyer's published text (min 2
                 characters)
@@ -5336,32 +6233,26 @@ class TangoClient:
                 ``first_seen_at``, ``last_seen_at``, ``modified``. ``rank``
                 requires a non-empty ``search``
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.SLED_FORECASTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SLED_FORECASTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("state", state),
-            ("agency", agency),
-            ("procurement_category", procurement_category),
-            ("procurement_method", procurement_method),
-            ("contract_number", contract_number),
-            ("incumbent_name", incumbent_name),
+            ("state", _pipe(state)),
+            ("agency", _pipe(agency)),
+            ("procurement_category", _pipe(procurement_category)),
+            ("procurement_method", _pipe(procurement_method)),
+            ("contract_number", _pipe(contract_number)),
+            ("incumbent_name", _pipe(incumbent_name)),
             ("advertisement_after", advertisement_after),
             ("advertisement_before", advertisement_before),
             ("first_seen_after", first_seen_after),
             ("first_seen_before", first_seen_before),
             ("modified_after", modified_after),
             ("modified_before", modified_before),
-            ("search", search),
-            ("ordering", ordering),
+            ("search", _pipe(search)),
+            ("ordering", _comma(ordering)),
         ):
             if val is not None:
                 params[key] = val
@@ -5369,7 +6260,9 @@ class TangoClient:
         data = self._get("/api/sled/forecasts/", params)
 
         results = [
-            self._parse_response_with_shape(item, shape, SledForecast, flat, flat_lists)
+            self._parse_response_with_shape(
+                item, shape, SledForecast, flat, flat_lists, joiner=joiner
+            )
             for item in data["results"]
         ]
 
@@ -5382,12 +6275,16 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_sled_forecasts = _iterator(list_sled_forecasts, "page")
+
     def get_sled_forecast(
         self,
         forecast_id: str,
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
+        *,
+        joiner: str = ".",
     ) -> Any:
         """
         Get a single SLED forecast by forecast_id.
@@ -5396,22 +6293,19 @@ class TangoClient:
 
         Args:
             forecast_id: Forecast UUID
-            shape: Response shape string (defaults to the comprehensive shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.SLED_FORECASTS_COMPREHENSIVE` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
         """
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.SLED_FORECASTS_COMPREHENSIVE
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.SLED_FORECASTS_COMPREHENSIVE)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         data = self._get(f"/api/sled/forecasts/{forecast_id}/", params)
-        return self._parse_response_with_shape(data, shape, SledForecast, flat, flat_lists)
+        return self._parse_response_with_shape(
+            data, shape, SledForecast, flat, flat_lists, joiner=joiner
+        )
 
     # ============================================================================
     # Budget (federal account x fiscal year rollups)
@@ -5435,7 +6329,7 @@ class TangoClient:
         on_off_budget: str | None = None,
         subfunction_code: str | None = None,
         account_category: str | None = None,
-        account_category_in: str | None = None,
+        account_category_in: str | Sequence[str] | None = None,
         data_through_period: int | None = None,
         data_through_period_gte: int | None = None,
         data_through_period_lte: int | None = None,
@@ -5520,8 +6414,17 @@ class TangoClient:
         actual_vs_requested_contract_capped_gte: float | None = None,
         actual_vs_requested_contract_capped_lte: float | None = None,
         search: str | None = None,
-        ordering: str | None = None,
-        agency: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        agency: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
+        agency_code_in: str | Sequence[str] | None = None,
+        bea_category_in: str | Sequence[str] | None = None,
+        bureau_name_icontains: str | None = None,
+        bureau_name_in: str | Sequence[str] | None = None,
+        federal_account_symbol_in: str | Sequence[str] | None = None,
+        fiscal_year_in: str | Sequence[int] | None = None,
+        subfunction_code_in: str | Sequence[str] | None = None,
     ) -> PaginatedResponse:
         """List budget accounts (`/api/budget/accounts/`).
 
@@ -5532,9 +6435,10 @@ class TangoClient:
         Args:
             page: Page number.
             limit: Results per page (max 100).
-            shape: Response shape string (defaults to minimal shape).
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.BUDGET_ACCOUNTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects using dot notation.
             flat_lists: If True, flatten arrays using indexed keys.
+            joiner: Separator for flattened keys when `flat` is True
             federal_account_symbol: Exact federal account symbol.
             fiscal_year: Fiscal year (exact).
             fiscal_year_gte: Fiscal year >=.
@@ -5549,8 +6453,14 @@ class TangoClient:
             account_category: Account category (exact), e.g. ``budgetary`` or
                 ``credit_financing``. Treat the value as an open string; new
                 categories may be added.
-            account_category_in: Comma-separated account categories to match
-                any of, e.g. ``"budgetary,credit_financing"``.
+            account_category_in: Account categories to match any of, as a list or a comma-separated string, e.g. `"budgetary,credit_financing"`.
+            agency_code_in: Agency codes to match any of, as a list or a comma-separated string.
+            bea_category_in: BEA categories to match any of, as a list or a comma-separated string.
+            bureau_name_icontains: Bureau name contains (case-insensitive).
+            bureau_name_in: Bureau names to match any of, as a list or a comma-separated string.
+            federal_account_symbol_in: Federal account symbols to match any of, as a list or a comma-separated string.
+            fiscal_year_in: Fiscal years to match any of, as a list or a comma-separated string.
+            subfunction_code_in: Subfunction codes to match any of, as a list or a comma-separated string.
             data_through_period: File A period (1-12) the account-year's figures run through (exact). Also ``data_through_period_gte`` / ``data_through_period_lte``; a value below 12 means a partial year.
             data_through_period_isnull: ``True`` for accounts with no File A data, ``False`` for accounts with it.
             requested_ba: President's-budget requested BA (exact). Also
@@ -5599,21 +6509,15 @@ class TangoClient:
                 first, then largest ``enacted_ba`` first, with accounts that
                 have no ``enacted_ba`` sorted last.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape is None:
-            shape = ShapeConfig.BUDGET_ACCOUNTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        shape = self._default_shape(shape, ShapeConfig.BUDGET_ACCOUNTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         scalar_filters: tuple[tuple[str, Any], ...] = (
             ("federal_account_symbol", federal_account_symbol),
             ("fiscal_year", fiscal_year),
             ("fiscal_year__gte", fiscal_year_gte),
             ("fiscal_year__lte", fiscal_year_lte),
-            ("agency", agency),
+            ("agency", _pipe(agency)),
             ("agency_code", agency_code),
             ("bureau_name", bureau_name),
             ("account_title__icontains", account_title),
@@ -5621,13 +6525,20 @@ class TangoClient:
             ("on_off_budget", on_off_budget),
             ("subfunction_code", subfunction_code),
             ("account_category", account_category),
-            ("account_category__in", account_category_in),
+            ("account_category__in", _comma(account_category_in)),
+            ("agency_code__in", _comma(agency_code_in)),
+            ("bea_category__in", _comma(bea_category_in)),
+            ("bureau_name__icontains", bureau_name_icontains),
+            ("bureau_name__in", _comma(bureau_name_in)),
+            ("federal_account_symbol__in", _comma(federal_account_symbol_in)),
+            ("fiscal_year__in", _comma(fiscal_year_in)),
+            ("subfunction_code__in", _comma(subfunction_code_in)),
             ("data_through_period", data_through_period),
             ("data_through_period__gte", data_through_period_gte),
             ("data_through_period__lte", data_through_period_lte),
             ("data_through_period__isnull", data_through_period_isnull),
             ("search", search),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
         )
         for key, val in scalar_filters:
             if isinstance(val, bool):
@@ -5772,7 +6683,9 @@ class TangoClient:
                 params[f"{field}__lte"] = lte
         data = self._get("/api/budget/accounts/", params)
         results = [
-            self._parse_response_with_shape(obj, shape, BudgetAccount, flat, flat_lists)
+            self._parse_response_with_shape(
+                obj, shape, BudgetAccount, flat, flat_lists, joiner=joiner
+            )
             for obj in data.get("results", [])
         ]
         return PaginatedResponse(
@@ -5784,6 +6697,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_budget_accounts = _iterator(list_budget_accounts, "page")
+
     def get_budget_account(
         self,
         id: str | int,
@@ -5794,16 +6709,8 @@ class TangoClient:
     ) -> Any:
         """Get a single budget account by id (`/api/budget/accounts/{id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.BUDGET_ACCOUNTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.BUDGET_ACCOUNTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/budget/accounts/{id}/", params)
         return self._parse_response_with_shape(
             data, shape, BudgetAccount, flat, flat_lists, joiner=joiner
@@ -5814,8 +6721,10 @@ class TangoClient:
         id: str | int,
         tas: str | None = None,
         limit: int = 25,
-    ) -> PaginatedResponse:
-        """Get quarterly TAS-grain flow for a budget account.
+        *,
+        page: int | None = None,
+    ) -> BudgetAccountPage[BudgetAccountQuarter]:
+        """Get quarterly TAS-grain flow for a budget account, each row a `BudgetAccountQuarter`.
 
         (`/api/budget/accounts/{id}/quarters/`). FY21+ only.
 
@@ -5823,27 +6732,39 @@ class TangoClient:
             id: Budget account id.
             tas: Narrow to a single Treasury Account Symbol.
             limit: Results per page (max 100).
+            page: Page number, starting at 1; omitted, the API returns page 1.
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
+        if page is not None:
+            params["page"] = page
         if tas:
             params["tas"] = tas
         data = self._get(f"/api/budget/accounts/{id}/quarters/", params)
-        return PaginatedResponse(
-            count=int(data.get("count") or len(data.get("results") or [])),
+        results = self._unshaped_rows(data, BudgetAccountQuarter)
+        return BudgetAccountPage(
+            count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results") or [],
+            results=results,
             meta=data.get("meta"),
+            federal_account_symbol=data.get("federal_account_symbol"),
+            fiscal_year=parse_int(data["fiscal_year"])
+            if data.get("fiscal_year") is not None
+            else None,
         )
+
+    iterate_budget_account_quarters = _iterator(get_budget_account_quarters, "page")
 
     def get_budget_account_recipients(
         self,
         id: str | int,
         funding_organization_id: str | None = None,
         limit: int = 25,
-    ) -> PaginatedResponse:
-        """Get funding-office x recipient contract-flow detail for a budget account.
+        *,
+        page: int | None = None,
+    ) -> BudgetAccountPage[BudgetAccountRecipient]:
+        """Get funding-office x recipient contract-flow detail for a budget account, each row a `BudgetAccountRecipient`.
 
         (`/api/budget/accounts/{id}/recipients/`).
 
@@ -5852,19 +6773,29 @@ class TangoClient:
             funding_organization_id: Narrow to a single funding office
                 (Organization UUID).
             limit: Results per page (max 100).
+            page: Page number, starting at 1; omitted, the API returns page 1.
         """
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit}
+        if page is not None:
+            params["page"] = page
         if funding_organization_id:
             params["funding_organization_id"] = funding_organization_id
         data = self._get(f"/api/budget/accounts/{id}/recipients/", params)
-        return PaginatedResponse(
-            count=int(data.get("count") or len(data.get("results") or [])),
+        results = self._unshaped_rows(data, BudgetAccountRecipient)
+        return BudgetAccountPage(
+            count=int(data.get("count") or len(results)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=data.get("results") or [],
+            results=results,
             meta=data.get("meta"),
+            federal_account_symbol=data.get("federal_account_symbol"),
+            fiscal_year=parse_int(data["fiscal_year"])
+            if data.get("fiscal_year") is not None
+            else None,
         )
+
+    iterate_budget_account_recipients = _iterator(get_budget_account_recipients, "page")
 
     # Grant endpoints
     def list_grants(
@@ -5874,20 +6805,22 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        agency: str | None = None,
+        agency: str | Sequence[str] | None = None,
         applicant_types: str | None = None,
         cfda_number: str | None = None,
         funding_categories: str | None = None,
         funding_instruments: str | None = None,
-        grant_id: str | None = None,
+        grant_id: str | Sequence[str] | None = None,
         opportunity_number: str | None = None,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         posted_date_after: str | None = None,
         posted_date_before: str | None = None,
         response_date_after: str | None = None,
         response_date_before: str | None = None,
-        search: str | None = None,
+        search: str | Sequence[str] | None = None,
         status: str | None = None,
+        *,
+        joiner: str = ".",
     ) -> PaginatedResponse:
         """
         List grants
@@ -5895,9 +6828,10 @@ class TangoClient:
         Args:
             page: Page number
             limit: Results per page (max 100)
-            shape: Response shape string (defaults to minimal shape)
+            shape: Response shape string; omitted, `default_shape_mode` picks it (`ShapeConfig.GRANTS_MINIMAL` by default), and `""` sends none.
             flat: If True, flatten nested objects in shaped response
             flat_lists: If True, flatten arrays using indexed keys
+            joiner: Separator for flattened keys when `flat` is True
             agency: Agency filter
             applicant_types: Applicant types filter
             cfda_number: CFDA number filter
@@ -5914,31 +6848,25 @@ class TangoClient:
             search: Search query
             status: Status filter
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
 
-        if shape is None:
-            shape = ShapeConfig.GRANTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.GRANTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
         for key, val in (
-            ("agency", agency),
+            ("agency", _pipe(agency)),
             ("applicant_types", applicant_types),
             ("cfda_number", cfda_number),
             ("funding_categories", funding_categories),
             ("funding_instruments", funding_instruments),
-            ("grant_id", grant_id),
+            ("grant_id", _pipe(grant_id)),
             ("opportunity_number", opportunity_number),
-            ("ordering", ordering),
+            ("ordering", _comma(ordering)),
             ("posted_date_after", posted_date_after),
             ("posted_date_before", posted_date_before),
             ("response_date_after", response_date_after),
             ("response_date_before", response_date_before),
-            ("search", search),
+            ("search", _pipe(search)),
             ("status", status),
         ):
             if val is not None:
@@ -5948,7 +6876,7 @@ class TangoClient:
 
         # Always use dynamic parsing
         results = [
-            self._parse_response_with_shape(grant, shape, Grant, flat, flat_lists)
+            self._parse_response_with_shape(grant, shape, Grant, flat, flat_lists, joiner=joiner)
             for grant in data["results"]
         ]
 
@@ -5961,6 +6889,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_grants = _iterator(list_grants, "page")
+
     def get_grant(
         self,
         grant_id: str,
@@ -5971,16 +6901,8 @@ class TangoClient:
     ) -> Any:
         """Get a single grant by its grant id (`/api/grants/{grant_id}/`)."""
         params: dict[str, Any] = {}
-        if shape is None:
-            shape = ShapeConfig.GRANTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.GRANTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get(f"/api/grants/{grant_id}/", params)
         return self._parse_response_with_shape(data, shape, Grant, flat, flat_lists, joiner=joiner)
 
@@ -6004,20 +6926,27 @@ class TangoClient:
 
         return WebhookEventTypesResponse(event_types=event_types)
 
-    def get_webhook_endpoint(self, endpoint_id: str) -> WebhookEndpoint:
-        """Get a webhook endpoint by id (UUID)."""
-        if not endpoint_id:
-            raise TangoValidationError("Webhook endpoint_id is required")
-        data = self._get(f"/api/webhooks/endpoints/{endpoint_id}/")
+    @staticmethod
+    def _parse_webhook_endpoint(data: dict[str, Any]) -> WebhookEndpoint:
+        """Hydrate an endpoint from `/api/webhooks/endpoints/`, its timestamps parsed."""
         return WebhookEndpoint(
             id=str(data.get("id", "")),
             name=str(data.get("name", "")),
             callback_url=str(data.get("callback_url", "")),
             secret=str(data.get("secret")) if data.get("secret") is not None else None,
             is_active=bool(data.get("is_active", False)),
-            created_at=str(data.get("created_at", "")),
-            updated_at=str(data.get("updated_at", "")),
+            created_at=parse_datetime(data.get("created_at")),
+            updated_at=parse_datetime(data.get("updated_at")),
+            disabled_reason=data.get("disabled_reason"),
+            disabled_at=parse_datetime(data.get("disabled_at")),
         )
+
+    def get_webhook_endpoint(self, endpoint_id: str) -> WebhookEndpoint:
+        """Get a webhook endpoint by id (UUID)."""
+        if not endpoint_id:
+            raise TangoValidationError("Webhook endpoint_id is required")
+        data = self._get(f"/api/webhooks/endpoints/{endpoint_id}/")
+        return self._parse_webhook_endpoint(data)
 
     def list_webhook_endpoints(
         self, page: int = 1, limit: int = 25
@@ -6029,19 +6958,11 @@ class TangoClient:
         - In typical production usage, MakeGov provisions the initial endpoint for you.
         - The API is opinionated: endpoints are "owned" by you (name == username/email).
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
         data = self._get("/api/webhooks/endpoints/", params)
 
         results = [
-            WebhookEndpoint(
-                id=str(item.get("id", "")),
-                name=str(item.get("name", "")),
-                callback_url=str(item.get("callback_url", "")),
-                secret=str(item.get("secret")) if item.get("secret") is not None else None,
-                is_active=bool(item.get("is_active", False)),
-                created_at=str(item.get("created_at", "")),
-                updated_at=str(item.get("updated_at", "")),
-            )
+            self._parse_webhook_endpoint(item)
             for item in (data.get("results") or [])
             if isinstance(item, dict)
         ]
@@ -6054,6 +6975,8 @@ class TangoClient:
             results=results,
             meta=data.get("meta"),
         )
+
+    iterate_webhook_endpoints = _iterator(list_webhook_endpoints, "page")
 
     def create_webhook_endpoint(
         self,
@@ -6097,15 +7020,7 @@ class TangoClient:
         body: dict[str, Any] = {"callback_url": callback_url, "is_active": is_active, "name": name}
 
         data = self._post("/api/webhooks/endpoints/", body)
-        return WebhookEndpoint(
-            id=str(data.get("id", "")),
-            name=str(data.get("name", "")),
-            callback_url=str(data.get("callback_url", "")),
-            secret=str(data.get("secret")) if data.get("secret") is not None else None,
-            is_active=bool(data.get("is_active", False)),
-            created_at=str(data.get("created_at", "")),
-            updated_at=str(data.get("updated_at", "")),
-        )
+        return self._parse_webhook_endpoint(data)
 
     def update_webhook_endpoint(
         self,
@@ -6128,15 +7043,7 @@ class TangoClient:
             body["is_active"] = is_active
 
         data = self._patch(f"/api/webhooks/endpoints/{endpoint_id}/", body)
-        return WebhookEndpoint(
-            id=str(data.get("id", "")),
-            name=str(data.get("name", "")),
-            callback_url=str(data.get("callback_url", "")),
-            secret=str(data.get("secret")) if data.get("secret") is not None else None,
-            is_active=bool(data.get("is_active", False)),
-            created_at=str(data.get("created_at", "")),
-            updated_at=str(data.get("updated_at", "")),
-        )
+        return self._parse_webhook_endpoint(data)
 
     def delete_webhook_endpoint(self, endpoint_id: str) -> None:
         """Delete a webhook endpoint."""
@@ -6168,9 +7075,6 @@ class TangoClient:
             else None,
             message=str(data.get("message")) if data.get("message") is not None else None,
             error=str(data.get("error")) if data.get("error") is not None else None,
-            response_body=str(data.get("response_body"))
-            if data.get("response_body") is not None
-            else None,
             test_payload=data.get("test_payload"),
         )
 
@@ -6187,7 +7091,19 @@ class TangoClient:
         params: dict[str, Any] = {}
         if event_type:
             params["event_type"] = event_type
-        return self._get("/api/webhooks/endpoints/sample-payload/", params)  # type: ignore[return-value]
+        data = self._get("/api/webhooks/endpoints/sample-payload/", params)
+        if "sample_delivery" in data:
+            return cast(
+                WebhookSamplePayloadSingleResponse,
+                {**data, "sample_delivery": _sample_delivery(data["sample_delivery"])},
+            )
+        if "samples" in data:
+            samples = {
+                name: {**sample, "sample_delivery": _sample_delivery(sample["sample_delivery"])}
+                for name, sample in data["samples"].items()
+            }
+            return cast(WebhookSamplePayloadAllResponse, {**data, "samples": samples})
+        return cast(WebhookSamplePayloadAllResponse, data)
 
     # ============================================================================
     # Webhook Alerts (filter-based subscriptions)
@@ -6206,10 +7122,8 @@ class TangoClient:
                 str(data["cron_expression"]) if data.get("cron_expression") is not None else None
             ),
             status=cast("Literal['active', 'paused']", data.get("status", "active")),
-            created_at=str(data.get("created_at", "")),
-            last_checked_at=(
-                str(data["last_checked_at"]) if data.get("last_checked_at") is not None else None
-            ),
+            created_at=parse_datetime(data.get("created_at")),
+            last_checked_at=parse_datetime(data.get("last_checked_at")),
             match_count=int(data.get("match_count", 0) or 0),
         )
 
@@ -6241,6 +7155,8 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_webhook_alerts = _iterator(list_webhook_alerts, "page")
+
     def get_webhook_alert(self, alert_id: str) -> WebhookAlert:
         """Get a single filter-based webhook subscription by alert_id (UUID)."""
         if not alert_id:
@@ -6270,7 +7186,7 @@ class TangoClient:
                 current authority — this list can only go stale.
             filters: Dict of query parameters that the alert matches against
                 (e.g. ``{"naics": "541330", "set_aside": "SBA"}``).
-            frequency: ``realtime`` | ``daily`` | ``weekly`` | ``custom``.
+            frequency: `realtime` | `daily` | `custom`.
                 ``custom`` requires ``cron_expression`` and Pro+ tier.
             cron_expression: 5-field cron expression, only valid when
                 ``frequency="custom"``.
@@ -6448,24 +7364,74 @@ class TangoClient:
     # Reference data
     # ============================================================================
 
-    def list_departments(self, page: int = 1, limit: int = 25) -> PaginatedResponse[dict[str, Any]]:
-        """List departments (`/api/departments/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+    def list_departments(
+        self,
+        page: int = 1,
+        limit: int = 25,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> PaginatedResponse:
+        """List departments (`/api/departments/`).
+
+        Rows are `Department` records, or, given any `shape` (`""` included), the dicts the API sent.
+        """
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/departments/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(
+                data.get("results") or [], Department, shape, flat, joiner
+            ),
             meta=data.get("meta"),
         )
 
-    def get_department(self, code: str) -> dict[str, Any]:
-        """Get a department by code (`/api/departments/{code}/`)."""
+    iterate_departments = _iterator(list_departments, "page")
+
+    @overload
+    def get_department(
+        self,
+        code: str,
+        *,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Department: ...
+
+    @overload
+    def get_department(
+        self,
+        code: str,
+        *,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
+
+    def get_department(
+        self,
+        code: str,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
+    ) -> Department | dict[str, Any]:
+        """Get a department by code (`/api/departments/{code}/`): a `Department`, or, given any `shape` (`""` included), the dict the API sent."""
         if not code:
             raise TangoValidationError("Department code is required")
-        return self._get(f"/api/departments/{code}/")
+        params: dict[str, Any] = {}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/departments/{code}/", params)
+        return self._reference_row(data, Department, shape, flat, joiner)
 
     def list_psc(
         self,
@@ -6475,19 +7441,18 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         has_awards: bool | None = None,
-    ) -> PaginatedResponse[dict[str, Any]]:
+        *,
+        joiner: str = ".",
+    ) -> PaginatedResponse:
         """List Product Service Codes (`/api/psc/`).
+
+        Rows are `PSC` records, or, given any `shape` (`""` included), the dicts the API sent.
 
         Args:
             has_awards: When True, return only codes with contract award history.
         """
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if has_awards is not None:
             params["has_awards"] = "true" if has_awards else "false"
         data = self._get("/api/psc/", params)
@@ -6496,9 +7461,33 @@ class TangoClient:
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(data.get("results") or [], PSC, shape, flat, joiner),
             meta=data.get("meta"),
         )
+
+    iterate_psc = _iterator(list_psc, "page")
+
+    @overload
+    def get_psc(
+        self,
+        code: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> PSC: ...
+
+    @overload
+    def get_psc(
+        self,
+        code: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_psc(
         self,
@@ -6506,28 +7495,26 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-    ) -> dict[str, Any]:
-        """Get a Product Service Code by code (`/api/psc/{code}/`)."""
+        *,
+        joiner: str = ".",
+    ) -> PSC | dict[str, Any]:
+        """Get a Product Service Code by code (`/api/psc/{code}/`): a `PSC`, or, given any `shape` (`""` included), the dict the API sent."""
         if not code:
             raise TangoValidationError("PSC code is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
-        return self._get(f"/api/psc/{code}/", params)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/psc/{code}/", params)
+        return self._reference_row(data, PSC, shape, flat, joiner)
 
     def get_psc_metrics(
         self,
         code: str,
         months: int,
         period_grouping: str,
-        group_by: MetricsGroupBy | list[MetricsGroupBy] | None = None,
+        group_by: MetricsGroupBy | Sequence[MetricsGroupBy] | None = None,
         fiscal_year: bool = False,
         rolling: bool = False,
-    ) -> dict[str, Any]:
+    ) -> MetricsResponse:
         """Get rolling PSC metrics (`/api/psc/{code}/metrics/{months}/{period_grouping}/`).
 
         Args:
@@ -6535,32 +7522,55 @@ class TangoClient:
             months: Window size in months (e.g. 6, 12, 24, 36).
             period_grouping: ``"month"``, ``"quarter"``, or ``"year"`` (the
                 values the API accepts on the path segment).
-            group_by: Split each period by the funding ``"agency"`` (an L2 short code such as ``"2100"``) or ``"department"`` (the CGAC code as an int, e.g. ``97`` for DoD), or both.
+            group_by: Split each period by the funding ``"agency"`` (an L2 short code such as ``"2100"``) or ``"department"`` (the CGAC code, e.g. ``"97"`` for DoD), or both.
             fiscal_year: Bucket by federal fiscal year (October-September) instead of calendar periods.
             rolling: Add rolling averages. The API skips them, with a ``warning``, when ``group_by`` is set.
         """
         if not code:
             raise TangoValidationError("PSC code is required")
-        return self._get(
+        data = self._get(
             f"/api/psc/{code}/metrics/{months}/{period_grouping}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
+        return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
 
     @staticmethod
     def _metrics_params(
-        group_by: MetricsGroupBy | list[MetricsGroupBy] | None,
+        group_by: MetricsGroupBy | Sequence[MetricsGroupBy] | None,
         fiscal_year: bool,
         rolling: bool,
     ) -> dict[str, Any]:
         """Query params shared by the entity, NAICS and PSC metrics endpoints."""
         params: dict[str, Any] = {}
         if group_by:
-            params["group_by"] = group_by if isinstance(group_by, str) else ",".join(group_by)
+            params["group_by"] = _comma(group_by)
         if fiscal_year:
             params["fiscal_year"] = "true"
         if rolling:
             params["rolling"] = "true"
         return params
+
+    @overload
+    def get_naics(
+        self,
+        code: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> Naics: ...
+
+    @overload
+    def get_naics(
+        self,
+        code: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_naics(
         self,
@@ -6568,38 +7578,59 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-    ) -> dict[str, Any]:
-        """Get a NAICS code by code (`/api/naics/{code}/`)."""
+        *,
+        joiner: str = ".",
+    ) -> Naics | dict[str, Any]:
+        """Get a NAICS code by code (`/api/naics/{code}/`): a `Naics`, or, given any `shape` (`""` included), the dict the API sent."""
         if not code:
             raise TangoValidationError("NAICS code is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
-        return self._get(f"/api/naics/{code}/", params)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/naics/{code}/", params)
+        return self._reference_row(data, Naics, shape, flat, joiner)
 
     def get_naics_metrics(
         self,
         code: str,
         months: int,
         period_grouping: str,
-        group_by: MetricsGroupBy | list[MetricsGroupBy] | None = None,
+        group_by: MetricsGroupBy | Sequence[MetricsGroupBy] | None = None,
         fiscal_year: bool = False,
         rolling: bool = False,
-    ) -> dict[str, Any]:
+    ) -> MetricsResponse:
         """Get rolling NAICS metrics (`/api/naics/{code}/metrics/{months}/{period_grouping}/`).
 
         Takes the same ``group_by``, ``fiscal_year`` and ``rolling`` options as :meth:`get_psc_metrics`.
         """
         if not code:
             raise TangoValidationError("NAICS code is required")
-        return self._get(
+        data = self._get(
             f"/api/naics/{code}/metrics/{months}/{period_grouping}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
+        return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
+
+    @overload
+    def get_business_type(
+        self,
+        code: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> BusinessType: ...
+
+    @overload
+    def get_business_type(
+        self,
+        code: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_business_type(
         self,
@@ -6607,18 +7638,16 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-    ) -> dict[str, Any]:
-        """Get a business type by code (`/api/business_types/{code}/`)."""
+        *,
+        joiner: str = ".",
+    ) -> BusinessType | dict[str, Any]:
+        """Get a business type by code (`/api/business_types/{code}/`): a `BusinessType`, or, given any `shape` (`""` included), the dict the API sent."""
         if not code:
             raise TangoValidationError("Business type code is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
-        return self._get(f"/api/business_types/{code}/", params)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/business_types/{code}/", params)
+        return self._reference_row(data, BusinessType, shape, flat, joiner)
 
     def list_assistance_listings(
         self,
@@ -6627,24 +7656,50 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-    ) -> PaginatedResponse[dict[str, Any]]:
-        """List Assistance Listings (CFDA programs) (`/api/assistance_listings/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        *,
+        joiner: str = ".",
+    ) -> PaginatedResponse:
+        """List Assistance Listings (CFDA programs) (`/api/assistance_listings/`).
+
+        Rows are `AssistanceListing` records, or, given any `shape` (`""` included), the dicts the API sent.
+        """
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/assistance_listings/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(
+                data.get("results") or [], AssistanceListing, shape, flat, joiner
+            ),
             meta=data.get("meta"),
         )
+
+    iterate_assistance_listings = _iterator(list_assistance_listings, "page")
+
+    @overload
+    def get_assistance_listing(
+        self,
+        number: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> AssistanceListing: ...
+
+    @overload
+    def get_assistance_listing(
+        self,
+        number: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_assistance_listing(
         self,
@@ -6652,18 +7707,16 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-    ) -> dict[str, Any]:
-        """Get an Assistance Listing by CFDA number (`/api/assistance_listings/{number}/`)."""
+        *,
+        joiner: str = ".",
+    ) -> AssistanceListing | dict[str, Any]:
+        """Get an Assistance Listing by CFDA number (`/api/assistance_listings/{number}/`): an `AssistanceListing`, or, given any `shape` (`""` included), the dict the API sent."""
         if not number:
             raise TangoValidationError("Assistance listing number is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
-        return self._get(f"/api/assistance_listings/{number}/", params)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/assistance_listings/{number}/", params)
+        return self._reference_row(data, AssistanceListing, shape, flat, joiner)
 
     def list_mas_sins(
         self,
@@ -6673,26 +7726,50 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-    ) -> PaginatedResponse[dict[str, Any]]:
-        """List GSA MAS SINs (`/api/mas_sins/`)."""
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        *,
+        joiner: str = ".",
+    ) -> PaginatedResponse:
+        """List GSA MAS SINs (`/api/mas_sins/`).
+
+        Rows are `MasSin` records, or, given any `shape` (`""` included), the dicts the API sent.
+        """
+        params: dict[str, Any] = {"page": page, "limit": limit}
         if search is not None:
             params["search"] = search
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         data = self._get("/api/mas_sins/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(data.get("results") or [], MasSin, shape, flat, joiner),
             meta=data.get("meta"),
         )
+
+    iterate_mas_sins = _iterator(list_mas_sins, "page")
+
+    @overload
+    def get_mas_sin(
+        self,
+        sin: str,
+        shape: None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> MasSin: ...
+
+    @overload
+    def get_mas_sin(
+        self,
+        sin: str,
+        shape: str,
+        flat: bool = False,
+        flat_lists: bool = False,
+        *,
+        joiner: str = ".",
+    ) -> dict[str, Any]: ...
 
     def get_mas_sin(
         self,
@@ -6700,18 +7777,16 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-    ) -> dict[str, Any]:
-        """Get a MAS SIN by code (`/api/mas_sins/{sin}/`)."""
+        *,
+        joiner: str = ".",
+    ) -> MasSin | dict[str, Any]:
+        """Get a MAS SIN by code (`/api/mas_sins/{sin}/`): a `MasSin`, or, given any `shape` (`""` included), the dict the API sent."""
         if not sin:
             raise TangoValidationError("MAS SIN is required")
         params: dict[str, Any] = {}
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
-        return self._get(f"/api/mas_sins/{sin}/", params)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        data = self._get(f"/api/mas_sins/{sin}/", params)
+        return self._reference_row(data, MasSin, shape, flat, joiner)
 
     # ============================================================================
     # Entity sub-resources
@@ -6723,32 +7798,25 @@ class TangoClient:
         endpoint_segment: str,
         model: type,
         *,
+        shape: str,
         limit: int = 25,
         cursor: str | None = None,
-        shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        **filters: Any,
+        ordering: str | None,
+        search: str | None,
+        method: str,
+        extra: dict[str, Any],
     ) -> PaginatedResponse:
-        """Shared helper for /api/entities/{uei}/{contracts,idvs,otas,otidvs}/."""
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        """Shared helper for /api/entities/{uei}/{contracts,idvs,otas,otidvs}/; `shape` is the caller's resolved shape and `extra` its passthrough filters."""
+        params: dict[str, Any] = {"limit": limit, **_passthrough(method, extra)}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            # Conservative minimal default — caller can override per-call.
-            shape = "key,piid,award_date,recipient(display_name)"
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        for name, val in (("ordering", ordering), ("search", search)):
+            if val is not None:
+                params[name] = val
         data = self._get(f"/api/entities/{uei}/{endpoint_segment}/", params)
         results = [
             self._parse_response_with_shape(obj, shape, model, flat, flat_lists, joiner=joiner)
@@ -6761,7 +7829,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -6774,7 +7841,7 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         search: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
@@ -6784,8 +7851,7 @@ class TangoClient:
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         return self._entity_subresource_contracts(
             uei,
             "contracts",
@@ -6796,10 +7862,13 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            ordering=ordering,
+            ordering=_comma(ordering),
             search=search,
-            **filters,
+            method="list_entity_contracts",
+            extra=filters,
         )
+
+    iterate_entity_contracts = _iterator(list_entity_contracts, "cursor")
 
     def list_entity_idvs(
         self,
@@ -6810,15 +7879,14 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         search: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
         """List IDVs held by an entity (`/api/entities/{uei}/idvs/`)."""
         if not uei:
             raise TangoValidationError("UEI is required")
-        if shape is None:
-            shape = ShapeConfig.IDVS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.IDVS_MINIMAL)
         return self._entity_subresource_contracts(
             uei,
             "idvs",
@@ -6829,10 +7897,13 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            ordering=ordering,
+            ordering=_comma(ordering),
             search=search,
-            **filters,
+            method="list_entity_idvs",
+            extra=filters,
         )
+
+    iterate_entity_idvs = _iterator(list_entity_idvs, "cursor")
 
     def list_entity_otas(
         self,
@@ -6843,15 +7914,14 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         search: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
         """List OTAs held by an entity (`/api/entities/{uei}/otas/`)."""
         if not uei:
             raise TangoValidationError("UEI is required")
-        if shape is None:
-            shape = ShapeConfig.OTAS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
         return self._entity_subresource_contracts(
             uei,
             "otas",
@@ -6862,10 +7932,13 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            ordering=ordering,
+            ordering=_comma(ordering),
             search=search,
-            **filters,
+            method="list_entity_otas",
+            extra=filters,
         )
+
+    iterate_entity_otas = _iterator(list_entity_otas, "cursor")
 
     def list_entity_otidvs(
         self,
@@ -6876,15 +7949,14 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         search: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
         """List OTIDVs held by an entity (`/api/entities/{uei}/otidvs/`)."""
         if not uei:
             raise TangoValidationError("UEI is required")
-        if shape is None:
-            shape = ShapeConfig.OTIDVS_MINIMAL
+        shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
         return self._entity_subresource_contracts(
             uei,
             "otidvs",
@@ -6895,10 +7967,13 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            ordering=ordering,
+            ordering=_comma(ordering),
             search=search,
-            **filters,
+            method="list_entity_otidvs",
+            extra=filters,
         )
+
+    iterate_entity_otidvs = _iterator(list_entity_otidvs, "cursor")
 
     def list_entity_subawards(
         self,
@@ -6908,29 +7983,48 @@ class TangoClient:
         shape: str | None = None,
         flat: bool = False,
         flat_lists: bool = False,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
+        *,
+        joiner: str = ".",
+        award_key: str | None = None,
+        awarding_agency: str | Sequence[str] | None = None,
+        fiscal_year: int | None = None,
+        fiscal_year_gte: int | None = None,
+        fiscal_year_lte: int | None = None,
+        funding_agency: str | Sequence[str] | None = None,
+        prime_uei: str | None = None,
+        recipient: str | Sequence[str] | None = None,
+        sub_uei: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
-        """List subawards for an entity (`/api/entities/{uei}/subawards/`)."""
+        """List subawards for an entity (`/api/entities/{uei}/subawards/`).
+
+        Takes `list_subawards()`'s filters as keyword-only arguments.
+        """
         if not uei:
             raise TangoValidationError("UEI is required")
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
-        if shape is None:
-            shape = ShapeConfig.SUBAWARDS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-            if flat_lists:
-                params["flat_lists"] = "true"
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
-            params["ordering"] = ordering
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
+            params["ordering"] = _comma(ordering)
+        for name, val in (
+            ("award_key", award_key),
+            ("awarding_agency", _pipe(awarding_agency)),
+            ("fiscal_year", fiscal_year),
+            ("fiscal_year_gte", fiscal_year_gte),
+            ("fiscal_year_lte", fiscal_year_lte),
+            ("funding_agency", _pipe(funding_agency)),
+            ("prime_uei", prime_uei),
+            ("recipient", _pipe(recipient)),
+            ("sub_uei", sub_uei),
+        ):
+            if val is not None:
+                params[name] = val
+        params.update(_passthrough("list_entity_subawards", filters))
         data = self._get(f"/api/entities/{uei}/subawards/", params)
         results = [
-            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists)
+            self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
             for obj in (data.get("results") or [])
         ]
         return PaginatedResponse(
@@ -6942,47 +8036,56 @@ class TangoClient:
             meta=data.get("meta"),
         )
 
+    iterate_entity_subawards = _iterator(list_entity_subawards, "page")
+
     def list_entity_lcats(
         self,
         uei: str,
         page: int = 1,
         limit: int = 25,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         search: str | None = None,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
         **filters: Any,
-    ) -> PaginatedResponse[dict[str, Any]]:
-        """List GSA-eLibrary Labor Categories (LCATs) for an entity
-        (`/api/entities/{uei}/lcats/`).
+    ) -> PaginatedResponse:
+        """List GSA-eLibrary Labor Categories (LCATs) for an entity (`/api/entities/{uei}/lcats/`).
+
+        Rows are `Lcat` records, or, given any `shape` (`""` included), the dicts the API sent.
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
-            params["ordering"] = ordering
+            params["ordering"] = _comma(ordering)
         if search is not None:
             params["search"] = search
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
+        params.update(_passthrough("list_entity_lcats", filters))
         data = self._get(f"/api/entities/{uei}/lcats/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(data.get("results") or [], Lcat, shape, flat, joiner),
             meta=data.get("meta"),
         )
+
+    iterate_entity_lcats = _iterator(list_entity_lcats, "page")
 
     def get_entity_metrics(
         self,
         uei: str,
         months: int,
         period_grouping: str,
-        group_by: MetricsGroupBy | list[MetricsGroupBy] | None = None,
+        group_by: MetricsGroupBy | Sequence[MetricsGroupBy] | None = None,
         fiscal_year: bool = False,
         rolling: bool = False,
-    ) -> dict[str, Any]:
+    ) -> MetricsResponse:
         """Get rolling metrics for an entity
         (`/api/entities/{uei}/metrics/{months}/{period_grouping}/`).
 
@@ -6990,10 +8093,11 @@ class TangoClient:
         """
         if not uei:
             raise TangoValidationError("UEI is required")
-        return self._get(
+        data = self._get(
             f"/api/entities/{uei}/metrics/{months}/{period_grouping}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
+        return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
 
     # ============================================================================
     # IDV sub-resources
@@ -7004,30 +8108,39 @@ class TangoClient:
         key: str,
         page: int = 1,
         limit: int = 25,
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         search: str | None = None,
+        *,
+        shape: str | None = None,
+        flat: bool = False,
+        flat_lists: bool = False,
+        joiner: str = ".",
         **filters: Any,
-    ) -> PaginatedResponse[dict[str, Any]]:
-        """List Labor Categories under an IDV (`/api/idvs/{key}/lcats/`)."""
+    ) -> PaginatedResponse:
+        """List Labor Categories under an IDV (`/api/idvs/{key}/lcats/`).
+
+        Rows are `Lcat` records, or, given any `shape` (`""` included), the dicts the API sent.
+        """
         if not key:
             raise TangoValidationError("IDV key is required")
-        params: dict[str, Any] = {"page": page, "limit": min(limit, 100)}
+        params: dict[str, Any] = {"page": page, "limit": limit}
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
-            params["ordering"] = ordering
+            params["ordering"] = _comma(ordering)
         if search is not None:
             params["search"] = search
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
+        params.update(_passthrough("list_idv_lcats", filters))
         data = self._get(f"/api/idvs/{key}/lcats/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
             next=data.get("next"),
             count_type=data.get(_COUNT_TYPE_KEY),
             previous=data.get("previous"),
-            results=list(data.get("results") or []),
+            results=self._reference_rows(data.get("results") or [], Lcat, shape, flat, joiner),
             meta=data.get("meta"),
         )
+
+    iterate_idv_lcats = _iterator(list_idv_lcats, "page")
 
     # ============================================================================
     # Agency sub-resources
@@ -7046,32 +8159,22 @@ class TangoClient:
         joiner: str = ".",
         ordering: str | None = None,
         search: str | None = None,
-        **filters: Any,
+        method: str,
+        extra: dict[str, Any],
     ) -> PaginatedResponse:
         if not code:
             raise TangoValidationError("Agency code is required")
         if which not in ("awarding", "funding"):
             raise TangoValidationError("Agency contracts which= must be 'awarding' or 'funding'")
-        params: dict[str, Any] = {"limit": min(limit, 100)}
+        params: dict[str, Any] = {"limit": limit, **_passthrough(method, extra)}
         if cursor:
             params["cursor"] = cursor
-        if shape is None:
-            shape = ShapeConfig.CONTRACTS_MINIMAL
-        if shape:
-            params["shape"] = shape
-            if flat:
-                params["flat"] = "true"
-                if joiner:
-                    params["joiner"] = joiner
-            if flat_lists:
-                params["flat_lists"] = "true"
+        shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
+        self._apply_shaping(params, shape, flat, flat_lists, joiner)
         if ordering:
             params["ordering"] = ordering
         if search is not None:
             params["search"] = search
-        for k, v in filters.items():
-            if v is not None:
-                params[k] = v
         data = self._get(f"/api/agencies/{code}/contracts/{which}/", params)
         results = [
             self._parse_response_with_shape(obj, shape, Contract, flat, flat_lists, joiner=joiner)
@@ -7084,7 +8187,6 @@ class TangoClient:
             previous=data.get("previous"),
             results=results,
             cursor=data.get("cursor"),
-            page_metadata=data.get("page_metadata"),
             meta=data.get("meta"),
         )
 
@@ -7097,7 +8199,7 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         search: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
@@ -7113,10 +8215,13 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            ordering=ordering,
+            ordering=_comma(ordering),
             search=search,
-            **filters,
+            method="list_agency_awarding_contracts",
+            extra=filters,
         )
+
+    iterate_agency_awarding_contracts = _iterator(list_agency_awarding_contracts, "cursor")
 
     def list_agency_funding_contracts(
         self,
@@ -7127,7 +8232,7 @@ class TangoClient:
         flat: bool = False,
         flat_lists: bool = False,
         joiner: str = ".",
-        ordering: str | None = None,
+        ordering: str | Sequence[str] | None = None,
         search: str | None = None,
         **filters: Any,
     ) -> PaginatedResponse:
@@ -7143,37 +8248,31 @@ class TangoClient:
             flat=flat,
             flat_lists=flat_lists,
             joiner=joiner,
-            ordering=ordering,
+            ordering=_comma(ordering),
             search=search,
-            **filters,
+            method="list_agency_funding_contracts",
+            extra=filters,
         )
 
+    iterate_agency_funding_contracts = _iterator(list_agency_funding_contracts, "cursor")
+
     # ============================================================================
-    # Opportunity attachment search & misc
+    # Misc
     # ============================================================================
 
-    def search_opportunity_attachments(
-        self,
-        q: str,
-        top_k: int | None = None,
-        include_extracted_text: bool | None = None,
-    ) -> dict[str, Any]:
-        """Semantic search over opportunity attachments
-        (`/api/opportunities/attachment-search/`).
-        """
-        if not q:
-            raise TangoValidationError("search_opportunity_attachments(): q is required")
-        params: dict[str, Any] = {"q": q}
-        if top_k is not None:
-            params["top_k"] = top_k
-        if include_extracted_text is not None:
-            params["include_extracted_text"] = "true" if include_extracted_text else "false"
-        return self._get("/api/opportunities/attachment-search/", params)
-
-    def get_version(self) -> dict[str, Any]:
+    def get_version(self) -> VersionInfo:
         """Get the Tango API version info (`/api/version/`)."""
-        return self._get("/api/version/")
+        data = self._get("/api/version/")
+        return self._model_factory.create_unshaped_instance(data, VersionInfo, VersionInfo)
 
-    def list_api_keys(self) -> dict[str, Any]:
-        """List the authenticated user's API keys (`/api/api-keys/`)."""
-        return self._get("/api/api-keys/")
+    def list_api_keys(self) -> list[ApiKey]:
+        """List your API keys (`/api/api-keys/`): a bare array, not a page, each an `ApiKey` with `created` a `datetime`."""
+        data = self._request("GET", "/api/api-keys/")
+        if not isinstance(data, list):
+            raise TangoAPIError(
+                f"Expected a JSON array from /api/api-keys/, got {type(data).__name__}"
+            )
+        return [
+            self._model_factory.create_unshaped_instance(_json_object(key), ApiKey, ApiKey)
+            for key in data
+        ]

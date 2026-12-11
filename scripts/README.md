@@ -15,8 +15,8 @@ This directory contains utility scripts used during development and maintenance 
 - **`pr_review.py`** - Runs configurable validation checks for PR review (linting, type checking, tests, conformance)
 - **`check_filter_shape_conformance.py`** - Validates SDK filter and shape conformance (see [Filter and shape conformance](#filter-and-shape-conformance))
 - **`check_shape_coverage.py`** - Reverse shape-coverage gate: fails when Tango's shape trees expose a field/expand the SDK schema doesn't capture and it isn't in `contracts/shape_coverage_baseline.json`. Offline against the vendored contract (no API key; runs on forks)
-- **`generate_shape_overlay.py`** - Regenerates `tango/shapes/generated_overlay.py` (the schema additions that close the coverage gaps) from the vendored contract + `contracts/observed_shape_types.json`. No API key needed; `--report` prints the gaps without writing
-- **`probe_shape_types.py`** - Samples the live API to derive ground-truth shape types (types + list-ness the contract can't express) into `contracts/observed_shape_types.json`. Maintainer-run; requires `TANGO_API_KEY`
+- **`generate_shape_overlay.py`** - Regenerates `tango/shapes/generated_overlay.py` (the schema additions that close the coverage gaps) from the vendored contract + `contracts/observed_shape_types.json`. No API key needed; `--report` prints the gaps without writing, and `--check` (run in CI) fails when the committed module is stale. A generated nested schema never takes a curated model's name, which would retype that model's fields
+- **`derive_shape_types.py`** - Derives `contracts/observed_shape_types.json`, the overlay's type map, from `contracts/observed_types.json`: the JSON types prod sends at every path, recorded across the SDKs and pinned with its example values stripped. One rule per concept gives each path its type (codes `str`, counts `int`, amounts `Decimal`, `Y`/`N` flags `bool`), and `--check` (run in CI) fails when the map is stale; `--pin FILE` pins a new record. No API key and no request
 
 ## Usage
 
@@ -87,6 +87,7 @@ schemas for **shape conformance**:
 2. **Staleness** – Every filter-like SDK argument resolves to a param the API actually accepts. A stale param silently no-ops for users, so this is always an error.
 3. **Types** – With a `schema_version >= 2` contract, each SDK argument's annotation must be compatible with the contract value type (e.g. a `date` param must be `str`, a `boolean` must be `bool`).
 4. **Shape conformance** – Every `ShapeConfig` constant (e.g. `CONTRACTS_MINIMAL`, `IDVS_MINIMAL`) parses correctly and only references fields that exist in the SDK’s explicit schemas for that model. Invalid or unknown fields in default shapes are reported as errors.
+5. **Encoding** – Every typed filter argument encodes a list the way the API reads that param, per `contracts/or_filters.json`: joined with `|`, joined with commas (`ordering` always), or as repeated keys, and a param the API reads as one value takes no list. The list is pinned from tango's filter code (its `source` names the commit) and is refreshed by hand when tango's filters change. It also checks the methods in `ENCODING_ONLY_METHODS`, which serve a resource another method maps.
 
 This script runs in CI on every push/PR (see [Lint workflow](.github/workflows/lint.yml)) against the vendored contract — no secrets or sibling checkout needed.
 

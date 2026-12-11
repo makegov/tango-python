@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import sys
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -26,6 +27,13 @@ except ImportError as _import_error:  # pragma: no cover - tested via subprocess
 from tango.webhooks import simulate
 from tango.webhooks.receiver import Delivery, WebhookReceiver
 from tango.webhooks.signing import SIGNATURE_HEADER
+
+
+def _iso(value: Any) -> str:
+    """Print a parsed timestamp as the ISO 8601 text the API sent it as."""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 @click.group()
@@ -264,7 +272,7 @@ def fetch_sample_cmd(event_type: str | None, api_key: str | None, base_url: str)
 
     client = TangoClient(api_key=api_key, base_url=base_url)
     payload = client.get_webhook_sample_payload(event_type=event_type)
-    click.echo(json.dumps(payload, indent=2, sort_keys=True))
+    click.echo(json.dumps(payload, indent=2, sort_keys=True, default=_iso))
 
 
 @webhooks.command("list-event-types")
@@ -347,6 +355,7 @@ def endpoints_list_cmd(page: int, limit: int, api_key: str | None, base_url: str
             },
             indent=2,
             sort_keys=True,
+            default=_iso,
         )
     )
 
@@ -360,7 +369,7 @@ def endpoints_get_cmd(endpoint_id: str, api_key: str | None, base_url: str) -> N
 
     client = _tango_client(api_key, base_url)
     endpoint = client.get_webhook_endpoint(endpoint_id)
-    click.echo(json.dumps(asdict(endpoint), indent=2, sort_keys=True))
+    click.echo(json.dumps(asdict(endpoint), indent=2, sort_keys=True, default=_iso))
 
 
 @endpoints_group.command("create")
@@ -382,7 +391,7 @@ def endpoints_create_cmd(
     endpoint = client.create_webhook_endpoint(
         callback_url=callback_url, name=name, is_active=not inactive
     )
-    click.echo(json.dumps(asdict(endpoint), indent=2, sort_keys=True))
+    click.echo(json.dumps(asdict(endpoint), indent=2, sort_keys=True, default=_iso))
 
 
 @endpoints_group.command("delete")

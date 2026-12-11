@@ -571,8 +571,8 @@ class ShapeParser:
         Raises:
             ShapeValidationError: If field is invalid
         """
-        # Wildcards are always valid (they expand to all fields)
-        if field_spec.is_wildcard:
+        # A bare `*` takes every field; `name(*)` still has to name a field that holds an object.
+        if field_spec.is_wildcard and field_spec.name == "*":
             return
 
         registry = self._ensure_registry()
@@ -611,6 +611,15 @@ class ShapeParser:
                 error_msg += "\n\nNo valid fields found in model schema."
 
             raise ShapeValidationError(error_msg) from e
+
+        if field_spec.is_wildcard and not (field_schema.nested_model or field_schema.type is dict):
+            model_name = (
+                model_class.__name__ if hasattr(model_class, "__name__") else str(model_class)
+            )
+            raise ShapeValidationError(
+                f"Field '{field_spec.name}' in {model_name} is not a nested object "
+                f'and cannot be expanded with (*); use "{field_spec.name}" without parentheses'
+            )
 
         # If field has nested selections, validate them
         if field_spec.nested_fields:

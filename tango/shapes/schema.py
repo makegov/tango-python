@@ -105,8 +105,7 @@ class SchemaRegistry:
 
         # Merge the generated reverse-coverage overlay — the fields and expands
         # Tango's shape trees expose that the hand-curated schemas above missed.
-        # Generated from the vendored contract + live-API type probe; see
-        # scripts/generate_shape_overlay.py and check_shape_coverage.py.
+        # Generated from the vendored contract and the type map derived from pinned prod observations; see scripts/generate_shape_overlay.py and check_shape_coverage.py.
         # Copy each schema before updating so the module-level EXPLICIT_SCHEMAS
         # dicts are never mutated (they may be shared across registry instances).
         try:

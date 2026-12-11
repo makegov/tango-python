@@ -20,10 +20,11 @@ Examples:
 import logging
 import threading
 from collections import OrderedDict
-from typing import Any, cast, get_args, get_origin, get_type_hints
+from types import GenericAlias
+from typing import Any, cast, get_args, get_origin
 
 from tango.exceptions import TypeGenerationError
-from tango.shapes.models import ShapeSpec
+from tango.shapes.models import FieldSpec, ShapeSpec
 from tango.shapes.schema import SchemaRegistry
 
 logger = logging.getLogger(__name__)
@@ -161,8 +162,6 @@ class TypeGenerator:
         self._type_cache = LRUCache(max_size=cache_size)
         self._cache_enabled = cache_enabled
         self._enable_logging = enable_logging
-        # Cache for get_type_hints results to avoid repeated introspection
-        self._type_hints_cache: dict[type, dict[str, Any]] = {}
 
     def generate_type(
         self, shape_spec: ShapeSpec, base_model: type, type_name: str | None = None
@@ -227,18 +226,17 @@ class TypeGenerator:
             for field_spec in shape_spec.fields:
                 field_name = field_spec.alias or field_spec.name
 
-                # Handle wildcard - include all fields from base model
+                # `name(*)` is that field with every key its schema has; a bare `*` is every field of this model.
+                if field_spec.is_wildcard and field_spec.name != "*":
+                    annotations[field_name] = self._whole_field_type(
+                        model_schema.get(field_spec.name), f"{type_name}_{field_name.capitalize()}"
+                    )
+                    continue
+
                 if field_spec.is_wildcard:
-                    # Get all fields from base model (use cache to avoid repeated introspection)
-                    try:
-                        if base_model not in self._type_hints_cache:
-                            self._type_hints_cache[base_model] = get_type_hints(base_model)
-                        base_hints = self._type_hints_cache[base_model]
-                        annotations.update(base_hints)
-                    except Exception as e:
-                        raise TypeGenerationError(
-                            f"Failed to expand wildcard for {base_model.__name__}: {e}"
-                        ) from e
+                    annotations.update(
+                        {name: self._schema_annotation(fs) for name, fs in model_schema.items()}
+                    )
                     continue
 
                 # Get field schema
@@ -343,6 +341,30 @@ class TypeGenerator:
             raise TypeGenerationError(
                 f"Failed to generate type for {base_model.__name__}: {e}"
             ) from e
+
+    @staticmethod
+    def _schema_annotation(field_schema: Any) -> Any:
+        """A schema field's annotation in an all-fields type, where a nested object is the dict the decoder builds."""
+        field_type: Any = dict[str, Any] if field_schema.nested_model else field_schema.type
+        if field_schema.is_list:
+            field_type = list[field_type]
+        if field_schema.is_optional:
+            field_type = field_type | None
+        return field_type
+
+    def _whole_field_type(self, field_schema: Any, type_name: str) -> Any:
+        """The annotation of a field shaped as `name(*)`: its nested model with every field, or its own type."""
+        if field_schema is None:
+            return Any
+        if not field_schema.nested_model:
+            return self._schema_annotation(field_schema)
+        nested = self.generate_type(
+            ShapeSpec(fields=[FieldSpec(name="*", is_wildcard=True)]),
+            self._resolve_nested_model(field_schema.nested_model),
+            type_name,
+        )
+        field_type: Any = GenericAlias(list, (nested,)) if field_schema.is_list else nested
+        return field_type | None if field_schema.is_optional else field_type
 
     def _generate_nested_type(
         self, shape_spec: ShapeSpec, base_model: type, type_name: str

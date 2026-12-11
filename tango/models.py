@@ -15,6 +15,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, Literal, TypedDict, TypeVar
 
+from tango.exceptions import ModelInstantiationError
+from tango.shapes.factory import ShapedModel
+
 T = TypeVar("T")
 
 
@@ -59,9 +62,9 @@ class SearchFilters:
     to get the next page.
     """
 
-    # Pagination
-    cursor: str | None = None  # Cursor token for cursor-based pagination
-    limit: int = 25
+    # list_contracts() reads `limit` only when its own `limit` isn't passed, and refuses `cursor`: pass `cursor=`.
+    cursor: str | None = None
+    limit: int | None = None
 
     # Text search
     keyword: str | None = None  # Mapped to 'search' API param
@@ -106,18 +109,66 @@ class SearchFilters:
         return {k: v for k, v in self.__dict__.items() if v is not None}
 
 
+class _ListValue:
+    """Several values for one passthrough query param, with the encoding the API reads them in spelled out."""
+
+    __slots__ = ("values",)
+
+    def __init__(self, *values: str) -> None:
+        if not values or not all(isinstance(value, str) for value in values):
+            raise TypeError(f"{type(self).__name__} takes one or more strings, got {values!r}")
+        self.values: tuple[str, ...] = values
+
+    def __eq__(self, other: object) -> bool:
+        return type(other) is type(self) and other.values == self.values
+
+    def __hash__(self) -> int:
+        return hash((type(self), self.values))
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({', '.join(map(repr, self.values))})"
+
+
+class PipeJoined(_ListValue):
+    """Passthrough values the API ORs from one `a|b` param, the way most of its filters read several values."""
+
+    def encode(self) -> str:
+        return "|".join(self.values)
+
+
+class CommaJoined(_ListValue):
+    """Passthrough values the API reads from one `a,b` param, like its `*__in` filters and multi-field `ordering`."""
+
+    def encode(self) -> str:
+        return ",".join(self.values)
+
+
+class RepeatedKey(_ListValue):
+    """Passthrough values sent as one `key=value` pair each, like organizations' `type`."""
+
+    def encode(self) -> list[str]:
+        return list(self.values)
+
+
 # ============================================================================
 # MINIMAL CLASS DEFINITIONS FOR SCHEMA REGISTRY
 # These are NOT used for creating instances - only for schema validation
 # ============================================================================
 
 
-@dataclass
-class Department:
-    """Schema definition for Department (not used for instances)"""
+class Department(ShapedModel):
+    """A federal department: a row of `/api/departments/`, and an agency's or office's `department`, a dict with typed attribute access.
 
-    name: str
-    code: str
+    `code` is the CGAC code as a string, though the API sends an integer.
+    """
+
+    code: str | None
+    name: str | None
+    abbreviation: str | None
+    cgac: str | None
+    description: str | None
+    congressional_justification: str | None
+    website: str | None
 
 
 @dataclass
@@ -167,14 +218,79 @@ class PSCCode:
     description: str | None = None
 
 
-@dataclass
-class BusinessType:
-    """Schema definition for Business Type (not used for instances)"""
+class BusinessType(ShapedModel):
+    """A SAM business type: a row of `/api/business_types/`, a dict with typed attribute access."""
 
-    code: str
-    name: str
-    description: str | None = None
-    business_type_code: str | None = None
+    code: str | None
+    name: str | None
+
+
+class Naics(ShapedModel):
+    """A NAICS code: a row of `/api/naics/`, a dict with typed attribute access.
+
+    `size_standards` and `federal_obligations` come only when the shape, or a size-standard filter, asks for them.
+    """
+
+    code: str | None
+    description: str | None
+    size_standards: ShapedModel | None
+    federal_obligations: ShapedModel | None
+
+
+class PSC(ShapedModel):
+    """A Product Service Code: a row of `/api/psc/`, a dict with typed attribute access."""
+
+    code: str | None
+    parent: str | None
+    category: str | None
+    level_1_category: str | None
+    level_1_category_code: str | None
+    level_2_category: str | None
+    level_2_category_code: str | None
+    current: ShapedModel | None
+    historical: list[ShapedModel] | None
+
+
+class MasSin(ShapedModel):
+    """A GSA MAS Special Item Number: a row of `/api/mas_sins/`, a dict with typed attribute access."""
+
+    sin: str | None
+    title: str | None
+    description: str | None
+    large_category_code: str | None
+    large_category_name: str | None
+    sub_category_code: str | None
+    sub_category_name: str | None
+    psc_code: str | None
+    naics_codes: list[str] | None
+    service_comm_code: str | None
+    set_aside_code: str | None
+    expiration_date: date | None
+    olm: bool | None
+    state_local: bool | None
+    tdr: bool | None
+
+
+class Lcat(ShapedModel):
+    """One GSA CALC labor-category rate: a row of an entity's or an IDV's `/lcats/` sub-route, a dict with typed attribute access."""
+
+    uuid: str | None
+    labor_category: str | None
+    current_price: Decimal | None
+    education_level: str | None
+    min_years_experience: int | None
+    experience_range: str | None
+    security_clearance: str | None
+    worksite: str | None
+    schedule: str | None
+    sin: str | None
+    category: str | None
+    subcategory: str | None
+    contract_start: date | None
+    contract_end: date | None
+    business_size: ShapedModel | None
+    idv: ShapedModel | None
+    recipient: ShapedModel | None
 
 
 @dataclass
@@ -191,13 +307,19 @@ class RecipientProfile:
     location: Location | None = None
 
 
-@dataclass
-class Office:
-    """Schema definition for Office (not used for instances)"""
+class Office(ShapedModel):
+    """A contracting office: a row of `/api/offices/`, a dict with typed attribute access."""
 
-    code: str
-    name: str | None = None
-    agency: str | None = None
+    code: str | None
+    name: str | None
+    office_code: str | None
+    office_name: str | None
+    agency_code: str | None
+    agency_name: str | None
+    department_code: str | None
+    department_name: str | None
+    agency: ShapedModel | None
+    department: ShapedModel | None
 
 
 @dataclass
@@ -271,17 +393,6 @@ class SubawardsSummary:
 
 
 @dataclass
-class AwardTransaction:
-    """Schema definition for AwardTransaction (not used for instances)"""
-
-    modification_number: str
-    transaction_date: date
-    action_type: dict[str, Any] | None = None
-    description: str | None = None
-    obligated: Decimal | None = None
-
-
-@dataclass
 class FiscalYearObligation:
     """Schema definition for FiscalYearObligation (not used for instances).
 
@@ -304,7 +415,7 @@ class OrganizationOfficePayload:
     office_name: str | None = None
     agency_code: str | None = None
     agency_name: str | None = None
-    department_code: int | None = None
+    department_code: str | None = None
     department_name: str | None = None
 
 
@@ -324,7 +435,7 @@ class Contract:
     obligated: Decimal | None = None
     base_and_exercised_options_value: Decimal | None = None
     total_contract_value: Decimal | None = None
-    naics_code: int | None = None
+    naics_code: str | None = None
     psc_code: str | None = None
     set_aside: str | None = None
     solicitation_identifier: str | None = None
@@ -336,22 +447,6 @@ class Contract:
     legislative_mandates: LegislativeMandates | None = None
     place_of_performance: PlaceOfPerformance | None = None
     subawards_summary: SubawardsSummary | None = None
-
-    # --- Deprecated fields (never returned by the API; removed in 2.0.0) ---
-    # Declared with None defaults so existing consumers reading these do not
-    # raise AttributeError; they always resolve to None.
-    id: str | None = None
-    """.. deprecated:: Never returned by the API. Removed in 2.0.0."""
-    award_id: str | None = None
-    """.. deprecated:: Never returned by the API. Removed in 2.0.0."""
-    recipient_name: str | None = None
-    """.. deprecated:: Use ``recipient.display_name``. Removed in 2.0.0."""
-    award_amount: Decimal | None = None
-    """.. deprecated:: Use ``obligated`` / ``total_contract_value``. Removed in 2.0.0."""
-    awarding_agency: Agency | None = None
-    """.. deprecated:: Use ``awarding_office``. Removed in 2.0.0."""
-    funding_agency: Agency | None = None
-    """.. deprecated:: Use ``funding_office``. Removed in 2.0.0."""
 
 
 @dataclass
@@ -437,6 +532,35 @@ class Subaward:
     recipient_uei: str | None = None
 
 
+class Subgrant:
+    """Schema definition for Subgrant (not used for instances).
+
+    A subaward under a financial-assistance prime, from `/api/assistance/subgrants/` and its sub-routes. Shape-on-demand, so every field is optional.
+
+    `key` is the report UUID `get_subgrant()` takes; `award_key`, `fain`, and `prime_assistance_group` identify the prime.
+
+    `retired_at` marks a report USAspending retired; lists hide those unless `include_retired=True`. `subgrant_recipient.duns` is always null.
+    """
+
+    key: str | None = None
+    award_key: str | None = None
+    fain: str | None = None
+    assistance_listings: str | None = None
+    prime_assistance_group: str | None = None
+    prime_awardee_uei: str | None = None
+    prime_recipient_id: str | None = None
+    recipient_uei: str | None = None
+    recipient_id: str | None = None
+    recipient_parent_uei: str | None = None
+    recipient_parent_id: str | None = None
+    place_of_performance_id: str | None = None
+    pop_cd_original: str | None = None
+    pop_cd_current: str | None = None
+    amount_suspect: bool | None = None
+    retired_at: datetime | None = None
+    usaspending_permalink: str | None = None
+
+
 @dataclass
 class GsaElibraryContract:
     """Schema definition for GSA eLibrary Contract (not used for instances)"""
@@ -467,9 +591,9 @@ class ITDashboardInvestment:
     """
 
     uii: str
-    agency_code: int | None = None
+    agency_code: str | None = None
     agency_name: str | None = None
-    bureau_code: int | None = None
+    bureau_code: str | None = None
     bureau_name: str | None = None
     investment_title: str | None = None
     type_of_investment: str | None = None
@@ -498,7 +622,7 @@ class Vehicle:
     agency_id: str
     is_synthetic_solicitation: bool | None = None
     program_acronym: str | None = None
-    description: str | None = None
+    description: list[str] | None = None
     idv_count: int | None = None
     holder_count: int | None = None
     order_winner_count: int | None = None
@@ -515,18 +639,18 @@ class Vehicle:
 class VehicleMetrics:
     """Schema definition for the Vehicle `metrics(*)` expansion (not used for instances)"""
 
-    avg_offers_received: float | None = None
-    award_concentration_hhi: float | None = None
-    order_concentration_hhi: float | None = None
-    competed_rate: float | None = None
+    avg_offers_received: Decimal | None = None
+    award_concentration_hhi: Decimal | None = None
+    order_concentration_hhi: Decimal | None = None
+    competed_rate: Decimal | None = None
     using_agency_count: int | None = None
-    avg_order_value: float | None = None
-    max_order_value: float | None = None
-    top_recipient_share: float | None = None
-    recent_obligations_24mo: float | None = None
+    avg_order_value: Decimal | None = None
+    max_order_value: Decimal | None = None
+    top_recipient_share: Decimal | None = None
+    recent_obligations_24mo: Decimal | None = None
     recent_orders_24mo: int | None = None
     days_since_last_order: int | None = None
-    obligation_to_ceiling_ratio: float | None = None
+    obligation_to_ceiling_ratio: Decimal | None = None
 
 
 @dataclass
@@ -601,7 +725,7 @@ class Opportunity:
     award_number: str | None = None
     awarded: bool | None = None
     award_date: date | None = None
-    award_amount: str | None = None
+    award_amount: Decimal | None = None
     awardee: str | None = None
     awardee_uei: str | None = None
     award_count: int | None = None
@@ -631,7 +755,7 @@ class Notice:
     naics_code: str | None = None
     award_number: str | None = None
     award_date: date | None = None
-    award_amount: str | None = None
+    award_amount: Decimal | None = None
     awardee: str | None = None
     awardee_uei: str | None = None
     attachment_count: int | None = None
@@ -656,35 +780,27 @@ class Protest:
     protester: str | None = None
     solicitation_number: str | None = None
     case_type: str | None = None
-    filed_date: datetime | None = None
-    posted_date: datetime | None = None
-    decision_date: datetime | None = None
-    due_date: datetime | None = None
+    filed_date: date | None = None
+    posted_date: date | None = None
+    decision_date: date | None = None
+    due_date: date | None = None
     docket_url: str | None = None
     decision_url: str | None = None
     digest: str | None = None
     dockets: list[dict[str, Any]] | None = None
 
 
-@dataclass
-class AssistanceListing:
-    """Schema definition for Assistance Listing (not used for instances)"""
+class AssistanceListing(ShapedModel):
+    """An Assistance Listing (CFDA program): a row of `/api/assistance_listings/`, a dict with typed attribute access."""
 
-    number: str
-    title: str
-    cfda_number: str | None = None
-    popular_name: str | None = None
-    federal_agency: str | None = None
-    authorization: str | None = None
-    objectives: str | None = None
-    types_of_assistance: list[str] | None = None
-    uses_and_use_restrictions: str | None = None
-    applicant_eligibility: str | None = None
-    beneficiary_eligibility: str | None = None
-    website_address: str | None = None
-    url: str | None = None
-    published_date: date | None = None
-    archived_date: date | None = None
+    number: str | None
+    title: str | None
+    popular_name: str | None
+    objectives: str | None
+    applicant_eligibility: str | None
+    benefit_eligibility: str | None
+    published_date: date | None
+    archived_date: date | None
 
 
 @dataclass
@@ -709,8 +825,13 @@ class WebhookEventTypesResponse:
 
 
 class WebhookSampleDelivery(TypedDict):
-    timestamp: str
+    timestamp: datetime
+    delivery_id: str
     events: list[dict[str, Any]]
+
+
+class WebhookSample(TypedDict):
+    sample_delivery: WebhookSampleDelivery
 
 
 class WebhookSamplePayloadSingleResponse(TypedDict):
@@ -721,7 +842,7 @@ class WebhookSamplePayloadSingleResponse(TypedDict):
 
 
 class WebhookSamplePayloadAllResponse(TypedDict):
-    samples: dict[str, dict[str, Any]]
+    samples: dict[str, WebhookSample]
     usage: str
     signature_header: str
     note: str
@@ -732,13 +853,20 @@ WebhookSamplePayloadResponse = WebhookSamplePayloadSingleResponse | WebhookSampl
 
 @dataclass
 class WebhookEndpoint:
+    """A webhook endpoint. `disabled_reason` and `disabled_at` say why and when Tango switched it off, and are `None` while it is on.
+
+    The headers set through `custom_headers`, `destination_type`, or `auth_token` are write-only, so they never come back here.
+    """
+
     id: str
     name: str
     callback_url: str
     is_active: bool
-    created_at: str
-    updated_at: str
+    created_at: datetime | None
+    updated_at: datetime | None
     secret: str | None = None
+    disabled_reason: str | None = None
+    disabled_at: datetime | None = None
 
 
 @dataclass
@@ -749,7 +877,6 @@ class WebhookTestDeliveryResult:
     endpoint_url: str | None = None
     message: str | None = None
     error: str | None = None
-    response_body: str | None = None
     test_payload: dict[str, Any] | None = None
 
 
@@ -779,8 +906,8 @@ class WebhookAlert:
     frequency: str
     cron_expression: str | None
     status: Literal["active", "paused"]
-    created_at: str
-    last_checked_at: str | None = None
+    created_at: datetime | None
+    last_checked_at: datetime | None = None
     match_count: int = 0
 
 
@@ -945,10 +1072,10 @@ class BudgetAccount:
     # Provenance + narrative
     appendix_pdf_url: str | None = None
     account_narrative_excerpt: str | None = None
-    top_contract_recipients: list[Any] | None = None
-    top_grant_recipients: list[Any] | None = None
-    created: str | None = None
-    modified: str | None = None
+    top_contract_recipients: list[str] | None = None
+    top_grant_recipients: list[str] | None = None
+    created: datetime | None = None
+    modified: datetime | None = None
 
 
 class DibbsRfq:
@@ -1202,30 +1329,47 @@ class SledOpportunity:
     # — the body — needs a Small plan, is served ONLY when named explicitly, and
     # its key is absent rather than null when it is not being served.
     attachments: list[dict[str, Any]] | None = None
+    # Each entry's `changes` needs a Small plan; below it the key is absent rather than null.
     revisions: list[dict[str, Any]] | None = None
     raw: dict[str, Any] | None = None
 
 
-class SledOpportunityRevision:
-    """Schema definition for SledOpportunityRevision (not used for instances).
+class SledRevisionChanges(ShapedModel):
+    """A SLED revision's `changes`: each field that moved, keyed by name, and no other, so read one that may not have moved with `.get()`.
 
-    One observed change to a SLED solicitation, served by
-    ``/api/sled/opportunities/{opportunity_id}/revisions/``.
-
-    ``observed_at`` is the scrape that saw the change, not the date the agency
-    made it — no state portal emits amendment notices, so ``kind`` is Tango's
-    inference from the diff on about 95% of revisions and ``source_declared`` is
-    true only where a portal's own amendment marker moved. ``changes`` (the
-    per-field before and after) requires a Small plan or above; ``changed_fields``
-    names what moved at every plan.
+    A text field, a date, and `category_codes` each hold `from` and `to` (read them as `changes["title"]["from"]`, since `from` is a keyword); `description` holds its text, or a `{truncated, length}` record when it ran past 500 characters; `files` holds the `added`, `removed`, and `replaced` paths.
     """
 
-    observed_at: str | None = None
-    sequence: int | None = None
-    kind: str | None = None
-    changed_fields: list[str] | None = None
-    changes: dict[str, Any] | None = None
-    source_declared: bool | None = None
+    _sparse = True
+
+    title: ShapedModel | None
+    description: ShapedModel | None
+    source_status: ShapedModel | None
+    due_date: ShapedModel | None
+    posted_date: ShapedModel | None
+    category_codes: ShapedModel | None
+    agency: ShapedModel | None
+    contact_name: ShapedModel | None
+    contact_email: ShapedModel | None
+    contact_phone: ShapedModel | None
+    solicitation_number: ShapedModel | None
+    files: ShapedModel | None
+
+
+class SledOpportunityRevision(ShapedModel):
+    """One observed change to a SLED solicitation: a row of `/api/sled/opportunities/{opportunity_id}/revisions/`, a dict with typed attribute access.
+
+    `observed_at` is the scrape that saw the change, not the date the agency made it, so `kind` is Tango's inference from the diff on about 95% of revisions and `source_declared` is true only where a portal's own amendment marker moved.
+    `changes` (each changed field's before and after) needs a Small plan or above and reads `None` otherwise; `changed_fields` names what moved at every plan.
+    Every key the API sends is kept.
+    """
+
+    observed_at: datetime | None
+    sequence: int | None
+    kind: str | None
+    changed_fields: list[str] | None
+    changes: SledRevisionChanges | None
+    source_declared: bool | None
 
 
 class SledForecast:
@@ -1392,49 +1536,246 @@ class AssistanceRecipient:
     business_types: list[dict[str, Any]] | None = None
 
 
-class AssistanceTransaction:
-    """Schema definition for AssistanceTransaction (not used for instances).
+class AssistanceTransaction(ShapedModel):
+    """One action on an assistance award: a row of the `/transactions/` sub-route, a dict with typed attribute access.
 
-    One action on an assistance award: an entry of the ``transactions`` expansion, or a row of the ``/transactions/`` sub-route.
+    Every key the API sends is kept; the ones named here are parsed (`Decimal` amounts, `date` and `datetime` values) and read `None` when absent.
+
+    Also the schema of the `transactions` expansion on `AssistanceAward`.
     """
 
-    key: str | None = None
-    modification_number: str | None = None
-    transaction_date: date | None = None
-    action_type: str | None = None
-    assistance_type_code: str | None = None
-    correction_delete_indicator: str | None = None
-    cfda_number: str | None = None
-    obligated: Decimal | None = None
-    pragmatic_obligations: Decimal | None = None
-    non_federal_funding_amount: Decimal | None = None
-    indirect_cost_federal_share_amount: Decimal | None = None
-    face_value_of_loan: Decimal | None = None
-    loan_subsidy_cost: Decimal | None = None
-    award_amount_basis: str | None = None
-    award_recipient_basis: str | None = None
-    action_date_fiscal_year: int | None = None
-    last_modified_date: datetime | None = None
-    initial_report_date: datetime | None = None
+    key: str | None
+    modification_number: str | None
+    transaction_date: date | None
+    action_type: str | None
+    assistance_type_code: str | None
+    correction_delete_indicator: str | None
+    cfda_number: str | None
+    obligated: Decimal | None
+    pragmatic_obligations: Decimal | None
+    non_federal_funding_amount: Decimal | None
+    indirect_cost_federal_share_amount: Decimal | None
+    face_value_of_loan: Decimal | None
+    loan_subsidy_cost: Decimal | None
+    award_amount_basis: str | None
+    award_recipient_basis: str | None
+    action_date_fiscal_year: int | None
+    last_modified_date: datetime | None
+    initial_report_date: datetime | None
 
 
-class AssistanceAwardListing:
-    """Schema definition for AssistanceAwardListing (not used for instances).
+class AssistanceAwardListing(ShapedModel):
+    """An assistance award's money under one assistance listing (CFDA) program: a row of the `/listings/` sub-route, a dict with typed attribute access.
 
-    An assistance award's money under one assistance listing (CFDA) program: an entry of the ``listings`` expansion, or a row of the ``/listings/`` sub-route.
+    Every key the API sends is kept; the ones named here are parsed (`Decimal` amounts, `date` values) and read `None` when absent.
+
+    Also the schema of the `listings` expansion on `AssistanceAward`.
     """
 
-    cfda_number: str | None = None
-    is_primary: bool | None = None
-    obligated: Decimal | None = None
-    pragmatic_obligations: Decimal | None = None
-    non_federal_funding_amount: Decimal | None = None
-    indirect_cost_federal_share_amount: Decimal | None = None
-    face_value_of_loan: Decimal | None = None
-    loan_subsidy_cost: Decimal | None = None
-    transactions_count: int | None = None
-    first_action_date: date | None = None
-    last_action_date: date | None = None
+    cfda_number: str | None
+    is_primary: bool | None
+    obligated: Decimal | None
+    pragmatic_obligations: Decimal | None
+    non_federal_funding_amount: Decimal | None
+    indirect_cost_federal_share_amount: Decimal | None
+    face_value_of_loan: Decimal | None
+    loan_subsidy_cost: Decimal | None
+    transactions_count: int | None
+    first_action_date: date | None
+    last_action_date: date | None
+
+
+class AwardTransaction(ShapedModel):
+    """One action on an award, a dict with typed attribute access: a row of a contract's or IDV's `/transactions/` sub-route, or of an award's `transactions`.
+
+    `action_type` is the action's `{code, description}`, or its bare code where the API sends only that.
+    A bare `transactions` leaf, such as an IDV's `awards(key,transactions)`, sends the stored snapshot, which also fills the fields after `action_type`; the sub-routes and the `transactions(...)` expand send only the first five.
+    Every key the API sends is kept.
+    """
+
+    modification_number: str | None
+    transaction_date: date | None
+    obligated: Decimal | None
+    description: str | None
+    action_type: ShapedModel | str | None
+    transaction_number: str | None
+    created_by: str | None
+    created_date: date | None
+    last_modified_by: str | None
+    last_modified_date: datetime | None
+    current_completion_date: date | None
+    ultimate_completion_date: date | None
+    last_date_to_order: date | None
+    base_and_all_options_value: Decimal | None
+    base_and_exercised_options_value: Decimal | None
+    total_estimated_order_value: Decimal | None
+    non_governmental_dollars: Decimal | None
+    undefinitized_action: str | None
+    contingency_humanitarian_or_peacekeeping_operation: str | None
+    purchase_card_as_payment_method: bool | None
+    domestic_or_foreign_entity: str | None
+    approved_by: str | None
+    approval_date: date | None
+    status: str | None
+    closed_status: bool | None
+    closed_by: str | None
+    closed_date: date | None
+
+
+class BudgetAccountQuarter(ShapedModel):
+    """One Treasury Account Symbol in one quarter: a row of a budget account's `/quarters/` sub-route, a dict with typed attribute access."""
+
+    tas: str | None
+    quarter: int | None
+    period: str | None
+    obligated_quarterly: Decimal | None
+    outlayed_quarterly: Decimal | None
+    obligated_cumulative: Decimal | None
+    outlayed_cumulative: Decimal | None
+    quarterly_source: str | None
+
+
+class BudgetFlowRecipient(ShapedModel):
+    """The recipient a budget account's `/recipients/` row names."""
+
+    uei: str | None
+    legal_business_name: str | None
+    dba_name: str | None
+
+
+class BudgetFlowContract(ShapedModel):
+    """One contract behind a budget flow row; `period_of_performance` holds its `start_date`, `current_end_date`, and `ultimate_completion_date`."""
+
+    key: str | None
+    piid: str | None
+    award_date: date | None
+    naics_code: str | None
+    psc_code: str | None
+    obligated: Decimal | None
+    period_of_performance: ShapedModel | None
+
+
+class BudgetFlowAccount(ShapedModel):
+    """The budget account context of an entity's `/budget-flows/` row."""
+
+    account_title: str | None
+    agency_code: str | None
+    agency_name: str | None
+    bureau_name: str | None
+    bea_category: str | None
+    enacted_ba: Decimal | None
+    obligated_total: Decimal | None
+    contract_share_of_obligated_capped: Decimal | None
+
+
+class BudgetAccountRecipient(ShapedModel):
+    """One funding office and recipient of a budget account: a row of its `/recipients/` sub-route, a dict with typed attribute access.
+
+    `contracts` holds the largest contracts behind the row; when it was cut short, `contracts_truncated` is true and `piids` lists every PIID.
+    """
+
+    funding_organization_id: str | None
+    recipient_id: str | None
+    contract_obligated: Decimal | None
+    contract_outlayed: Decimal | None
+    n_contracts: int | None
+    piids: list[str] | None
+    contracts_truncated: bool | None
+    funding_office: ShapedModel | None
+    recipient: BudgetFlowRecipient | None
+    contracts: list[BudgetFlowContract] | None
+
+
+class EntityBudgetFlow(ShapedModel):
+    """One federal account-year that paid an entity: a row of its `/budget-flows/` sub-route, a dict with typed attribute access.
+
+    `contracts` holds the largest contracts behind the row; when it was cut short, `contracts_truncated` is true and `piids` lists every PIID.
+    """
+
+    federal_account_symbol: str | None
+    fiscal_year: int | None
+    funding_organization_id: str | None
+    contract_obligated: Decimal | None
+    contract_outlayed: Decimal | None
+    n_contracts: int | None
+    piids: list[str] | None
+    contracts_truncated: bool | None
+    account: BudgetFlowAccount | None
+    funding_office: ShapedModel | None
+    contracts: list[BudgetFlowContract] | None
+
+
+class MetricsRow(ShapedModel):
+    """One period of a metrics response; `agency` and `department` come with `group_by`, and `rolling_avg` with `rolling`."""
+
+    year: int | None
+    quarter: int | None
+    month: int | None
+    agency: str | None
+    department: str | None
+    awards_count: int | None
+    awards_obligated: Decimal | None
+    subawards_count: int | None
+    subawards_obligated: Decimal | None
+    rolling_avg: Decimal | None
+
+
+class MetricsResponse(ShapedModel):
+    """A NAICS, PSC, or entity metrics response, a dict with typed attribute access.
+
+    The subject is in `naics_code`, `psc_code`, or `recipient`, whichever the route names, and `warning` says when the API skipped rolling averages.
+    """
+
+    count: int | None
+    description: str | None
+    warning: str | None
+    naics_code: ShapedModel | None
+    psc_code: ShapedModel | None
+    recipient: ShapedModel | None
+    results: list[MetricsRow] | None
+
+
+class VersionInfo(ShapedModel):
+    """`/api/version/`: the API's contract `version` and its build `date`."""
+
+    version: str | None
+    date: str | None
+
+
+class ApiKey(ShapedModel):
+    """One of your API keys, from `list_api_keys()`: a dict with typed attribute access."""
+
+    name: str | None
+    key: str | None
+    created: datetime | None
+    is_active: bool | None
+
+
+class SledCoverageTotals(ShapedModel):
+    """The SLED corpus totals; `by_status` maps each status to its count."""
+
+    opportunities: int | None
+    forecasts: int | None
+    jurisdictions_covered: int | None
+    by_status: dict[str, int] | None
+
+
+class SledStateCoverage(ShapedModel):
+    """One state's SLED coverage; `by_status` maps each of the five statuses to its count, zero included."""
+
+    state: str | None
+    total_count: int | None
+    by_status: dict[str, int] | None
+    jurisdictions: list[str] | None
+    last_change_observed_at: datetime | None
+
+
+class SledCoverage(ShapedModel):
+    """`/api/sled/opportunities/coverage/`: when it was built, the corpus totals, and one row per state."""
+
+    generated_at: datetime | None
+    totals: SledCoverageTotals | None
+    states: list[SledStateCoverage] | None
 
 
 class AssistanceAward:
@@ -1659,14 +2000,21 @@ class EbuyAccess:
     contracts: list[str]
 
 
-def _parse_api_datetime(value: Any) -> datetime | None:
-    """An ISO 8601 timestamp from the API as a `datetime`, or `None` when missing or unparseable, the same way shaped responses read datetimes."""
-    if not isinstance(value, str) or not value:
+def _parse_api_datetime(field_name: str, value: Any) -> datetime | None:
+    """An ISO 8601 timestamp from the API as a `datetime`, `None` when null or empty; any other value raises rather than vanish."""
+    if value is None or value == "":
         return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            pass
+    raise ModelInstantiationError(
+        f"`{field_name}` is not an ISO 8601 timestamp: {value!r}",
+        field_name=field_name,
+        expected_type=datetime,
+        actual_value=value,
+    )
 
 
 @dataclass
@@ -1674,7 +2022,7 @@ class EbuyOpportunity:
     """One row of the eBuy listing in `list_opportunities()`, returned when `domain` includes `"ebuy"`.
 
     The API ignores `shape` for these rows and sends every field below on each one; any field but `domain` can be `None`.
-    `posted_at` and `closes_at` are parsed to `datetime`.
+    `posted_at` and `closes_at` are parsed to `datetime`; a value that isn't a timestamp raises `ModelInstantiationError`.
     Keys this class doesn't name land in `extra`, so a field the API adds later is still readable.
     """
 
@@ -1711,8 +2059,8 @@ class EbuyOpportunity:
             buyer_name=data.get("buyer_name"),
             buyer_department=data.get("buyer_department"),
             buyer_agency=data.get("buyer_agency"),
-            posted_at=_parse_api_datetime(data.get("posted_at")),
-            closes_at=_parse_api_datetime(data.get("closes_at")),
+            posted_at=_parse_api_datetime("posted_at", data.get("posted_at")),
+            closes_at=_parse_api_datetime("closes_at", data.get("closes_at")),
             extra={key: value for key, value in data.items() if key not in named},
         )
 
@@ -1736,9 +2084,6 @@ class PaginatedResponse[T]:
             Each ``resolved_filters`` entry that resolved also carries ``matched_by`` (Tango API 5.9.0+), saying how the token matched: ``"key"`` (an organization UUID), ``"code"`` (a 3-digit CGAC or 4-digit FPDS code), ``"name"`` (the organization's name, including a department's everyday name, a spelling variant or a rename), ``"alias"`` (an abbreviation or the organization's own alias) or ``"fuzzy"`` (a looser text match, worth checking against the resolved ``name``).
             An entry that did not resolve has no ``matched_by``.
             See :meth:`agency_warnings`, :meth:`unresolved_agency_tokens` and :meth:`resolved_agencies`.
-        page_metadata: Always ``None`` — the API has never emitted a
-            ``page_metadata`` key. Retained so existing attribute access keeps
-            working; use ``meta`` instead.
         count_type: ``"exact"`` or ``"approximate"``, from the API's ``X-Results-CountType`` header; ``None`` when the endpoint doesn't send it.
             The contract, IDV, opportunity and notice lists can switch to a query-planner estimate past 1,000 matches, which can be well off.
         upstream_warnings: The parts of a combined opportunities listing (`domain="sam,ebuy"`) the API couldn't include in this page, such as `"ebuy: unavailable"`; `None` when the page is complete or the endpoint doesn't send them.
@@ -1761,7 +2106,6 @@ class PaginatedResponse[T]:
     results: list[T]
     cursor: str | None = None
     meta: dict[str, Any] | None = None
-    page_metadata: dict[str, Any] | None = None
     count_type: str | None = None
     upstream_warnings: list[str] | None = None
 
@@ -1847,6 +2191,22 @@ class PaginatedResponse[T]:
             if orgs:
                 matched[filter_name] = orgs
         return matched
+
+
+@dataclass
+class BudgetAccountPage[T](PaginatedResponse[T]):
+    """A page of a budget account's quarters or recipients, with the account-year the API names beside the rows."""
+
+    federal_account_symbol: str | None = None
+    fiscal_year: int | None = None
+
+
+@dataclass
+class EntityBudgetFlowPage(PaginatedResponse[EntityBudgetFlow]):
+    """A page of an entity's budget flows, with the `uei` and the `fiscal_year` filter (`None` without one) the API names beside the rows."""
+
+    uei: str | None = None
+    fiscal_year: int | None = None
 
 
 class ShapeConfig:
@@ -2014,10 +2374,6 @@ class ShapeConfig:
         "organization(*),contact(*),meta(*),attachments(*),revisions(*)"
     )
 
-    # Default for list_sled_opportunity_revisions(). `changes` is omitted because
-    # it needs a Small plan; name it explicitly when the caller has one.
-    SLED_REVISIONS_MINIMAL: Final = "observed_at,sequence,kind,changed_fields,source_declared"
-
     # Default for list_sled_forecasts()
     SLED_FORECASTS_MINIMAL: Final = (
         "forecast_id,state,agency,title,estimated_advertisement_date,"
@@ -2087,7 +2443,8 @@ class ShapeConfig:
         "bureau_name,"
         "account_title,bea_category,on_off_budget,subfunction_code,account_category,"
         "requested_ba,enacted_ba,apportioned,obligated_total,outlayed_total,"
-        "unobligated_balance,contract_obligated,contract_share_of_obligated_capped,"
+        "unobligated_balance,contract_obligated,attribution_status,attribution_confidence,"
+        "contract_obligated_estimated,contract_share_of_obligated_capped,"
         "assistance_obligated,obligated_to_apportioned_pct_capped,"
         "obligated_to_enacted_pct_capped,outlayed_to_obligated_pct_capped,"
         "ba_growth_next_year_pct,source_anomalies"
@@ -2117,6 +2474,11 @@ class ShapeConfig:
     # Note: API does not accept "id" or "amount" in shape (unknown_field). Use only accepted fields.
     SUBAWARDS_MINIMAL: Final = (
         "award_key,prime_recipient(uei,display_name),subaward_recipient(uei,display_name)"
+    )
+
+    # Default for list_subgrants(), get_subgrant() and the per-award and per-entity subgrant lists: the subgrant twin of SUBAWARDS_MINIMAL.
+    SUBGRANTS_MINIMAL: Final = (
+        "award_key,prime_recipient(uei,display_name),subgrant_recipient(uei,display_name)"
     )
 
     # Default for list_gsa_elibrary_contracts()

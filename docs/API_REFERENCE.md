@@ -18,9 +18,10 @@ Complete reference for all Tango Python SDK methods and functionality.
 - [Forecasts](#forecasts)
 - [Opportunities](#opportunities)
 - [Notices](#notices)
-- [State \& Local (SLED)](#state--local-sled)
+- [State and Local (SLED)](#state-and-local-sled)
 - [Grants](#grants)
 - [Financial Assistance Awards](#financial-assistance-awards)
+- [Subgrants](#subgrants)
 - [GSA eLibrary Contracts](#gsa-elibrary-contracts)
 - [Protests](#protests)
 - [Contract Appeals](#contract-appeals)
@@ -56,7 +57,27 @@ client = TangoClient(api_key="your-api-key", base_url="https://custom.api.url")
 
 **Parameters:**
 - `api_key` (str, optional): Your Tango API key. If not provided, will load from `TANGO_API_KEY` environment variable.
-- `base_url` (str, optional): Base URL for the API. Defaults to `https://tango.makegov.com`.
+- `base_url` (str, optional): Base URL for the API. If not provided, reads the `TANGO_BASE_URL` environment variable, then defaults to `https://tango.makegov.com`.
+- `timeout` (float | httpx.Timeout, keyword-only): Seconds to wait on each request. Defaults to 30.
+- `retries` (int, keyword-only): How many times to retry a GET after a timeout, a connection error, a 408, a 5xx, or a 429 whose wait is 10 seconds or less. Writes are never retried; `0` disables retries. Defaults to 3. See [Retry Semantics](CLIENT.md#retry-semantics).
+- `default_shape_mode` (`"minimal"` | `"api_default"`, keyword-only): What a shaped call sends when it passes no `shape`. Defaults to `"minimal"`. See [Default shapes](#default-shapes).
+
+A named filter typed `str | Sequence[str]` also takes a list or tuple, and a passthrough value takes `PipeJoined`, `CommaJoined`, or `RepeatedKey`; see [List parameters](CLIENT.md#list-parameters) for how each is encoded.
+
+### Default shapes
+
+Every shaped `list_*`, `get_*`, and `iterate_*` method picks a shape when the call passes none, from the client's `default_shape_mode`:
+
+- `"minimal"` (the default): the route's `ShapeConfig` preset, listed under [ShapeConfig](#shapeconfig-predefined-shapes) (`CONTRACTS_MINIMAL` for `list_contracts()`, for example). It's a small field set the SDK validates against its schemas, and rows come back typed.
+- `"api_default"`: no shape, so the API applies its own default fields; rows come back as the plain dicts the API sent.
+
+```python
+from tango import DEFAULT_SHAPE_MODES, TangoClient
+
+client = TangoClient(default_shape_mode="api_default")  # one of DEFAULT_SHAPE_MODES
+```
+
+Per call, in either mode, `shape="..."` is sent as given and `shape=""` sends no shape, so the API's default applies. Any other mode raises `ValueError`. `DefaultShapeMode` is the `Literal` type for the setting.
 
 ---
 
@@ -76,8 +97,10 @@ agencies = client.list_agencies(page=1, limit=25)
 - `page` (int): Page number (default: 1)
 - `limit` (int): Results per page (default: 25, max: 100)
 - `search` (str, optional): Search term to filter agencies by name
+- `shape` (str, keyword-only, optional): Response shape, e.g. `"code,name,department(name)"`. Omitted, the API applies its own default.
+- `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with `Agency` dataclass objects
+**Returns:** [PaginatedResponse](#paginatedresponse) with `Agency` dataclass objects, or, when `shape` is given (`""` included), the dicts the API sent (unflattened when `flat=True`)
 
 **Example:**
 ```python
@@ -98,8 +121,10 @@ agency = client.get_agency("GSA")
 
 **Parameters:**
 - `code` (str): Agency identifier. Accepts CGAC ("097"), FPDS code ("4712"), short code ("GSA"), abbreviation, or canonical name. See [Federal agency hierarchy](https://docs.makegov.com/api-reference/concepts/federal-agency-hierarchy/) for code semantics.
+- `shape` (str, keyword-only, optional): Response shape, e.g. `"code,name,department(name,cgac,website)"`. Omitted, the API applies its own default.
+- `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** `Agency` dataclass with agency details
+**Returns:** `Agency` dataclass with agency details, or, when `shape` is given (`""` included), the shaped dict the API sent (unflattened when `flat=True`)
 
 **Example:**
 ```python
@@ -134,8 +159,10 @@ offices = client.list_offices(page=1, limit=25, search="acquisitions")
 - `page` (int): Page number (default: 1)
 - `limit` (int): Results per page (default: 25, max: 100)
 - `search` (str, optional): Search term
+- `shape` (str, keyword-only, optional): Response shape, e.g. `"office_code,office_name,agency(code,name)"`. Omitted, the API applies its own default.
+- `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with office dictionaries
+**Returns:** [PaginatedResponse](#paginatedresponse) of `Office` records, or, given any `shape` (`""` included), the dicts the API sent. An `Office` is a dict with typed attribute access that keeps every key the API sent; its `agency` and `department` are records too.
 
 ### get_office()
 
@@ -147,8 +174,10 @@ office = client.get_office(code="4732XX")
 
 **Parameters:**
 - `code` (str): Office code
+- `shape` (str, keyword-only, optional): Response shape, e.g. `"code,name,agency(code,name)"`. Omitted, the API applies its own default.
+- `flat` / `flat_lists` / `joiner` (keyword-only): See [Shaping Guide](SHAPES.md).
 
-**Returns:** Dictionary with office details
+**Returns:** An `Office` record, or, given any `shape` (`""` included), the dict the API sent
 
 ---
 
@@ -188,7 +217,7 @@ organizations = client.list_organizations(
 - `level` - Filter by organization level
 - `parent` - Filter by parent organization
 - `search` - Search term
-- `type` - Filter by organization type
+- `type` - Filter by organization type (`DEPARTMENT`, `AGENCY`, `MAJOR COMMAND`, `SUB COMMAND`, or `OFFICE`); pass a list for several, sent as repeated `type` keys. The API ignores an unrecognized value, so `"AGENCY|OFFICE"` matches nothing.
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with organization dictionaries
 
@@ -221,7 +250,7 @@ Search and filter contracts with extensive options.
 ```python
 contracts = client.list_contracts(
     cursor=None,  # keyset pagination token (not page number)
-    limit=25,
+    limit=None,  # 25 unless `filters` sets it
     shape=None,
     flat=False,
     flat_lists=False,
@@ -263,7 +292,8 @@ contracts = client.list_contracts(
 
 **Common Parameters:**
 - `cursor` (str, optional): Keyset pagination token from `response.next` (contracts use keyset pagination, not page numbers)
-- `limit` (int): Results per page (max: 100)
+- `limit` (int, optional): Results per page; 25 unless a `filters` object or dict sets it, and passing both with different values raises `TangoValidationError`
+- `filters` (`SearchFilters` or dict, optional): The legacy form of the named filters; a `cursor` or `page` in it raises, so pass `cursor=`
 - `shape` (str): Fields to return (see [Shaping Guide](SHAPES.md))
 - `flat` (bool): Flatten nested objects to dot-notation keys
 - `flat_lists` (bool): Flatten arrays with indexed keys
@@ -305,6 +335,7 @@ contracts = client.list_contracts(
 **Identifiers:**
 - `piid` - Procurement Instrument Identifier (exact match)
 - `solicitation_identifier` - Solicitation ID
+- `key` - Award key (keyword-only); OR several with `|`
 
 **Sorting:**
 - `sort` - Field to sort by (e.g., "award_date", "obligated")
@@ -442,6 +473,7 @@ otas = client.list_otas(
 **Notes:**
 - Uses **keyset pagination** (`cursor` + `limit`) rather than page numbers.
 - Filter parameters mirror those on `list_contracts`, except `commercial_item_acquisition_procedures`, which the API does not offer on OTAs or OTIDVs.
+- `key` (keyword-only) filters by award key; OR several with `|`. `list_otidvs()` takes it too.
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with OTA dictionaries
 
@@ -481,6 +513,16 @@ otidvs = client.list_otidvs(
 ```python
 otidv = client.get_otidv("OTIDV_KEY", shape=ShapeConfig.OTIDVS_MINIMAL)
 ```
+
+### list_otidv_awards()
+
+Lists child awards under an OTIDV, with keyset pagination.
+
+```python
+awards = client.list_otidv_awards("OTIDV_KEY", limit=25, fiscal_year_gte=2024, ordering="-award_date")
+```
+
+Takes the `list_otas()` filters as keyword-only arguments, plus `award_key`, which filters child awards by their own key and goes out as the API's `key`. The children are OTAs, so a shape takes `list_otas()`'s fields, such as `consortia` and `type_of_ot_agreement(code,description)`, and rows decode against the `OTA` schema.
 
 ---
 
@@ -549,7 +591,7 @@ vehicles = client.list_vehicles(
 - `limit` (int): Results per page (default: 25, max: 100)
 - `search` (str, optional): Vehicle-level search term
 - `ordering` (str, optional): Server-side sort. Allowed: `vehicle_obligations`, `latest_award_date`. Prefix with `-` for descending.
-- `shape` (str, optional): Shape string (defaults to `ShapeConfig.VEHICLES_MINIMAL`)
+- `shape` (str, optional): Shape string; omitted, the client's `default_shape_mode` picks it (`ShapeConfig.VEHICLES_MINIMAL` by default)
 - `flat` (bool): Flatten nested objects in shaped response
 - `flat_lists` (bool): Flatten arrays using indexed keys
 - `joiner` (str): Joiner used when `flat=True` (default: `"."`)
@@ -599,7 +641,7 @@ orders = client.list_vehicle_orders(
 - `page` (int): Page number (default: 1)
 - `limit` (int): Results per page (default: 25, max: 100)
 - `ordering` (str, optional): Server-side sort. Allowed: `award_date` (default), `obligated`, `total_contract_value`. Prefix with `-` for descending.
-- `shape` (str, optional): Shape string (defaults to `ShapeConfig.VEHICLE_ORDERS_MINIMAL`)
+- `shape` (str, optional): Shape string; omitted, the client's `default_shape_mode` picks it (`ShapeConfig.VEHICLE_ORDERS_MINIMAL` by default)
 - `flat`, `flat_lists`, `joiner`: as on other vehicles methods
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with order (Contract) dictionaries
@@ -668,6 +710,7 @@ Notes:
 - This endpoint uses **keyset pagination** (`cursor` + `limit`) rather than page numbers.
 - `commercial_item_acquisition_procedures` takes the same FPDS codes `A`–`E` as on `list_contracts()`, with `|` for OR.
 - `exact=True` (keyword-only) asks for an exact `count` (see [Exact counts](#exact-counts)).
+- `key` (keyword-only) filters by IDV award key; OR several with `|`.
 
 ### get_idv()
 
@@ -681,7 +724,10 @@ Lists child awards (contracts) under an IDV.
 
 ```python
 awards = client.list_idv_awards("SOME_IDV_KEY", limit=25)
+awards = client.list_idv_awards("SOME_IDV_KEY", awarding_agency="4700", obligated_gte="100000")
 ```
+
+Every filter the route reads is a keyword-only argument under its API name, the same set as `list_contracts()`'s API params: `award_date`, `award_date_gte`, `award_date_lte`, `award_type`, `awarding_agency`, `commercial_item_acquisition_procedures`, `expiring_gte`, `expiring_lte`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `naics`, `obligated_gte`, `obligated_lte`, `ordering`, `piid`, `pop_end_date_gte`, `pop_end_date_lte`, `pop_start_date_gte`, `pop_start_date_lte`, `psc`, `recipient`, `search`, `set_aside`, and `uei`. `award_key` filters child awards by their own key and goes out as `key`. The API is renaming `solicitation_identifier`, so it has no named argument yet; send it through `filters` or an extra keyword argument. `filters` and extra keyword arguments still pass through; a named argument wins on a clash. Pass `exact=True` for an exact `count` instead of the estimate a filtered list past 10,000 matches reports.
 
 ### list_idv_child_idvs()
 
@@ -689,7 +735,10 @@ Lists child IDVs under an IDV.
 
 ```python
 children = client.list_idv_child_idvs("SOME_IDV_KEY", limit=25)
+children = client.list_idv_child_idvs("SOME_IDV_KEY", idv_type="B", ordering="-obligated")
 ```
+
+Takes `list_idvs()`'s filters as keyword-only arguments, except `idv_key`, which filters child IDVs by their own key and goes out as `key`, and `exact`, as on `list_idv_awards()`. Extra keyword arguments still pass through as query params.
 
 ### list_idv_transactions()
 
@@ -698,7 +747,7 @@ tx = client.list_idv_transactions("SOME_IDV_KEY", limit=100)
 tx_page_2 = client.list_idv_transactions("SOME_IDV_KEY", limit=100, page=2)
 ```
 
-Transactions page by number. `cursor` is deprecated and ignored, so pass `page`; `get_contract_transactions()` works the same way, and its `ordering` is deprecated and ignored too.
+Transactions page by number, so pass `page`; `get_contract_transactions()` works the same way. Neither takes `cursor` or `ordering`, which the endpoints don't read. Each row is an `AwardTransaction`, a dict with typed attribute access: `transaction_date` is a `date`, `obligated` a `Decimal`, and `action_type` the action's `{code, description}`.
 
 ---
 
@@ -856,6 +905,7 @@ forecasts = client.list_forecasts(
 - `search` - Full-text search
 - `source_system` - Filter by source system
 - `status` - Filter by status
+- `id` - Forecast id (keyword-only); OR several with `|`
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with forecast dictionaries
 
@@ -935,6 +985,7 @@ opportunities = client.list_opportunities(
 - `last_notice_date_after` / `last_notice_date_before` - Last notice date range
 - `naics` - NAICS code
 - `notice_type` - Filter by notice type
+- `opportunity_id` - Opportunity id (keyword-only); OR several with `|`
 - `place_of_performance` - Filter by place of performance
 - `psc` - PSC code
 - `response_deadline_after` / `response_deadline_before` - Response deadline range
@@ -1042,7 +1093,7 @@ if files is None:
 
 `domain="ebuy"` needs eBuy access (a linked GSA Schedule contract): without it the API returns 403, and where eBuy isn't enabled it returns 400.
 
-The API ignores `shape` for eBuy rows and sends the same fields on every one, so the SDK returns each as a `tango.EbuyOpportunity` dataclass. Every field but `domain` can be `None`.
+The API ignores `shape` for eBuy rows and sends the same fields on every one, so the SDK returns each as a `tango.EbuyOpportunity` dataclass. Every field but `domain` can be `None`, and a `posted_at` or `closes_at` that isn't an ISO 8601 timestamp raises `ModelInstantiationError` rather than reading as `None`.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -1386,12 +1437,72 @@ transactions = client.list_assistance_grant_transactions("ASST_NON_693JF72640002
 listings = client.list_assistance_grant_listings("ASST_NON_693JF72640002_069")
 ```
 
-These sub-routes take no shape and page by number (`page`, `limit`): transactions default to 100 per page (max 500), listings to 10 (max 100). Rows come back as plain dictionaries. A key that names no award returns an empty page rather than a 404.
+These sub-routes take no shape and page by number (`page`, `limit`): transactions default to 100 per page (max 500), listings to 10 (max 100). A key that names no award returns an empty page rather than a 404.
+
+Each transaction row is an `AssistanceTransaction` and each listing row an `AssistanceAwardListing`: dicts with typed attribute access that carry every key the API sends, including ones the SDK doesn't name yet, with the named fields typed like the award's own. Amounts are `Decimal`, `transaction_date`, `first_action_date`, and `last_action_date` are `date`s, and `last_modified_date` and `initial_report_date` are `datetime`s.
 
 **Shape notes:**
 - `recipient` is Tango's shared recipient record, shaped like an entity; it exists for recipients without a UEI too, and is `None` on aggregate and PII-redacted records (`record_type` `"1"` and `"3"`). `business_types` is a list of `{code, description}` in USAspending's recipient-type codes.
 - `cfda_number` is always a plain field; `assistance_listing(number,title)` adds the program title.
 - `transactions` works as a leaf (every key of every transaction) or an expansion (`transactions(key,obligated)`); for long histories, page through the transactions sub-route instead.
+
+---
+
+## Subgrants
+
+Subawards reported under financial-assistance prime awards: the assistance counterpart of [Subawards](#subawards). The lists return 400 for any query parameter they don't read.
+
+### list_subgrants()
+
+```python
+subgrants = client.list_subgrants(
+    page=1,
+    limit=25,
+    shape=ShapeConfig.SUBGRANTS_MINIMAL,
+    # Filter parameters (all optional, keyword-only)
+    assistance_listing="12.300",
+    fiscal_year_gte=2024,
+    prime_assistance_group="grant|loan",
+    ordering="-last_modified_date",
+)
+```
+
+**Filter Parameters:**
+- `assistance_listing` - Assistance listing (CFDA) number of the prime award, matched as a substring of its listings text, e.g. `"12.300"`
+- `award_key` - Prime award key
+- `fain` - Prime award FAIN (case-insensitive)
+- `fiscal_year` - Exact fiscal year
+- `fiscal_year_gte` / `fiscal_year_lte` - Fiscal year range
+- `include_retired` - `True` to include reports USAspending has retired (they carry `retired_at`); hidden by default
+- `key` - Subgrant report UUID; OR several with `|`
+- `prime_assistance_group` - Which assistance resource holds the prime: `grant`, `loan`, `direct_payment`, or `other`; OR several with `|`
+- `prime_uei` - Prime awardee UEI
+- `recipient` - Search the subgrant recipient by name (at least 2 characters)
+- `sub_uei` - Subgrant recipient UEI
+- `ordering` - `last_modified_date` or `-last_modified_date`
+
+**Returns:** [PaginatedResponse](#paginatedresponse) of `Subgrant` rows shaped by `shape`; `shape=""` returns the API's default shape as plain dicts.
+
+### get_subgrant()
+
+```python
+subgrant = client.get_subgrant("6f1c2c1e-5d0b-4a52-9c1c-2f6d8b4c9a10", shape=ShapeConfig.SUBGRANTS_MINIMAL)
+```
+
+Takes the report UUID (`key` on a list row). A retired report is returned too, with `retired_at` set.
+
+### list_assistance_*_subgrants() / list_entity_subgrants()
+
+One prime award's subgrants: `list_assistance_grant_subgrants`, `list_assistance_loan_subgrants`, `list_assistance_direct_payment_subgrants`, and `list_assistance_other_subgrants`, each taking the award key (a retired key still resolves). `list_entity_subgrants` takes the subgrant recipient's UEI.
+
+```python
+subgrants = client.list_assistance_grant_subgrants("ASST_NON_693JF72640002_069", fiscal_year=2025)
+received = client.list_entity_subgrants("ABCDEF123456")
+```
+
+They take the same filters as `list_subgrants()`. On the per-award lists the report-key filter is `subgrant_key`, sent as `key`, because `key` names the award.
+
+**Shape notes:** `subgrant_details` carries `action_date` (a datetime), `amount`, `fiscal_year`, `number`, `type`, and `description`; `fsrs_details` carries `id`, `last_modified_date`, `year`, and `month`; `subgrant_recipient.duns` is always `None`. Every list has an `iterate_*` twin, such as `iterate_subgrants()`.
 
 ---
 
@@ -1512,6 +1623,7 @@ protest = client.get_protest(
 
 **Notes:**
 - Use `shape=...,dockets(...)` to include nested docket records.
+- **Reading `decision_text`, on the case or inside a docket, requires an Enterprise plan, and below that tier the key is absent rather than null** — read it with `.get()`, not `[...]`. Below Enterprise, `dockets(*)` and `dockets(decision_text)` return each docket without it.
 
 ---
 
@@ -1779,7 +1891,7 @@ announcement = client.get_award_announcement(
 
 ---
 
-## State & Local (SLED)
+## State and Local (SLED)
 
 State, local and education procurement — solicitations that never appear on SAM.gov because they were never federal. **Beta**: coverage is partial and grows one jurisdiction at a time.
 
@@ -1844,6 +1956,7 @@ solicitations = client.list_sled_opportunities(
 - `response_deadline_after` / `response_deadline_before` - Deadline range
 - `first_seen_after` / `first_seen_before` - When Tango first observed it. The polling primitive
 - `change_seen_after` - When Tango *observed* the last substantive change. A scrape date, not an amendment date
+- `verbose` (bool, keyword-only) - Sends `verbose=true`, which widens the API's own list default with `description` and `contact(*)`. It only matters when no shape goes out, with `shape=""` or a client in `"api_default"` mode, which hand the shape to the API; otherwise the SDK's preset or your `shape` applies
 - `modified_after` / `modified_before` - When the Tango row last changed
 - `platform` / `native_id` / `external_id` - Support filters for reproducing a record with us. Not in any response shape and not stable values
 - `search` - Ranked full-text search over title, agency, identifiers, category labels and description, widened by the solicitations whose *attachment text* matched (min 2 characters)
@@ -1888,6 +2001,7 @@ row = client.get_sled_opportunity(
 - `meta.attachment_count` can be **lower** than `len(row["attachments"])`. Some portals auto-generate a cover sheet alongside the real documents; it is listed and flagged `is_generated_summary`, but excluded from the count and from `has_documents`. The count answers "does this hold its solicitation package"; the array answers "what files exist".
 - `size_bytes` and `char_count` only mean something as a pair — 3 MB that yielded no characters is a scan awaiting OCR.
 - `raw(*)` needs a Small plan or above, and is explicitly unstable: its shape varies by portal platform.
+- `changes` inside `revisions(...)`, each revision's per-field before and after, needs a Small plan or above. Below Small the key is absent from every revision rather than null, and `meta.upgrade_hints` names `revisions.changes`; use `revision.get("changes")`. `changed_fields` names what moved at every plan.
 - `delisted_at` is when a portal dropped the solicitation from its listing before its deadline, and is what `status_reason="delisted"` means. It is null when the solicitation was never delisted or has been seen again since.
 - `meta.jurisdiction_declared` says whether the source stated the jurisdiction level itself. `False` means Tango classified it from the issuer's name, which is the common case on a state's central portal.
 
@@ -1925,17 +2039,18 @@ revisions = client.list_sled_opportunity_revisions(
 **Notes:**
 - `observed_at` is the scrape that saw the change, not the date the agency made it. No state portal emits amendment notices, so `kind` is Tango's inference from the diff on about 95% of revisions, resolution is that state's crawl cadence, and history starts when Tango began reading the jurisdiction.
 - Unlike the `revisions(*)` expand, this route serves `enrichment` rows — Tango's own detail fetch filling in coverage rather than an agency amendment. Pass `kind="enrichment"` for only those.
-- `changes` (the per-field before and after) needs a Small plan; it is left out of the default shape for that reason. `changed_fields` names what moved at every plan.
+- The route is not shaped: each row is a `SledOpportunityRevision` carrying `observed_at` (a UTC `datetime`), `sequence`, `kind`, `changed_fields`, `changes`, and `source_declared`, so the method takes no `shape`, `flat`, or `flat_lists`. `changes` (the per-field before and after) is `None` when your plan doesn't include it; `changed_fields` names what moved at every plan.
+- `changes` is a `SledRevisionChanges` holding only the fields that moved. A text field, `due_date` and `posted_date` (each a `datetime`), and `category_codes` hold `from` and `to`, read as `changes["title"]["from"]` since `from` is a Python keyword; `description` holds its text, or a `{truncated, length}` record past 500 characters; `files` holds the `added`, `removed`, and `replaced` paths. The `revisions(changes)` expand decodes the same way.
 
 ### get_sled_coverage()
 
-Get the per-state coverage rollup. Takes no parameters; not shaped or paginated.
+Get the per-state coverage rollup as a `SledCoverage`: `generated_at`, `totals` (a `SledCoverageTotals`), and `states` (each a `SledStateCoverage`). Takes no parameters; not shaped or paginated.
 
 ```python
 coverage = client.get_sled_coverage()
-print(coverage["totals"])
-for row in coverage["states"]:
-    print(row["state"], row["total_count"], row["by_status"], row["last_change_observed_at"])
+print(coverage.totals)
+for row in coverage.states:
+    print(row.state, row.total_count, row.by_status, row.last_change_observed_at)
 ```
 
 **Call this before treating a per-state count as market size.** A thin result for a state is at least as likely to be a portal Tango does not read as a quiet market, and that is the ambiguity this endpoint exists to resolve. Every state row carries all five status buckets whether or not they have rows, so a total and two buckets never invite subtraction.
@@ -2154,7 +2269,9 @@ accounts = client.list_budget_accounts(
 - `on_off_budget` - On/off budget flag (exact)
 - `subfunction_code` - Subfunction code (exact)
 - `account_category` - Account category (exact): `budgetary` or `credit_financing` today; treat it as an open string
-- `account_category_in` - Comma-separated account categories to match any of (e.g. `"budgetary,credit_financing"`)
+- `account_category_in` - Account categories to match any of, as a list or a comma-separated string (e.g. `"budgetary,credit_financing"`)
+- `agency_code_in`, `bea_category_in`, `bureau_name_in`, `federal_account_symbol_in`, `fiscal_year_in`, `subfunction_code_in` (keyword-only) - Values to match any of, as a list or a comma-separated string; sent as the API's `*__in` filters
+- `bureau_name_icontains` (keyword-only) - Bureau name contains (case-insensitive)
 - `data_through_period` - File A period (1-12) the account-year's figures run through (exact); below 12 the year is partial
 - `data_through_period_gte` / `data_through_period_lte` - `data_through_period` range
 - `data_through_period_isnull` - `True` for accounts with no File A data, `False` for accounts with it
@@ -2215,8 +2332,9 @@ quarters = client.get_budget_account_quarters(12345, limit=25)
 - `id` (str | int): Budget account id.
 - `tas` (str, optional): Narrow to a single Treasury Account Symbol.
 - `limit` (int): Results per page (max 100).
+- `page` (int, keyword-only, optional): Page number, starting at 1; omitted, the API returns page 1.
 
-**Returns:** [PaginatedResponse](#paginatedresponse) of quarterly flow records.
+**Returns:** A `BudgetAccountPage` of `BudgetAccountQuarter` rows, amounts as `Decimal`: a [PaginatedResponse](#paginatedresponse) that also carries the account-year's `federal_account_symbol` and `fiscal_year`.
 
 ### get_budget_account_recipients()
 
@@ -2234,8 +2352,9 @@ recipients = client.get_budget_account_recipients(
 - `id` (str | int): Budget account id.
 - `funding_organization_id` (str, optional): Narrow to a single funding office (Organization UUID).
 - `limit` (int): Results per page (max 100).
+- `page` (int, keyword-only, optional): Page number, starting at 1; omitted, the API returns page 1.
 
-**Returns:** [PaginatedResponse](#paginatedresponse) of `(funding_office, recipient)` flow records.
+**Returns:** A `BudgetAccountPage` of `BudgetAccountRecipient` rows, with the account-year's `federal_account_symbol` and `fiscal_year`; each row's `contracts` are `BudgetFlowContract`s.
 
 ---
 
@@ -2255,7 +2374,7 @@ business_types = client.list_business_types(page=1, limit=25)
 - `page` (int): Page number
 - `limit` (int): Results per page
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with business type dictionaries
+**Returns:** [PaginatedResponse](#paginatedresponse) of `BusinessType` records, or, given any `shape` (`""` included), the dicts the API sent
 
 **Example:**
 ```python
@@ -2268,7 +2387,6 @@ for biz_type in business_types.results:
 **Business Type Fields:**
 - `code` - Business type code
 - `name` - Business type name
-- `description` - Description
 
 ---
 
@@ -2302,14 +2420,14 @@ naics = client.list_naics(
 - `revenue_limit_gte` / `revenue_limit_lte` - Revenue limit range
 - `search` - Full-text search (code or description)
 
-**Returns:** [PaginatedResponse](#paginatedresponse) with NAICS dictionaries
+**Returns:** [PaginatedResponse](#paginatedresponse) of `Naics` records, or, given any `shape` (`""` included), the dicts the API sent
 
 **Example:**
 ```python
 naics = client.list_naics(search="software", limit=10)
 
 for code in naics.results:
-    print(f"{code['code']}: {code['description']}")
+    print(f"{code.code}: {code.description}")
 ```
 
 ### get_naics()
@@ -2320,7 +2438,7 @@ Get a single NAICS code by code string.
 naics = client.get_naics("541511")
 ```
 
-**Returns:** Dictionary with NAICS code details.
+**Returns:** A `Naics` record, or, given any `shape` (`""` included), the dict the API sent.
 
 ### get_naics_metrics()
 
@@ -2329,6 +2447,8 @@ Get computed metrics for a NAICS code.
 ```python
 metrics = client.get_naics_metrics(code="541511", months=12, period_grouping="month")
 ```
+
+**Returns:** A `MetricsResponse`: `count`, `description`, the code in `naics_code`, and `results`, each period a `MetricsRow`.
 
 ---
 
@@ -2348,6 +2468,8 @@ psc = client.list_psc(page=1, limit=25)
 psc = client.get_psc("D302")
 ```
 
+Both return `PSC` records, or, given any `shape` (`""` included), the dicts the API sent.
+
 ### get_psc_metrics()
 
 ```python
@@ -2358,9 +2480,11 @@ metrics = client.get_psc_metrics(code="D302", months=12, period_grouping="month"
 - `code` (str): PSC code. Required.
 - `months` (int): Trailing window in months.
 - `period_grouping` (str): `"month"`, `"quarter"` or `"year"`.
-- `group_by` (`"agency"` | `"department"` | list | None): Split each period by funding organization. `agency` is an L2 short code such as `"2100"`; `department` is the CGAC code as an int, e.g. `97` for DoD.
+- `group_by` (`"agency"` | `"department"` | list | None): Split each period by funding organization. `agency` is an L2 short code such as `"2100"`; `department` is the CGAC code, e.g. `"97"` for DoD.
 - `fiscal_year` (bool): Bucket by federal fiscal year instead of calendar periods. Default `False`.
 - `rolling` (bool): Add rolling averages. The API skips them, with a `warning`, when `group_by` is set. Default `False`.
+
+**Returns:** A `MetricsResponse`, the code in `psc_code`.
 
 `get_naics_metrics()` and `get_entity_metrics()` take the same options.
 
@@ -2382,6 +2506,8 @@ sins = client.list_mas_sins(page=1, limit=25)
 sin = client.get_mas_sin("54151S")
 ```
 
+Both return `MasSin` records, or, given any `shape` (`""` included), the dicts the API sent; `expiration_date` is a `date`.
+
 ---
 
 ## Assistance Listings (CFDA)
@@ -2400,6 +2526,8 @@ listings = client.list_assistance_listings(page=1, limit=25)
 listing = client.get_assistance_listing("10.310")
 ```
 
+Both return `AssistanceListing` records, or, given any `shape` (`""` included), the dicts the API sent.
+
 ---
 
 ## Departments
@@ -2410,11 +2538,15 @@ listing = client.get_assistance_listing("10.310")
 depts = client.list_departments(page=1, limit=25)
 ```
 
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Rows are `Department` records, or, given any `shape` (`""` included), the dicts the API sent.
+
 ### get_department()
 
 ```python
 dept = client.get_department("097")
 ```
+
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Returns a `Department` record, or, given any `shape` (`""` included), the dict the API sent. A `Department` carries `code` (the CGAC code, as a string), `name`, `abbreviation`, `cgac`, `description`, `congressional_justification`, and `website`, and an agency's `department` is the same record.
 
 ---
 
@@ -2427,6 +2559,8 @@ Get a single business type by code.
 ```python
 bt = client.get_business_type("A6")
 ```
+
+Returns a `BusinessType` record, or, given any `shape` (`""` included), the dict the API sent.
 
 ---
 
@@ -2449,7 +2583,7 @@ investments = client.list_itdashboard_investments(
 
 **Notes:**
 - Filter tier-gating: `search` is free; `agency_code`, `type_of_investment` require Pro; `agency_name`, `cio_rating`, `performance_risk` require Business+.
-- Shape defaults to `ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL`.
+- With no `shape`, the client's `default_shape_mode` picks it: `ShapeConfig.ITDASHBOARD_INVESTMENTS_MINIMAL` by default.
 
 ### get_itdashboard_investment()
 
@@ -2484,13 +2618,19 @@ otidvs = client.list_entity_otidvs("ABCDEF123456", limit=25)
 
 ```python
 subawards = client.list_entity_subawards("ABCDEF123456", limit=25)
+subawards = client.list_entity_subawards("ABCDEF123456", fiscal_year_gte=2023, awarding_agency="9700")
 ```
+
+Takes the same filters as [`list_subawards()`](#list_subawards) as keyword-only arguments: `award_key`, `awarding_agency`, `fiscal_year`, `fiscal_year_gte`, `fiscal_year_lte`, `funding_agency`, `prime_uei`, `recipient`, and `sub_uei`. `get_contract_subawards()` takes them too.
 
 ### list_entity_lcats()
 
 ```python
 lcats = client.list_entity_lcats("ABCDEF123456", limit=25)
+lcats = client.list_entity_lcats("ABCDEF123456", shape="labor_category,current_price,idv(piid)")
 ```
+
+Takes keyword-only `shape`, `flat`, `flat_lists`, and `joiner` (see [Shaping Guide](SHAPES.md)); omitted, the API applies its own default shape. Rows are `Lcat` records, or, given any `shape` (`""` included), the dicts the API sent: `current_price` is a `Decimal`, `contract_start` and `contract_end` are `date`s, and `idv`, `recipient`, and `business_size` are records too.
 
 ### get_entity_metrics()
 
@@ -2502,7 +2642,7 @@ by_dept = client.get_entity_metrics(
 )
 ```
 
-Takes the same `group_by`, `fiscal_year` and `rolling` options as [`get_psc_metrics()`](#get_psc_metrics).
+Takes the same `group_by`, `fiscal_year` and `rolling` options as [`get_psc_metrics()`](#get_psc_metrics), and returns a `MetricsResponse` naming the entity in `recipient`.
 
 ### get_entity_budget_flows()
 
@@ -2511,7 +2651,7 @@ Get budget flows for an entity (`/api/entities/{uei}/budget-flows/`) — the fed
 ```python
 flows = client.get_entity_budget_flows("ABCDEF123456", fiscal_year=2024)
 for row in flows.results:
-    print(row["federal_account_symbol"], row["contract_obligated"])
+    print(row.federal_account_symbol, row.contract_obligated, row.account.account_title)
 # next page
 more = client.get_entity_budget_flows("ABCDEF123456", page=2, fiscal_year=2024)
 ```
@@ -2522,7 +2662,7 @@ more = client.get_entity_budget_flows("ABCDEF123456", page=2, fiscal_year=2024)
 - `limit` (int): Results per page. Default 25, max 100.
 - `fiscal_year` (int | None): Optional fiscal year filter.
 
-**Returns:** `PaginatedResponse[dict[str, Any]]` — standard `count / next / previous / results`. Result rows are raw dicts from the API (not shape-controlled).
+**Returns:** An `EntityBudgetFlowPage` — standard `count / next / previous / results`, plus the `uei` and the `fiscal_year` filter (`None` without one). Each row carries the account's context in `account` and the contracts behind it in `contracts`; the route is not shaped.
 
 ---
 
@@ -2533,6 +2673,8 @@ more = client.get_entity_budget_flows("ABCDEF123456", page=2, fiscal_year=2024)
 ```python
 lcats = client.list_idv_lcats("GS-00F-XXXX", limit=25)
 ```
+
+Takes the same keyword-only `shape`, `flat`, `flat_lists`, and `joiner` as [`list_entity_lcats()`](#list_entity_lcats).
 
 ---
 
@@ -2589,29 +2731,6 @@ result = client.validate(identifier_type="uei", value="ABCDEF123456")
 ```
 
 **Note:** The parameter is named `identifier_type` (not `type`) to avoid shadowing the Python builtin.
-
----
-
-## Opportunities (attachments)
-
-### search_opportunity_attachments()
-
-Semantic search over opportunity attachments. `q` is required.
-
-```python
-results = client.search_opportunity_attachments(
-    q="cybersecurity",
-    top_k=10,
-    include_extracted_text=False,
-)
-```
-
-**Parameters:**
-- `q` (str): Search query (required)
-- `top_k` (int, optional): Number of top results to return
-- `include_extracted_text` (bool, optional): Whether to include extracted text from attachments in results
-
-**Returns:** dict with search results
 
 ---
 
@@ -2676,13 +2795,18 @@ client.delete_webhook_alert("ALERT_UUID")
 
 ```python
 version = client.get_version()
+print(version.version, version.date)
 ```
+
+**Returns:** A `VersionInfo`.
 
 ### list_api_keys()
 
 ```python
 keys = client.list_api_keys()
 ```
+
+**Returns:** A list of `ApiKey`s, one per key, each with `name`, `key`, `created` (a `datetime`), and `is_active`. The endpoint isn't paginated.
 
 ---
 
@@ -2715,6 +2839,8 @@ endpoints = client.list_webhook_endpoints(page=1, limit=25)
 endpoint = client.get_webhook_endpoint("ENDPOINT_UUID")
 ```
 
+**Returns:** A `WebhookEndpoint`. `created_at` and `updated_at` are `datetime`s, and `disabled_reason` and `disabled_at` say why and when Tango switched the endpoint off (`None` while it is on). Custom headers are write-only, so they never come back.
+
 ### create_webhook_endpoint() / update_webhook_endpoint() / delete_webhook_endpoint()
 
 In production, MakeGov provisions the initial endpoint for you. These are most useful for dev/self-service.
@@ -2731,8 +2857,10 @@ Send an immediate test webhook to your configured endpoint.
 
 ```python
 result = client.test_webhook_delivery()
-print(result.success, result.status_code)
+print(result.success, result.status_code, result.message)
 ```
+
+The result never carries the receiver's response body: the API withholds it.
 
 ### get_webhook_sample_payload()
 
@@ -2740,8 +2868,10 @@ Fetch Tango-shaped sample deliveries.
 
 ```python
 sample = client.get_webhook_sample_payload(event_type="alerts.contract.match")
-print(sample["event_type"])
+print(sample["event_type"], sample["sample_delivery"]["timestamp"])
 ```
+
+Each `sample_delivery` carries its `delivery_id`, and its `timestamp` is a `datetime`.
 
 ### Deliveries / redelivery
 
@@ -2864,6 +2994,15 @@ response.upstream_warnings  # parts of a combined opportunities listing missing 
 
 `upstream_warnings` is set only by `list_opportunities()`: a combined listing (`domain="sam,ebuy"`) lists there the parts the API couldn't include in this page, such as `"ebuy: unavailable"`.
 
+#### Iterators
+
+Every paginated list method has an `iterate_*` twin, named without the `list_` or `get_` prefix, that takes the same arguments and yields every row across pages, following each response's `next`. See the [Pagination Guide](PAGINATION.md#iterators).
+
+```python
+for idv in client.iterate_idvs(awarding_agency="4700", limit=100):
+    print(idv["key"])
+```
+
 #### Exact counts
 
 `list_opportunities()`, `list_notices()`, `list_contracts()` and `list_idvs()` report an estimated `count` (`count_type == "approximate"`) once a filtered result set passes 10,000 matches, and that estimate is only a lower bound.
@@ -2923,7 +3062,7 @@ from tango import TangoClient, ShapeConfig
 
 client = TangoClient()
 
-# List methods default to the minimal shape when shape is omitted
+# In the default "minimal" mode, a call with no shape sends the method's preset (see Default shapes)
 contracts = client.list_contracts(limit=10)  # uses CONTRACTS_MINIMAL
 
 # Or pass the constant explicitly
@@ -2952,6 +3091,7 @@ entity = client.get_entity("UEI_KEY", shape=ShapeConfig.ENTITIES_COMPREHENSIVE)
 | `OTAS_MINIMAL` | `list_otas` | key, piid, award_date, recipient(display_name,uei), description, total_contract_value, obligated |
 | `OTIDVS_MINIMAL` | `list_otidvs` | key, piid, award_date, recipient(display_name,uei), description, total_contract_value, obligated, idv_type |
 | `SUBAWARDS_MINIMAL` | `list_subawards` | award_key, prime_recipient(uei,display_name), subaward_recipient(uei,display_name) |
+| `SUBGRANTS_MINIMAL` | `list_subgrants`, `get_subgrant`, and the per-award and per-entity subgrant lists | award_key, prime_recipient(uei,display_name), subgrant_recipient(uei,display_name) |
 | `GSA_ELIBRARY_CONTRACTS_MINIMAL` | `list_gsa_elibrary_contracts` | uuid, contract_number, schedule, recipient(display_name,uei), idv(key,award_date) |
 | `PROTESTS_MINIMAL` | `list_protests` | case_id, case_number, title, source_system, outcome, filed_date |
 | `CONTRACT_APPEALS_MINIMAL` | `list_contract_appeals` | uuid, board, docket_numbers, decision_date, appellant, judge, decision_type, url |
@@ -2962,13 +3102,12 @@ entity = client.get_entity("UEI_KEY", shape=ShapeConfig.ENTITIES_COMPREHENSIVE)
 | `AWARD_ANNOUNCEMENTS_COMPREHENSIVE` | `get_award_announcement` | The list fields plus source_record_id, text, obligated_at_award, award_kind, award_uuids, civilian, component, contracting_activity, corrections, and the `organization` expand |
 | `EBUY_REQUESTS_MINIMAL` | `list_ebuy_requests` | rfq_id, request_type, title, schedule, sin, status, buyer_name, buyer_agency, buyer_agency_code, reference_number, issue_date, close_date, attachment_count, link_count, last_seen |
 | `EBUY_REQUESTS_COMPREHENSIVE` | `get_ebuy_request` | Every field, plus the `organization` and `attachments` expands (without `extracted_text`, which must be named) |
-| `BUDGET_ACCOUNTS_MINIMAL` | `list_budget_accounts`, `get_budget_account` | id, federal_account_symbol, fiscal_year, data_through_period, agency_code/name, bureau_name, account_title, bea_category, on_off_budget, subfunction_code, account_category, lifecycle (requested/enacted/apportioned/obligated/outlayed/unobligated), contract & assistance rollups, key ratios, next-year growth, source_anomalies |
+| `BUDGET_ACCOUNTS_MINIMAL` | `list_budget_accounts`, `get_budget_account` | id, federal_account_symbol, fiscal_year, data_through_period, agency_code/name, bureau_name, account_title, bea_category, on_off_budget, subfunction_code, account_category, lifecycle (requested/enacted/apportioned/obligated/outlayed/unobligated), contract & assistance rollups, attribution_status, attribution_confidence, contract_obligated_estimated, key ratios, next-year growth, source_anomalies |
 | `VEHICLE_ORDERS_MINIMAL` | `list_vehicle_orders` | key, piid, award_date, recipient(display_name,uei), total_contract_value, obligated |
 | `ITDASHBOARD_INVESTMENTS_MINIMAL` | `list_itdashboard_investments` | Minimal IT Dashboard investment fields |
 | `ITDASHBOARD_INVESTMENTS_COMPREHENSIVE` | `get_itdashboard_investment` | Full investment fields: uii, agency_code, agency_name, bureau_code, bureau_name, investment_title, type_of_investment, part_of_it_portfolio, updated_time, url |
 | `SLED_OPPORTUNITIES_MINIMAL` | `list_sled_opportunities` | opportunity_id, solicitation_number, solicitation_type, title, state, jurisdiction, agency, status, status_reason, delisted_at, posted_date, response_deadline, source_url, has_documents, first_seen_at, last_change_seen_at (no `description` — detail-only on the API) |
 | `SLED_OPPORTUNITIES_COMPREHENSIVE` | `get_sled_opportunity` | Full solicitation with description, the raw portal status, the delisting timestamp, both deadlines, bid opening, category codes, and organization / contact / meta / attachments / revisions |
-| `SLED_REVISIONS_MINIMAL` | `list_sled_opportunity_revisions` | observed_at, sequence, kind, changed_fields, source_declared (omits `changes`, which needs a Small plan) |
 | `SLED_FORECASTS_MINIMAL` | `list_sled_forecasts` | forecast_id, state, agency, title, estimated_advertisement_date, estimated_advertisement_raw, procurement_category, procurement_method, contract_number, incumbent_name, source_url, estimated_value(*) |
 | `SLED_FORECASTS_COMPREHENSIVE` | `get_sled_forecast` | Full forecast with description, contract_term, mbe_dbe_goal, delivery_location, and organization / contact / estimated_value |
 
@@ -2989,6 +3128,7 @@ from tango import (
     TangoNotFoundError,  # 404 - Resource not found
     TangoValidationError,  # 400 - Invalid parameters
     TangoRateLimitError,  # 429 - Rate limit exceeded
+    TangoTimeoutError,  # No response within the client's timeout
 )
 ```
 
@@ -3000,9 +3140,11 @@ Base exception for all Tango API errors.
 - `message` (str): Error message
 - `status_code` (int, optional): HTTP status code
 - `response_data` (dict): Parsed response body; `{}` when the body is empty or not JSON
-- `detail` (str, optional): The API's explanation, naming the offending parameter or field
-- `code` (str, optional): The API's stable error code, e.g. `unknown_query_param`, `invalid_value`, `tier_required`, `page_out_of_range`
-- `issues` (list of dict): One entry per rejected parameter or shape path (`path`, `location`, `reason`, and `suggestion` when the API has one); `[]` when the body has none
+- `detail` (str, optional): The API's explanation: the body's `detail`, or its `error` when it has no `detail`
+- `code` (str, optional): The API's stable error code, such as `tier_required` on a plan gate; `None` when the body has none
+- `issues` (list of dict): One entry per rejected shape path, as `{path, reason}`; `[]` when the body has none
+
+Today's API sends most errors as `{"error": "..."}`, `code` only on plan gates, and `issues` only on shape errors. `code` on every error and `issues` with `location` and `suggestion` for rejected query parameters arrive with makegov/tango#4385; see [Error Handling](ERRORS.md#what-the-api-sends-today).
 
 ### TangoAuthError
 
@@ -3032,6 +3174,10 @@ Raised when request parameters are invalid (400).
 ### TangoRateLimitError
 
 Raised when rate limit is exceeded (429).
+
+### TangoTimeoutError
+
+Raised when a request gets no response within the client's `timeout`. `status_code` is `None`.
 
 ### Error Handling Examples
 
