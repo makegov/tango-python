@@ -1,7 +1,7 @@
 """Local webhook receiver for development and integration testing.
 
 A small stdlib-based HTTP server that accepts Tango-style POSTs, verifies
-the ``X-Tango-Signature`` header against a shared secret, optionally
+the `X-Tango-Webhook-Signature` header against a shared secret, optionally
 forwards the request to a downstream URL (e.g. your real handler running on
 another port), and records each delivery in memory for later inspection.
 
@@ -25,13 +25,21 @@ import contextlib
 import json
 import threading
 from collections import deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from tango.webhooks.signing import SIGNATURE_HEADER, verify_signature
+from tango.webhooks.signing import (
+    DEFAULT_TOLERANCE_SECONDS,
+    LEGACY_SIGNATURE_HEADER,
+    WEBHOOK_SIGNATURE_HEADER,
+    SignatureHeaderMissingError,
+    WebhookSignatureError,
+    _verify_legacy_signature,
+    verify_webhook_signature,
+)
 
 DEFAULT_PATH = "/tango/webhooks"
 DEFAULT_MAX_HISTORY = 256
@@ -50,6 +58,8 @@ class Delivery:
     remote_addr: str | None = None
     forward_status: int | None = None
     forward_error: str | None = None
+    webhook_signature_header: str | None = None
+    signature_error: str | None = None
 
 
 @dataclass
@@ -57,7 +67,8 @@ class WebhookReceiver:
     """A configurable local receiver for Tango webhook deliveries.
 
     Args:
-        secret: Shared secret. If empty, signatures are not verified and
+        secret: Shared secret, or several (old and new) to accept either
+            during a rotation. If empty, signatures are not verified and
             every delivery is recorded with ``verified=False`` — useful for
             inspecting payloads without a configured endpoint.
         path: URL path to accept deliveries on. Defaults to ``/tango/webhooks``.
@@ -69,9 +80,11 @@ class WebhookReceiver:
         on_delivery: Optional callback invoked for each recorded delivery.
         require_signature: If True (the default when a secret is set),
             unsigned or invalid deliveries get a 401 response.
+        tolerance: Seconds a delivery's signed timestamp may differ from now.
+        allow_legacy_signature: Also accept a valid deprecated `X-Tango-Signature` when `X-Tango-Webhook-Signature` is absent.
     """
 
-    secret: str = ""
+    secret: str | Sequence[str] = ""
     path: str = DEFAULT_PATH
     host: str = "127.0.0.1"
     port: int = 0
@@ -79,10 +92,18 @@ class WebhookReceiver:
     max_history: int = DEFAULT_MAX_HISTORY
     on_delivery: Callable[[Delivery], None] | None = None
     require_signature: bool | None = None
+    tolerance: int = DEFAULT_TOLERANCE_SECONDS
+    allow_legacy_signature: bool = False
 
     _server: ThreadingHTTPServer | None = field(default=None, init=False, repr=False)
     _thread: threading.Thread | None = field(default=None, init=False, repr=False)
     _deliveries: deque[Delivery] = field(default_factory=deque, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.tolerance <= 0:
+            raise ValueError("tolerance must be a positive number of seconds")
+        if not isinstance(self.secret, str) and self.secret and not all(self.secret):
+            raise ValueError("every secret must be non-empty")
 
     @property
     def deliveries(self) -> list[Delivery]:
@@ -125,10 +146,9 @@ class WebhookReceiver:
                 if self.path != receiver.path:
                     self._write_json(404, {"ok": False, "error": "not_found"})
                     return
-                signature = self.headers.get(SIGNATURE_HEADER)
-                verified = bool(receiver.secret) and verify_signature(
-                    body, receiver.secret, signature
-                )
+                signature = self.headers.get(LEGACY_SIGNATURE_HEADER)
+                webhook_signature = self.headers.get(WEBHOOK_SIGNATURE_HEADER)
+                verified, signature_error = receiver._verify(body, webhook_signature, signature)
 
                 require = (
                     receiver.require_signature
@@ -136,19 +156,29 @@ class WebhookReceiver:
                     else bool(receiver.secret)
                 )
                 if require and not verified:
-                    self._record(body, signature, verified=False)
+                    self._record(
+                        body,
+                        signature,
+                        webhook_signature,
+                        verified=False,
+                        signature_error=signature_error,
+                    )
                     self._write_json(401, {"ok": False, "error": "invalid_signature"})
                     return
 
                 forward_status: int | None = None
                 forward_error: str | None = None
                 if receiver.forward_to:
-                    forward_status, forward_error = _forward(receiver.forward_to, body, signature)
+                    forward_status, forward_error = _forward(
+                        receiver.forward_to, body, signature, webhook_signature
+                    )
 
                 self._record(
                     body,
                     signature,
+                    webhook_signature,
                     verified=verified,
+                    signature_error=signature_error,
                     forward_status=forward_status,
                     forward_error=forward_error,
                 )
@@ -166,8 +196,10 @@ class WebhookReceiver:
                 self,
                 body: bytes,
                 signature: str | None,
+                webhook_signature: str | None,
                 *,
                 verified: bool,
+                signature_error: str | None = None,
                 forward_status: int | None = None,
                 forward_error: str | None = None,
             ) -> None:
@@ -185,6 +217,8 @@ class WebhookReceiver:
                     remote_addr=self.client_address[0] if self.client_address else None,
                     forward_status=forward_status,
                     forward_error=forward_error,
+                    webhook_signature_header=webhook_signature,
+                    signature_error=signature_error,
                 )
                 while len(deliveries) >= max_history:
                     deliveries.popleft()
@@ -199,6 +233,26 @@ class WebhookReceiver:
             daemon=True,
         )
         self._thread.start()
+
+    def _verify(
+        self, body: bytes, webhook_signature: str | None, legacy_signature: str | None
+    ) -> tuple[bool, str | None]:
+        """Return `(verified, reason)`; `reason` is a `WebhookSignatureError.reason` code when verification fails."""
+        if not self.secret:
+            return False, None
+        secrets = [self.secret] if isinstance(self.secret, str) else list(self.secret)
+        try:
+            verify_webhook_signature(body, webhook_signature, secrets, tolerance=self.tolerance)
+            return True, None
+        except SignatureHeaderMissingError as exc:
+            # A present-but-failing new header never falls back: that would reopen replay.
+            if self.allow_legacy_signature and any(
+                _verify_legacy_signature(body, key, legacy_signature) for key in secrets
+            ):
+                return True, None
+            return False, exc.reason
+        except WebhookSignatureError as exc:
+            return False, exc.reason
 
     def stop(self) -> None:
         """Stop the server and join the background thread."""
@@ -221,8 +275,10 @@ class WebhookReceiver:
             self.stop()
 
 
-def _forward(url: str, body: bytes, signature: str | None) -> tuple[int | None, str | None]:
-    """POST ``body`` to ``url`` preserving the signature header.
+def _forward(
+    url: str, body: bytes, signature: str | None, webhook_signature: str | None
+) -> tuple[int | None, str | None]:
+    """POST `body` to `url` preserving both signature headers.
 
     Returns ``(status, error_message)``. httpx is imported lazily so unit
     tests that don't exercise forwarding don't pay the import cost.
@@ -231,7 +287,9 @@ def _forward(url: str, body: bytes, signature: str | None) -> tuple[int | None, 
 
     headers = {"Content-Type": "application/json"}
     if signature:
-        headers[SIGNATURE_HEADER] = signature
+        headers[LEGACY_SIGNATURE_HEADER] = signature
+    if webhook_signature:
+        headers[WEBHOOK_SIGNATURE_HEADER] = webhook_signature
     try:
         resp = httpx.post(url, content=body, headers=headers, timeout=10.0)
     except httpx.HTTPError as exc:

@@ -2839,17 +2839,30 @@ endpoints = client.list_webhook_endpoints(page=1, limit=25)
 endpoint = client.get_webhook_endpoint("ENDPOINT_UUID")
 ```
 
-**Returns:** A `WebhookEndpoint`. `created_at` and `updated_at` are `datetime`s, and `disabled_reason` and `disabled_at` say why and when Tango switched the endpoint off (`None` while it is on). Custom headers are write-only, so they never come back.
+**Returns:** A `WebhookEndpoint`. `created_at` and `updated_at` are `datetime`s, and `disabled_reason` and `disabled_at` say why and when Tango switched the endpoint off (`None` while it is on). `previous_secret_expires_at` is when a rotated-out secret stops signing (`None` outside a rotation overlap). Reads never return the signing `secret`, and custom headers are write-only, so neither comes back.
 
 ### create_webhook_endpoint() / update_webhook_endpoint() / delete_webhook_endpoint()
 
 In production, MakeGov provisions the initial endpoint for you. These are most useful for dev/self-service.
 
 ```python
-endpoint = client.create_webhook_endpoint("https://example.com/tango/webhooks")
+endpoint = client.create_webhook_endpoint("https://example.com/tango/webhooks", name="primary")
+endpoint.secret  # returned only on create; store it now
 endpoint = client.update_webhook_endpoint(endpoint.id, is_active=False)
 client.delete_webhook_endpoint(endpoint.id)
 ```
+
+### rotate_webhook_endpoint_secret()
+
+Issue a new signing secret and return it once, on `secret`.
+
+```python
+endpoint = client.rotate_webhook_endpoint_secret(endpoint.id, overlap_hours=24)
+endpoint.secret                      # the new secret
+endpoint.previous_secret_expires_at  # when the old one stops signing
+```
+
+`overlap_hours` (server default 24, range 0 to 168) is how long the old secret keeps signing alongside the new one; 0 retires it at once. The server answers 400 for an out-of-range value and 503 (`signing_secret_unavailable`) when it can't encrypt secrets; create can return that 503 too.
 
 ### test_webhook_delivery()
 
@@ -2882,22 +2895,23 @@ The API does not currently expose a public `/api/webhooks/deliveries/` or redeli
 
 ### Receiving webhooks (signature verification)
 
-Every delivery includes an HMAC signature header:
+Every delivery carries two HMAC-SHA256 signature headers:
 
-- `X-Tango-Signature: sha256=<hex digest>`
-
-Compute the digest over the **raw request body bytes** using your shared secret.
+- `X-Tango-Webhook-Signature: t=<unix seconds>,v1=<hex>[,v1=<hex>]` — the digest of `"<t>." + raw body`, one `v1` per active secret. Verify this one.
+- `X-Tango-Signature: sha256=<hex>` — the digest of the raw body alone, current secret only. Deprecated.
 
 The SDK ships a stdlib-only verifier that mirrors the Tango server's signing scheme byte-for-byte. Use it instead of hand-rolling — it's importable from a default install (no extras needed):
 
 ```python
-from tango.webhooks import verify_signature
+from tango.webhooks import WebhookSignatureError, verify_webhook_signature
 
-if not verify_signature(raw_body, secret, request.headers.get("X-Tango-Signature")):
+try:
+    verify_webhook_signature(raw_body, request.headers.get("X-Tango-Webhook-Signature"), secret)
+except WebhookSignatureError:
     return 401
 ```
 
-`verify_signature` returns `False` for missing/empty/malformed headers — it never raises. Comparison is constant-time.
+It raises a `WebhookSignatureError` subclass for a missing or malformed header, a timestamp more than `tolerance` seconds (default 300) from now, or no matching `v1`. `secret` may be a list during a rotation. See [`docs/WEBHOOKS.md`](WEBHOOKS.md#signature-verification-in-your-handler) for the details and the migration off `X-Tango-Signature`.
 
 ---
 
@@ -2909,10 +2923,21 @@ The `tango.webhooks` subpackage adds testing and developer-tooling primitives on
 
 ```python
 from tango.webhooks import (
-    verify_signature,        # (body: bytes, secret: str, header: str | None) -> bool
+    verify_webhook_signature,           # (body, header, secrets, *, tolerance=300, now=None) -> ParsedWebhookSignature; raises WebhookSignatureError
+    parse_webhook_signature_header,     # (header: str | None) -> ParsedWebhookSignature (timestamp, signatures)
+    generate_webhook_signature_header,  # (body, secrets, *, timestamp=None) -> "t=<t>,v1=<hex>[,v1=<hex>]"
+    generate_timestamped_signature,     # (body, secret, timestamp) -> bare hex of HMAC("<t>." + body)
+    WebhookSignatureError,              # base; subclasses SignatureHeaderMissingError, SignatureHeaderMalformedError,
+                                        # SignatureTimestampError, SignatureMismatchError, each with a `reason`
+    WEBHOOK_SIGNATURE_HEADER,           # "X-Tango-Webhook-Signature"
+    DEFAULT_TOLERANCE_SECONDS,          # 300
+
+    # Deprecated legacy header:
+    verify_signature,        # (body: bytes, secret: str, header: str | None) -> bool; emits DeprecationWarning
     generate_signature,      # (body: bytes, secret: str) -> str  ("sha256=<hex>" wire form)
     parse_signature_header,  # (header: str | None) -> str | None  (strips "sha256=")
-    SIGNATURE_HEADER,        # "X-Tango-Signature"
+    LEGACY_SIGNATURE_HEADER, # "X-Tango-Signature"
+    SIGNATURE_HEADER,        # "X-Tango-Signature" (the legacy header, kept for compatibility)
     SIGNATURE_PREFIX,        # "sha256="
 )
 ```
@@ -2934,7 +2959,7 @@ Constructor (all keyword arguments):
 
 | Arg | Default | Meaning |
 |---|---|---|
-| `secret` | `""` | Shared secret. Empty means signatures are not verified. |
+| `secret` | `""` | Shared secret, or a list of them during a rotation. Empty means signatures are not verified. |
 | `path` | `/tango/webhooks` | URL path to accept POSTs on. |
 | `host` | `127.0.0.1` | Bind address. |
 | `port` | `0` | TCP port. `0` = OS picks a free port. |
@@ -2942,8 +2967,10 @@ Constructor (all keyword arguments):
 | `max_history` | `256` | Cap on the in-memory `deliveries` deque. |
 | `on_delivery` | `None` | Callback fired for every delivery (verified or not). |
 | `require_signature` | `None` | Override default (require iff `secret` is set). |
+| `tolerance` | `300` | Seconds the signed timestamp may differ from now. Zero or less raises `ValueError` at construction. |
+| `allow_legacy_signature` | `False` | Also accept a valid deprecated `X-Tango-Signature` when `X-Tango-Webhook-Signature` is absent (never when it is present but fails). |
 
-Each `Delivery` is a dataclass: `received_at`, `path`, `signature_header`, `body_bytes`, `body_json`, `verified`, `remote_addr`, `forward_status`, `forward_error`.
+The receiver verifies `X-Tango-Webhook-Signature`. Each `Delivery` is a dataclass: `received_at`, `path`, `signature_header` (legacy header value), `webhook_signature_header`, `body_bytes`, `body_json`, `verified`, `signature_error` (failure `reason` or `None`), `remote_addr`, `forward_status`, `forward_error`.
 
 ### `simulate.sign` and `simulate.deliver`
 
@@ -2953,15 +2980,18 @@ from tango.webhooks import simulate
 
 # Offline — produce the signed wire form without POSTing:
 signed: SignedRequest = sign({"events": [{"event_type": "..."}]}, secret="s")
-signed.body         # bytes you would put on the wire
-signed.signature    # bare lowercase hex
-signed.headers      # {"Content-Type": ..., "X-Tango-Signature": "sha256=..."}
+signed.body               # bytes you would put on the wire
+signed.webhook_signature  # "t=<now>,v1=<hex>", the X-Tango-Webhook-Signature value
+signed.signature          # bare lowercase hex of the legacy X-Tango-Signature
+signed.headers            # Content-Type plus both signature headers
+# sign(payload, ["new", "old"], timestamp=1700000000) reproduces a rotation-overlap delivery
 
 # With delivery — sign and POST to a target URL:
 result = simulate.deliver(target_url="http://localhost:8011/tango/webhooks",
                           payload={...}, secret="s")
 result.status_code   # status from the receiver
-result.signature     # bare hex
+result.signature     # bare hex of the legacy header
+result.webhook_signature  # X-Tango-Webhook-Signature value
 result.sent_bytes    # exact bytes that were POSTed
 result.response_body # body the receiver returned
 ```
