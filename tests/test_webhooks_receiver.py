@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from tango.webhooks import generate_signature
+from tango.webhooks import generate_signature, generate_webhook_signature_header, sign
 from tango.webhooks.receiver import WebhookReceiver
 
 SECRET = "test_secret"
@@ -15,17 +15,11 @@ PAYLOAD = {"events": [{"event_type": "entities.updated", "uei": "TEST123"}]}
 
 
 def _post_signed(url: str, body: bytes, secret: str) -> httpx.Response:
-    # generate_signature returns the wire form ("sha256=<hex>") so it can
-    # be assigned to the header directly with no wrapping.
-    return httpx.post(
-        url,
-        content=body,
-        headers={
-            "Content-Type": "application/json",
-            "X-Tango-Signature": generate_signature(body, secret),
-        },
-        timeout=5.0,
-    )
+    return httpx.post(url, content=body, headers=sign(body, secret).headers, timeout=5.0)
+
+
+def _post_with(url: str, body: bytes, headers: dict[str, str]) -> httpx.Response:
+    return httpx.post(url, content=body, headers=headers, timeout=5.0)
 
 
 def test_receiver_records_verified_delivery() -> None:
@@ -56,6 +50,7 @@ def test_receiver_rejects_bad_signature_with_401() -> None:
         # can debug what arrived.
         assert len(rx.deliveries) == 1
         assert rx.deliveries[0].verified is False
+        assert rx.deliveries[0].signature_error == "missing_header"
 
 
 def test_receiver_rejects_missing_signature_with_401() -> None:
@@ -110,6 +105,65 @@ def test_receiver_forwards_to_downstream() -> None:
         assert len(downstream.deliveries) == 1
         assert downstream.deliveries[0].body_bytes == body
         assert downstream.deliveries[0].verified is True
+        assert downstream.deliveries[0].webhook_signature_header is not None
+        assert downstream.deliveries[0].signature_header == generate_signature(body, SECRET)
+
+
+def test_receiver_verifies_the_timestamped_header_alone() -> None:
+    body = json.dumps(PAYLOAD).encode("utf-8")
+    header = generate_webhook_signature_header(body, SECRET)
+    with WebhookReceiver(secret=SECRET).run() as rx:
+        resp = _post_with(rx.url, body, {"X-Tango-Webhook-Signature": header})
+        assert resp.status_code == 200
+        assert rx.deliveries[0].verified is True
+        assert rx.deliveries[0].webhook_signature_header == header
+
+
+def test_receiver_rejects_legacy_only_delivery_by_default() -> None:
+    body = json.dumps(PAYLOAD).encode("utf-8")
+    with WebhookReceiver(secret=SECRET).run() as rx:
+        resp = _post_with(rx.url, body, {"X-Tango-Signature": generate_signature(body, SECRET)})
+        assert resp.status_code == 401
+        assert rx.deliveries[0].signature_error == "missing_header"
+
+
+def test_receiver_accepts_legacy_only_delivery_when_opted_in() -> None:
+    body = json.dumps(PAYLOAD).encode("utf-8")
+    with WebhookReceiver(secret=SECRET, allow_legacy_signature=True).run() as rx:
+        resp = _post_with(rx.url, body, {"X-Tango-Signature": generate_signature(body, SECRET)})
+        assert resp.status_code == 200
+        assert rx.deliveries[0].verified is True
+
+
+def test_receiver_rejects_stale_timestamp_even_with_valid_legacy_signature() -> None:
+    body = json.dumps(PAYLOAD).encode("utf-8")
+    with WebhookReceiver(secret=SECRET).run() as rx:
+        resp = _post_with(rx.url, body, sign(body, SECRET, timestamp=1700000000).headers)
+        assert resp.status_code == 401
+        assert rx.deliveries[0].signature_error == "timestamp_out_of_tolerance"
+
+
+def test_receiver_accepts_either_secret_during_rotation() -> None:
+    body = json.dumps(PAYLOAD).encode("utf-8")
+    with WebhookReceiver(secret=["new", "old"]).run() as rx:
+        assert _post_signed(rx.url, body, "old").status_code == 200
+        assert _post_signed(rx.url, body, "new").status_code == 200
+        assert _post_signed(rx.url, body, "other").status_code == 401
+
+
+def test_receiver_never_falls_back_to_legacy_when_new_header_fails() -> None:
+    body = json.dumps(PAYLOAD).encode("utf-8")
+    headers = sign(body, SECRET, timestamp=1700000000).headers
+    with WebhookReceiver(secret=SECRET, allow_legacy_signature=True).run() as rx:
+        resp = _post_with(rx.url, body, headers)
+        assert resp.status_code == 401
+        assert rx.deliveries[0].signature_error == "timestamp_out_of_tolerance"
+
+
+@pytest.mark.parametrize("kwargs", [{"tolerance": 0}, {"tolerance": -5}, {"secret": ["ok", ""]}])
+def test_receiver_refuses_invalid_config_at_construction(kwargs: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        WebhookReceiver(**kwargs)  # type: ignore[arg-type]
 
 
 def test_url_property_raises_before_start() -> None:

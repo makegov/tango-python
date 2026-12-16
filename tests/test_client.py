@@ -1129,6 +1129,63 @@ class TestWebhooksEndpoints:
         assert calls[3][1]["method"] == "DELETE"
 
     @patch("tango.client.httpx.Client.request")
+    def test_rotate_webhook_endpoint_secret(self, mock_request):
+        response = Mock()
+        response.is_success = True
+        response.status_code = 200
+        response.json.return_value = {
+            "id": "ep-1",
+            "name": "primary",
+            "callback_url": "https://example.com/tango/webhooks",
+            "secret": "new-secret",
+            "previous_secret_expires_at": "2026-12-12T00:00:00Z",
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-12-11T00:00:00Z",
+        }
+        response.content = b'{"id": "ep-1"}'
+        mock_request.return_value = response
+        client = TangoClient(api_key="test-key", base_url="https://example.test")
+
+        rotated = client.rotate_webhook_endpoint_secret("ep-1", overlap_hours=48)
+        default_overlap = client.rotate_webhook_endpoint_secret("ep-1")
+
+        assert rotated.secret == "new-secret"
+        assert rotated.previous_secret_expires_at == datetime(2026, 12, 12, tzinfo=UTC)
+        first, second = mock_request.call_args_list
+        assert first[1]["method"] == "POST"
+        assert first[1]["url"] == "https://example.test/api/webhooks/endpoints/ep-1/rotate-secret/"
+        assert first[1]["json"] == {"overlap_hours": 48}
+        assert second[1]["json"] == {}
+        assert default_overlap.secret == "new-secret"
+
+    def test_rotate_webhook_endpoint_secret_requires_an_id(self):
+        with pytest.raises(TangoValidationError):
+            TangoClient(api_key="k").rotate_webhook_endpoint_secret("")
+
+    @patch("tango.client.httpx.Client.request")
+    def test_endpoint_reads_carry_no_secret(self, mock_request):
+        response = Mock()
+        response.is_success = True
+        response.status_code = 200
+        response.json.return_value = {
+            "id": "ep-1",
+            "name": "primary",
+            "callback_url": "https://example.com/tango/webhooks",
+            "previous_secret_expires_at": None,
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+        }
+        response.content = b'{"id": "ep-1"}'
+        mock_request.return_value = response
+
+        endpoint = TangoClient(api_key="k").get_webhook_endpoint("ep-1")
+
+        assert endpoint.secret is None
+        assert endpoint.previous_secret_expires_at is None
+
+    @patch("tango.client.httpx.Client.request")
     def test_list_contracts_returns_dynamic_models(self, mock_request):
         """Test list_contracts always returns dynamic models"""
         mock_response = Mock()

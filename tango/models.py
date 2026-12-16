@@ -13,7 +13,7 @@ registry purposes and are NOT used for creating instances. All instances are cre
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Final, Literal, TypedDict, TypeVar
+from typing import Any, Final, Literal, NotRequired, TypedDict, TypeVar
 
 from tango.exceptions import ModelInstantiationError
 from tango.shapes.factory import ShapedModel
@@ -838,6 +838,7 @@ class WebhookSamplePayloadSingleResponse(TypedDict):
     event_type: str
     sample_delivery: WebhookSampleDelivery
     signature_header: str
+    legacy_signature_header: NotRequired[str]
     note: str
 
 
@@ -845,6 +846,7 @@ class WebhookSamplePayloadAllResponse(TypedDict):
     samples: dict[str, WebhookSample]
     usage: str
     signature_header: str
+    legacy_signature_header: NotRequired[str]
     note: str
 
 
@@ -856,6 +858,8 @@ class WebhookEndpoint:
     """A webhook endpoint. `disabled_reason` and `disabled_at` say why and when Tango switched it off, and are `None` while it is on.
 
     The headers set through `custom_headers`, `destination_type`, or `auth_token` are write-only, so they never come back here.
+
+    `secret` is set only by create and `rotate_webhook_endpoint_secret`; reads leave it `None`. `previous_secret_expires_at` is when a rotated-out secret stops signing.
     """
 
     id: str
@@ -867,6 +871,7 @@ class WebhookEndpoint:
     secret: str | None = None
     disabled_reason: str | None = None
     disabled_at: datetime | None = None
+    previous_secret_expires_at: datetime | None = None
 
 
 @dataclass

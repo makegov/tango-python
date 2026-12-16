@@ -33,6 +33,7 @@ def test_cli_simulate_without_to_prints_signed_request() -> None:
     assert body["delivered"] is False
     assert body["headers"]["Content-Type"] == "application/json"
     assert body["headers"]["X-Tango-Signature"].startswith("sha256=")
+    assert body["headers"]["X-Tango-Webhook-Signature"].startswith("t=")
     assert "events" in body["sent_payload"]
 
 
@@ -227,6 +228,53 @@ def test_cli_endpoints_create_returns_secret() -> None:
     body = json.loads(result.output)
     assert body["id"] == "ep-2"
     assert body["secret"] == "whsec_redacted_in_test"
+
+
+def test_cli_endpoints_rotate_secret_posts_overlap_and_prints_new_secret() -> None:
+    from unittest.mock import patch
+
+    api = {
+        "id": "ep-2",
+        "name": "default",
+        "callback_url": "https://example/wh",
+        "is_active": True,
+        "created_at": "2026-05-07T00:00:00Z",
+        "updated_at": "2026-12-11T00:00:00Z",
+        "secret": "rotated_in_test",
+        "previous_secret_expires_at": "2026-12-12T00:00:00Z",
+    }
+    runner = CliRunner()
+    with patch(
+        "tango.client.httpx.Client.request", return_value=_mock_response(api)
+    ) as mock_request:
+        result = runner.invoke(
+            main,
+            [
+                "webhooks",
+                "endpoints",
+                "rotate-secret",
+                "ep-2",
+                "--overlap-hours",
+                "0",
+                "--api-key",
+                "k",
+            ],
+        )
+    assert result.exit_code == 0, result.output
+    body = json.loads(result.output)
+    assert body["secret"] == "rotated_in_test"
+    assert body["previous_secret_expires_at"] == "2026-12-12T00:00:00+00:00"
+    assert mock_request.call_args[1]["url"].endswith("/api/webhooks/endpoints/ep-2/rotate-secret/")
+    assert mock_request.call_args[1]["json"] == {"overlap_hours": 0}
+
+
+def test_cli_endpoints_rotate_secret_rejects_out_of_range_overlap() -> None:
+    result = CliRunner().invoke(
+        main,
+        ["webhooks", "endpoints", "rotate-secret", "ep-2", "--overlap-hours", "169"],
+    )
+    assert result.exit_code == 2
+    assert "169" in result.output
 
 
 def test_cli_endpoints_delete_requires_confirmation() -> None:

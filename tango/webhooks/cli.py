@@ -26,7 +26,11 @@ except ImportError as _import_error:  # pragma: no cover - tested via subprocess
 
 from tango.webhooks import simulate
 from tango.webhooks.receiver import Delivery, WebhookReceiver
-from tango.webhooks.signing import SIGNATURE_HEADER
+from tango.webhooks.signing import (
+    DEFAULT_TOLERANCE_SECONDS,
+    SIGNATURE_HEADER,
+    WEBHOOK_SIGNATURE_HEADER,
+)
 
 
 def _iso(value: Any) -> str:
@@ -73,6 +77,19 @@ def webhooks() -> None:
     default=None,
     help="Override default policy. Default: require when --secret is set.",
 )
+@click.option(
+    "--tolerance",
+    type=click.IntRange(min=1),
+    default=DEFAULT_TOLERANCE_SECONDS,
+    show_default=True,
+    help=f"Seconds the signed timestamp in {WEBHOOK_SIGNATURE_HEADER} may differ from now.",
+)
+@click.option(
+    "--allow-legacy-signature",
+    is_flag=True,
+    default=False,
+    help=f"Also accept a delivery signed only with the deprecated {SIGNATURE_HEADER} header.",
+)
 def listen_cmd(
     port: int,
     host: str,
@@ -80,6 +97,8 @@ def listen_cmd(
     secret: str,
     forward_to: str | None,
     require_signature: bool | None,
+    tolerance: int,
+    allow_legacy_signature: bool,
 ) -> None:
     """Run a local receiver and stream deliveries to stdout."""
     receiver = WebhookReceiver(
@@ -89,6 +108,8 @@ def listen_cmd(
         port=port,
         forward_to=forward_to,
         require_signature=require_signature,
+        tolerance=tolerance,
+        allow_legacy_signature=allow_legacy_signature,
         on_delivery=_print_delivery,
     )
     receiver.start()
@@ -236,6 +257,7 @@ def simulate_cmd(
                 "target_url": target_url,
                 "status_code": result.status_code,
                 "signature": f"{SIGNATURE_PREFIX}{result.signature}",
+                "webhook_signature": result.webhook_signature,
                 "sent_payload": payload,
                 "receiver_response": result.response_body[:500],
             },
@@ -394,6 +416,26 @@ def endpoints_create_cmd(
     click.echo(json.dumps(asdict(endpoint), indent=2, sort_keys=True, default=_iso))
 
 
+@endpoints_group.command("rotate-secret")
+@click.argument("endpoint_id")
+@click.option(
+    "--overlap-hours",
+    type=click.IntRange(min=0, max=168),
+    default=None,
+    help="Hours the old secret keeps signing alongside the new one (server default 24; 0 retires it at once).",
+)
+@_common_api_options
+def endpoints_rotate_secret_cmd(
+    endpoint_id: str, overlap_hours: int | None, api_key: str | None, base_url: str
+) -> None:
+    """Issue a new signing secret. Output includes the new secret, shown only once — save it."""
+    from dataclasses import asdict
+
+    client = _tango_client(api_key, base_url)
+    endpoint = client.rotate_webhook_endpoint_secret(endpoint_id, overlap_hours=overlap_hours)
+    click.echo(json.dumps(asdict(endpoint), indent=2, sort_keys=True, default=_iso))
+
+
 @endpoints_group.command("delete")
 @click.argument("endpoint_id")
 @click.option("--yes", is_flag=True, help="Skip the confirmation prompt.")
@@ -411,6 +453,8 @@ def _print_delivery(delivery: Delivery) -> None:
     """Default ``listen`` callback: write a one-line summary plus body."""
     summary = _summarize(delivery.body_json)
     status = "verified" if delivery.verified else "UNVERIFIED"
+    if delivery.signature_error:
+        status = f"{status} ({delivery.signature_error})"
     parts = [delivery.received_at, status, summary]
     if delivery.forward_status is not None:
         parts.append(f"forwarded={delivery.forward_status}")
@@ -432,5 +476,4 @@ def _summarize(body: Any) -> str:
     return "(no events)"
 
 
-# Make ``X-Tango-Signature`` accessible from this module for IDE completion.
-__all__ = ["main", "SIGNATURE_HEADER"]
+__all__ = ["main", "SIGNATURE_HEADER", "WEBHOOK_SIGNATURE_HEADER"]

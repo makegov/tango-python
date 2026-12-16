@@ -6939,6 +6939,7 @@ class TangoClient:
             updated_at=parse_datetime(data.get("updated_at")),
             disabled_reason=data.get("disabled_reason"),
             disabled_at=parse_datetime(data.get("disabled_at")),
+            previous_secret_expires_at=parse_datetime(data.get("previous_secret_expires_at")),
         )
 
     def get_webhook_endpoint(self, endpoint_id: str) -> WebhookEndpoint:
@@ -7000,8 +7001,7 @@ class TangoClient:
                 ``"name: This field is required"``.
 
         Note:
-            The server generates ``secret``. A user may have multiple
-            endpoints (unique on ``(user, name)``).
+            The server generates `secret` and returns it only here and from :meth:`rotate_webhook_endpoint_secret`; store it now. A user may have multiple endpoints (unique on `(user, name)`).
         """
         if not callback_url:
             raise TangoValidationError("Webhook callback_url is required")
@@ -7043,6 +7043,24 @@ class TangoClient:
             body["is_active"] = is_active
 
         data = self._patch(f"/api/webhooks/endpoints/{endpoint_id}/", body)
+        return self._parse_webhook_endpoint(data)
+
+    def rotate_webhook_endpoint_secret(
+        self, endpoint_id: str, *, overlap_hours: int | None = None
+    ) -> WebhookEndpoint:
+        """
+        Issue a new signing secret for an endpoint and return it once, on `secret`.
+
+        Args:
+            endpoint_id: Endpoint UUID.
+            overlap_hours: Hours the old secret keeps signing alongside the new one (server default 24, range 0-168; 0 retires it at once).
+        """
+        if not endpoint_id:
+            raise TangoValidationError("Webhook endpoint_id is required")
+        body: dict[str, Any] = {}
+        if overlap_hours is not None:
+            body["overlap_hours"] = overlap_hours
+        data = self._post(f"/api/webhooks/endpoints/{endpoint_id}/rotate-secret/", body)
         return self._parse_webhook_endpoint(data)
 
     def delete_webhook_endpoint(self, endpoint_id: str) -> None:

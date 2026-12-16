@@ -457,6 +457,7 @@ class TestRetries:
             (lambda c: c.create_webhook_endpoint("https://example.com/hook", name="ci"), "POST"),
             (lambda c: c.update_webhook_alert("a-1", name="renamed"), "PATCH"),
             (lambda c: c.delete_webhook_endpoint("e-1"), "DELETE"),
+            (lambda c: c.rotate_webhook_endpoint_secret("e-1"), "POST"),
         ],
     )
     @patch("tango.client.httpx.Client.request")
