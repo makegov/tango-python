@@ -350,7 +350,7 @@ verify_webhook_signature(body, header, [NEW_SECRET, OLD_SECRET])
 
 ### Migrating off `X-Tango-Signature`
 
-`X-Tango-Signature: sha256=<hex>` signs the body alone, so a captured delivery verifies forever, and it is always signed with the current secret only, so it gets no rotation overlap. Tango still sends it during the transition; removing it is a future major API version. To migrate:
+`X-Tango-Signature: sha256=<hex>` signs the body alone, so a captured delivery verifies forever, and it is always signed with the current secret only, so it gets no rotation overlap. Tango sends it until API v6.1.0 (January 2027), which stops sending it. To migrate:
 
 1. Read `X-Tango-Webhook-Signature` instead of `X-Tango-Signature` and verify it with `verify_webhook_signature` (above). Use the same endpoint secret; nothing changes on Tango's side.
 2. Make sure the receiver's clock is NTP-synced, since deliveries outside the tolerance now fail.
