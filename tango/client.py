@@ -5109,6 +5109,10 @@ class TangoClient:
         search: str | Sequence[str] | None = None,
         ordering: str | Sequence[str] | None = None,
         fsc: str | Sequence[str] | None = None,
+        approved_source_cage_code: str | Sequence[str] | None = None,
+        approved_part_number: str | Sequence[str] | None = None,
+        reference_cage_code: str | Sequence[str] | None = None,
+        prior_awardee_cage_code: str | Sequence[str] | None = None,
         *,
         joiner: str = ".",
     ) -> PaginatedResponse:
@@ -5116,6 +5120,10 @@ class TangoClient:
         List DLA DIBBS request-for-quote solicitations.
 
         API reference: https://tango.makegov.com/docs/api-reference/dibbs.md
+
+        On the Small plan and above, `shape` takes the expands parsed from the RFQ's solicitation document: `details`, `approved_sources`, `reference_drawings`, `procurement_history` (the NSN's prior awards), and `text`.
+        On a list page `text` carries only the counts and status: naming `text(extracted_text)` here raises `TangoValidationError` (a 400 `unknown_field`), and `text(*)` leaves the body out, so fetch it with `get_dibbs_rfq()`.
+        Below Small the API strips those expands rather than refusing the request, and names them in `meta.upgrade_hints.fields`.
 
         Args:
             page: Page number
@@ -5143,6 +5151,12 @@ class TangoClient:
             return_by_date_before: Return-by date on or before (YYYY-MM-DD)
             search: Full-text search
             ordering: Sort field (issue_date, return_by_date, quantity, rank, modified)
+            approved_source_cage_code: RFQs listing this CAGE code as an approved source (Small plan and above)
+            approved_part_number: RFQs listing this part number for an approved source (Small plan and above)
+            reference_cage_code: RFQs citing a reference drawing under this CAGE code (Small plan and above)
+            prior_awardee_cage_code: RFQs whose NSN this CAGE code has won before (Small plan and above)
+
+        The four parsed-document filters raise `TangoAPIError` with `code="tier_required"` below the Small plan.
         """
         params: dict[str, Any] = {"page": page, "limit": limit}
 
@@ -5153,6 +5167,10 @@ class TangoClient:
             ("nsn", _pipe(nsn)),
             ("part_number", _pipe(part_number)),
             ("fsc", _pipe(fsc)),
+            ("approved_source_cage_code", _pipe(approved_source_cage_code)),
+            ("approved_part_number", _pipe(approved_part_number)),
+            ("reference_cage_code", _pipe(reference_cage_code)),
+            ("prior_awardee_cage_code", _pipe(prior_awardee_cage_code)),
             ("solicitation", _pipe(solicitation)),
             ("purchase_request", _pipe(purchase_request)),
             ("organization", _pipe(organization)),
@@ -5202,6 +5220,9 @@ class TangoClient:
         Get a single DIBBS RFQ by uuid.
 
         API reference: https://tango.makegov.com/docs/api-reference/dibbs.md
+
+        Retrieve is the only place the solicitation document's full text is served: name it as `text(extracted_text)` (Small plan and above), e.g. `shape="uuid,solicitation,text(extracted_text,page_count)"`.
+        Bodies average about 68,000 characters and reach about 1.2 million, which is why the list endpoint leaves them out.
 
         Args:
             uuid: RFQ UUID
