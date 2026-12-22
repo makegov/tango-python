@@ -41,7 +41,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CLIENT_PATH = REPO_ROOT / "tango" / "client.py"
 DEFAULT_MANIFEST_PATH = REPO_ROOT / "contracts" / "filter_shape_contract.json"
 BASELINE_PATH = REPO_ROOT / "contracts" / "conformance_baseline.json"
-# How the API reads several values for each contract filter param, traced through tango's filter code; pinned beside the contract.
+# How the API reads several values for each contract filter param, traced through the API's filter code; pinned beside the contract.
 OR_FILTERS_PATH = REPO_ROOT / "contracts" / "or_filters.json"
 
 
@@ -135,9 +135,9 @@ ENCODING_ONLY_METHODS: dict[str, str] = {
 # entry is no longer needed, so this list cannot quietly rot.
 #
 # Currently empty, and that is the goal state. Two entries have come and gone:
-# budget/accounts `search` (published by makegov/tango#2944's SearchFilter
-# extraction) and mas_sins `search` (published by makegov/tango#2948's
-# `view_handled_params` declaration). Both were retired by the warning above.
+# budget/accounts `search` and mas_sins `search`, both published once the
+# API's contract generator learned to extract them. Both were retired by the
+# warning above.
 CONTRACT_OMITTED_PARAMS: dict[str, frozenset[str]] = {}
 
 # SDK-level conveniences that never correspond to API filter params.

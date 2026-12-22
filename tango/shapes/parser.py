@@ -26,8 +26,7 @@ from tango.exceptions import ShapeParseError, ShapeValidationError
 from tango.shapes.models import FieldSpec, ShapeSpec
 from tango.shapes.schema import SchemaRegistry
 
-# Global expand-name aliases. Mirrors the server's `_EXPAND_ALIASES` in
-# `api/shaping/grammar.py` (Tango PR #2259, issue #2266). Keys are user-typed
+# Global expand-name aliases. Mirrors the API's expand aliases. Keys are user-typed
 # alias names; values are the canonical names returned by the API and used by
 # the schema registry. The rewrite only fires when the alias is used as an
 # *expansion* (has nested fields or a wildcard) — bare scalars like
@@ -212,8 +211,8 @@ class ShapeParser:
         try:
             fields = self._parse_field_list(shape, 0)[0]
             # Rewrite expand-form aliases (e.g. naics_code(...) -> naics(...))
-            # to their canonical names. Mirrors server's `_EXPAND_ALIASES` so
-            # both spellings are accepted client-side. See issue #2266.
+            # to their canonical names. Mirrors the API's expand aliases so
+            # both spellings are accepted client-side.
             _normalize_expand_aliases(fields)
             shape_spec = ShapeSpec(fields=fields)
 

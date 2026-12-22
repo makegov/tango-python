@@ -20,7 +20,7 @@ reports what Tango exposes that the SDK does not capture, in three kinds:
                      nested schema, so its sub-fields are unreachable.
     unmapped_resource  A resource has a contract shape tree but no SDK schema.
 
-Fully local: no network, no API key, no Tango checkout — it reads the vendored
+Fully local: no network, no API key, no API source checkout — it reads the vendored
 contract, so it runs on forks and in tokenless CI (the public-repo-safe pattern).
 
 Baseline: contracts/shape_coverage_baseline.json records the CURRENTLY-KNOWN
@@ -191,8 +191,8 @@ def collect_gaps(contract: dict[str, Any], registry: Any, models: Any) -> list[d
             # A null tree used to be an unconditional skip, which made this gate
             # blind to exactly the resources it most needed to check. Tango
             # published null for entities/opportunities/notices/protests/
-            # itdashboard because its generator crashed on tier-aware viewsets
-            # (makegov/tango#2944), and this gate reported full coverage while
+            # itdashboard because its generator crashed on tier-aware viewsets,
+            # and this gate reported full coverage while
             # the SDK's Entity and Protest schemas drifted 13 fields behind.
             #
             # Contracts at schema_version >= 2 declare shape_supported, so a
@@ -350,7 +350,7 @@ def main() -> int:
             "\n  This is an upstream problem, not an SDK one: the vendored contract understates\n"
             "  the API, so coverage cannot be checked for these resources at all. Refresh the\n"
             "  contract (scripts/refresh_contract.py); if it persists, the generator is failing\n"
-            "  to extract them — see makegov/tango contracts/README.md."
+            "  to extract them in the API source repo."
         )
 
     print("\n*** NEW shape-coverage drift (Tango exposes these; the SDK schema does not) ***")

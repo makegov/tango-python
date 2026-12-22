@@ -2900,7 +2900,7 @@ Every delivery carries two HMAC-SHA256 signature headers:
 - `X-Tango-Webhook-Signature: t=<unix seconds>,v1=<hex>[,v1=<hex>]` — the digest of `"<t>." + raw body`, one `v1` per active secret. Verify this one.
 - `X-Tango-Signature: sha256=<hex>` — the digest of the raw body alone, current secret only. Deprecated.
 
-The SDK ships a stdlib-only verifier that mirrors the Tango server's signing scheme byte-for-byte. Use it instead of hand-rolling — it's importable from a default install (no extras needed):
+The SDK ships a stdlib-only verifier that matches the Tango API's signing scheme byte-for-byte. Use it instead of hand-rolling — it's importable from a default install (no extras needed):
 
 ```python
 from tango.webhooks import WebhookSignatureError, verify_webhook_signature
@@ -3174,7 +3174,7 @@ Base exception for all Tango API errors.
 - `code` (str, optional): The API's stable error code, such as `tier_required` on a plan gate; `None` when the body has none
 - `issues` (list of dict): One entry per rejected shape path, as `{path, reason}`; `[]` when the body has none
 
-Today's API sends most errors as `{"error": "..."}`, `code` only on plan gates, and `issues` only on shape errors. `code` on every error and `issues` with `location` and `suggestion` for rejected query parameters arrive with makegov/tango#4385; see [Error Handling](ERRORS.md#what-the-api-sends-today).
+Today's API sends most errors as `{"error": "..."}`, `code` only on plan gates, and `issues` only on shape errors. A future API release adds `code` to every error and `issues` with `location` and `suggestion` for rejected query parameters; see [Error Handling](ERRORS.md#what-the-api-sends-today).
 
 ### TangoAuthError
 

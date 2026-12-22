@@ -1,8 +1,8 @@
 """The reverse shape-coverage gate must not go blind on a null shape tree.
 
 Tango published `"shape": null` for entities, opportunities, notices, protests,
-and itdashboard because its contract generator crashed on tier-aware viewsets
-(makegov/tango#2944). This gate skipped any resource with a falsy shape, so it
+and itdashboard because its contract generator crashed on tier-aware viewsets.
+This gate skipped any resource with a falsy shape, so it
 reported full coverage while the SDK's Entity and Protest schemas drifted 13
 fields behind the API — fields the SDK then rejected client-side, before ever
 issuing a request.

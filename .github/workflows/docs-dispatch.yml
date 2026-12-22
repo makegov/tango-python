@@ -1,12 +1,12 @@
 name: Docs dispatch
 
-# Fires on push to main when content that affects the published docs site changes (docs/, README, or CHANGELOG), and tells makegov/docs to rebuild.
+# Fires on push to main when content that affects the published docs site changes (docs/, README, or CHANGELOG), and tells the docs composer to rebuild the docs site.
 #
 # tango-python is a `coloc-source` repo: its docs/ folder is the authoritative source for the Python SDK pages on docs.makegov.com.
 #
 # No credential lives here: the job trades its OIDC token for the role in `SDK_DOCS_DISPATCH_ROLE_ARN`, which can only invoke the `sdk-docs-dispatch` Lambda.
 #
-# The Lambda sends makegov/docs the `repository_dispatch`. The role trusts only `main`, so a manual run from another ref can't assume it.
+# The Lambda sends the docs composer the `repository_dispatch`. The role trusts only `main`, so a manual run from another ref can't assume it.
 
 on:
   push:
@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  # Purpose: Tells makegov/docs to rebuild when this repo's published docs change.
+  # Purpose: Tells the docs composer to rebuild the docs site when this repo's published docs change.
   dispatch:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -85,7 +85,7 @@ jobs:
           aws-region: us-east-1
 
       # `aws lambda invoke` exits 0 when the function itself raises, so the job fails on `FunctionError` instead.
-      - name: Dispatch to docs composer (makegov/docs)
+      - name: Dispatch to the docs composer
         if: steps.relay.outputs.ready == 'true'
         env:
           SOURCE_REPO: ${{ github.repository }}

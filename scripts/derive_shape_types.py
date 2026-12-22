@@ -11,7 +11,7 @@ Each path's SDK type comes from that record by one rule per concept, so a concep
 - dates are `date` and datetimes `datetime`; a path sending both is `datetime`;
 - an object sent as JSON text is an object, and a map keyed by data (`<map>.*`) or an upstream record (UPSTREAM_PATHS) is a map, unless the contract names the map's fields, which then take the wildcard's type.
 
-A path no row filled or sent takes its type from tango's model field where UNOBSERVED names it, and is otherwise left out, so the overlay types it from its name.
+A path no row filled or sent takes its type from the API's model field where UNOBSERVED names it, and is otherwise left out, so the overlay types it from its name.
 A sub-route's or nested copy's path takes the type of the path it copies, from every copy's rows together.
 
 Run: uv run python scripts/derive_shape_types.py                      # rewrite the type map
@@ -90,7 +90,7 @@ FLAG_PATHS = {
     ("dibbs/rfqs", "set_aside"),
 }
 
-# Paths no sampled row filled or sent, typed from tango's model field (origin/main) where the overlay's name rule would type them otherwise.
+# Paths no sampled row filled or sent, typed from the API's model field where the overlay's name rule would type them otherwise.
 UNOBSERVED = {
     ("budget/accounts", "unlinked_obligated"): "Decimal",  # FloatField, an amount
     ("contracts", "dod_transaction_number"): "str",  # SmallIntegerField, but an identifier
@@ -103,7 +103,7 @@ UNOBSERVED = {
     ("sbir/topics", "solicitation.out_of_cycle"): "bool",  # BooleanField
 }
 
-# The stored transaction snapshot a bare `transactions` leaf sends, beyond the five fields the expand names: tango's model column types where it has one, else the concept prod's snapshot rows show (dates `YYYY-MM-DD`, `last_modified_date` a naive datetime, `Y`/`N` flags).
+# The stored transaction snapshot a bare `transactions` leaf sends, beyond the five fields the expand names: the API's model column types where it has one, else the concept prod's snapshot rows show (dates `YYYY-MM-DD`, `last_modified_date` a naive datetime, `Y`/`N` flags).
 SNAPSHOT_FIELDS = {
     "transaction_number": "str",
     "created_by": "str",

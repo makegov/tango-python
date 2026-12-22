@@ -1,6 +1,6 @@
 """Tests for tango.webhooks.signing.
 
-The signing scheme has to match the tango server byte-for-byte; the vectors follow tango's `src/webhooks/tests/test_utils_signing_unit.py`.
+The signing scheme has to match the Tango API's signing scheme byte-for-byte; the vectors follow the API's own signing test vectors.
 """
 
 from __future__ import annotations

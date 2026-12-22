@@ -5,11 +5,13 @@ Refresh the vendored API filter/shape contract.
 The SDK conformance check (scripts/check_filter_shape_conformance.py) runs
 against a vendored copy of the canonical contract at
 contracts/filter_shape_contract.json. This script updates that copy from the
-tango repo — a local sibling checkout when available, otherwise the GitHub API
-(requires `gh` authenticated with access to makegov/tango).
+API source repo: a local checkout named by `TANGO_CONTRACT_CHECKOUT`, otherwise
+the GitHub API for the `owner/name` slug in `TANGO_CONTRACT_REPO` (requires `gh`
+authenticated with access to that repo).
 
 Usage:
-    uv run python scripts/refresh_contract.py                  # sibling, then gh fallback
+    TANGO_CONTRACT_CHECKOUT=/path/to/checkout uv run python scripts/refresh_contract.py
+    TANGO_CONTRACT_REPO=owner/name uv run python scripts/refresh_contract.py
     uv run python scripts/refresh_contract.py --source /path/to/filter_shape_contract.json
 """
 
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -24,8 +27,9 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VENDORED_PATH = REPO_ROOT / "contracts" / "filter_shape_contract.json"
-SIBLING_PATH = REPO_ROOT.parent / "tango" / "contracts" / "filter_shape_contract.json"
-GH_CONTENTS_PATH = "/repos/makegov/tango/contents/contracts/filter_shape_contract.json"
+CONTRACT_RELPATH = "contracts/filter_shape_contract.json"
+CHECKOUT_ENV = "TANGO_CONTRACT_CHECKOUT"
+REPO_ENV = "TANGO_CONTRACT_REPO"
 
 # The upstream contract carries server internals; vendor only what the SDK consumes.
 DROPPED_TOP_LEVEL_KEYS = ("policy", "unmapped_resources")
@@ -56,14 +60,14 @@ def render(manifest: dict[str, Any]) -> str:
     return json.dumps(project_public(manifest), indent=2, sort_keys=True) + "\n"
 
 
-def fetch_from_github() -> str:
+def fetch_from_github(repo: str) -> str:
     result = subprocess.run(
         [
             "gh",
             "api",
             "-H",
             "Accept: application/vnd.github.raw",
-            GH_CONTENTS_PATH,
+            f"/repos/{repo}/contents/{CONTRACT_RELPATH}",
         ],
         capture_output=True,
         text=True,
@@ -78,7 +82,7 @@ def main() -> int:
         "--source",
         help=(
             "Path to a filter_shape_contract.json to vendor. Defaults to the "
-            f"sibling checkout ({SIBLING_PATH}), falling back to the GitHub API."
+            f"checkout in ${CHECKOUT_ENV}, falling back to the GitHub API for ${REPO_ENV}."
         ),
     )
     args = parser.parse_args()
@@ -90,16 +94,28 @@ def main() -> int:
             return 2
         content = source.read_text(encoding="utf-8")
         origin = str(source)
-    elif SIBLING_PATH.exists():
-        content = SIBLING_PATH.read_text(encoding="utf-8")
-        origin = str(SIBLING_PATH)
-    else:
-        try:
-            content = fetch_from_github()
-            origin = f"gh api {GH_CONTENTS_PATH}"
-        except (OSError, subprocess.CalledProcessError) as exc:
-            print(f"No sibling checkout and GitHub fetch failed: {exc}", file=sys.stderr)
+    elif os.environ.get(CHECKOUT_ENV):
+        source = Path(os.environ[CHECKOUT_ENV]) / CONTRACT_RELPATH
+        if not source.exists():
+            print(f"{CHECKOUT_ENV} is set but {source} does not exist", file=sys.stderr)
             return 2
+        content = source.read_text(encoding="utf-8")
+        origin = str(source)
+    elif os.environ.get(REPO_ENV):
+        repo = os.environ[REPO_ENV]
+        try:
+            content = fetch_from_github(repo)
+            origin = f"gh api /repos/{repo}/contents/{CONTRACT_RELPATH}"
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"GitHub fetch from {REPO_ENV} failed: {exc}", file=sys.stderr)
+            return 2
+    else:
+        print(
+            f"No contract source: pass --source, set {CHECKOUT_ENV} to a local checkout of the "
+            f"API source repo, or set {REPO_ENV} to its owner/name slug.",
+            file=sys.stderr,
+        )
+        return 2
 
     manifest = json.loads(content)
     meta = manifest.get("meta", {})
