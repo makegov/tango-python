@@ -393,7 +393,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
     ),
     "major_program": FieldSchema(name="major_program", type=str, is_optional=True, is_list=False),
     "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=naics(code,description). Server PR #2259 also accepts
+    # Expand form: shape=naics(code,description). The API also accepts
     # naics_code(...) as an alias which the SDK parser normalizes to naics.
     "naics": FieldSchema(
         name="naics",
@@ -430,7 +430,7 @@ CONTRACT_SCHEMA: dict[str, FieldSchema] = {
         name="price_evaluation_percent_difference", type=Decimal, is_optional=True, is_list=False
     ),
     "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=psc(code,description). Server PR #2259 also accepts
+    # Expand form: shape=psc(code,description). The API also accepts
     # psc_code(...) as an alias which the SDK parser normalizes to psc.
     "psc": FieldSchema(
         name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
@@ -669,7 +669,7 @@ FORECAST_SCHEMA: dict[str, FieldSchema] = {
     "id": FieldSchema(name="id", type=int, is_optional=False, is_list=False),
     "is_active": FieldSchema(name="is_active", type=bool, is_optional=True, is_list=False),
     "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=naics(code,description). Server PR #2259 also accepts
+    # Expand form: shape=naics(code,description). The API also accepts
     # naics_code(...) as an alias which the SDK parser normalizes to naics.
     "naics": FieldSchema(
         name="naics",
@@ -721,7 +721,7 @@ OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
     ),
     "meta": FieldSchema(name="meta", type=dict, is_optional=False, is_list=False),
     "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=naics(code,description). Server PR #2259 also accepts
+    # Expand form: shape=naics(code,description). The API also accepts
     # naics_code(...) as an alias which the SDK parser normalizes to naics.
     "naics": FieldSchema(
         name="naics",
@@ -750,7 +750,7 @@ OPPORTUNITY_SCHEMA: dict[str, FieldSchema] = {
         name="primary_contact", type=dict, is_optional=True, is_list=False, nested_model="Contact"
     ),
     "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=psc(code,description). Server PR #2259 also accepts
+    # Expand form: shape=psc(code,description). The API also accepts
     # psc_code(...) as an alias which the SDK parser normalizes to psc.
     "psc": FieldSchema(
         name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
@@ -778,7 +778,7 @@ NOTICE_SCHEMA: dict[str, FieldSchema] = {
         name="last_updated", type=datetime, is_optional=True, is_list=False
     ),
     "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=naics(code,description). Server PR #2259 also accepts
+    # Expand form: shape=naics(code,description). The API also accepts
     # naics_code(...) as an alias which the SDK parser normalizes to naics.
     "naics": FieldSchema(
         name="naics",
@@ -791,7 +791,7 @@ NOTICE_SCHEMA: dict[str, FieldSchema] = {
     "opportunity": FieldSchema(name="opportunity", type=dict, is_optional=False, is_list=False),
     "posted_date": FieldSchema(name="posted_date", type=datetime, is_optional=True, is_list=False),
     "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=psc(code,description). Server PR #2259 also accepts
+    # Expand form: shape=psc(code,description). The API also accepts
     # psc_code(...) as an alias which the SDK parser normalizes to psc.
     "psc": FieldSchema(
         name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"
@@ -1614,7 +1614,7 @@ VEHICLE_SCHEMA: dict[str, FieldSchema] = {
     ),
     "opportunity_id": FieldSchema(name="opportunity_id", type=str, is_optional=True, is_list=False),
     "naics_code": FieldSchema(name="naics_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=naics(code,description). Server PR #2259 also accepts
+    # Expand form: shape=naics(code,description). The API also accepts
     # naics_code(...) as an alias which the SDK parser normalizes to naics.
     "naics": FieldSchema(
         name="naics",
@@ -1624,7 +1624,7 @@ VEHICLE_SCHEMA: dict[str, FieldSchema] = {
         nested_model="CodeDescription",
     ),
     "psc_code": FieldSchema(name="psc_code", type=str, is_optional=True, is_list=False),
-    # Expand form: shape=psc(code,description). Server PR #2259 also accepts
+    # Expand form: shape=psc(code,description). The API also accepts
     # psc_code(...) as an alias which the SDK parser normalizes to psc.
     "psc": FieldSchema(
         name="psc", type=dict, is_optional=True, is_list=False, nested_model="CodeDescription"

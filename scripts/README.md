@@ -87,7 +87,7 @@ schemas for **shape conformance**:
 2. **Staleness** – Every filter-like SDK argument resolves to a param the API actually accepts. A stale param silently no-ops for users, so this is always an error.
 3. **Types** – With a `schema_version >= 2` contract, each SDK argument's annotation must be compatible with the contract value type (e.g. a `date` param must be `str`, a `boolean` must be `bool`).
 4. **Shape conformance** – Every `ShapeConfig` constant (e.g. `CONTRACTS_MINIMAL`, `IDVS_MINIMAL`) parses correctly and only references fields that exist in the SDK’s explicit schemas for that model. Invalid or unknown fields in default shapes are reported as errors.
-5. **Encoding** – Every typed filter argument encodes a list the way the API reads that param, per `contracts/or_filters.json`: joined with `|`, joined with commas (`ordering` always), or as repeated keys, and a param the API reads as one value takes no list. The list is pinned from tango's filter code (its `source` names the commit) and is refreshed by hand when tango's filters change. It also checks the methods in `ENCODING_ONLY_METHODS`, which serve a resource another method maps.
+5. **Encoding** – Every typed filter argument encodes a list the way the API reads that param, per `contracts/or_filters.json`: joined with `|`, joined with commas (`ordering` always), or as repeated keys, and a param the API reads as one value takes no list. The list is pinned from the API's filter code (its `source` names the commit) and is refreshed by hand when the API's filters change. It also checks the methods in `ENCODING_ONLY_METHODS`, which serve a resource another method maps.
 
 This script runs in CI on every push/PR (see [Lint workflow](.github/workflows/lint.yml)) against the vendored contract — no secrets or sibling checkout needed.
 
@@ -101,13 +101,13 @@ uv run python scripts/check_filter_shape_conformance.py --suggest
 # List resources that have no matching SDK method (for implementation checklist)
 uv run python scripts/check_filter_shape_conformance.py --list-unmapped
 
-# Refresh the vendored contract (sibling ../tango checkout, or GitHub via gh)
+# Refresh the vendored contract (set TANGO_CONTRACT_CHECKOUT to a local checkout of the API source repo, or TANGO_CONTRACT_REPO to fetch it with gh)
 uv run python scripts/refresh_contract.py
 ```
 
 **Output:** JSON with `manifest`, `errors`, and `warnings`. Exit code 1 if there are any errors (missing or stale filters, type mismatches, invalid shapes, or missing SDK methods for manifest resources).
 
-**Local runs:** The vendored contract makes the full check work out of the box. To check against a different contract (e.g. an unreleased tango branch), pass `--manifest /path/to/filter_shape_contract.json` or set `TANGO_CONTRACT_MANIFEST` (honored by `pr_review.py`).
+**Local runs:** The vendored contract makes the full check work out of the box. To check against a different contract (e.g. an unreleased API branch), pass `--manifest /path/to/filter_shape_contract.json` or set `TANGO_CONTRACT_MANIFEST` (honored by `pr_review.py`).
 
 ## Requirements
 

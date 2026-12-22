@@ -59,7 +59,7 @@ Most error bodies are `{"error": "<message>"}`, which the SDK exposes as `detail
 | Not found (404) | ``{"error": "Unable to find contract matching `CONT_AWD_X`."}`` |
 | Rate limited (429) | `{"detail": "Rate limit exceeded for burst. Please try again in 45 seconds.", "wait_in_seconds": 45}` |
 
-A `code` on every error, and `issues` with `location` and `suggestion` for rejected query parameters, arrive with makegov/tango#4385. Until then, branch on `code` only for `tier_required`, and treat `issues` as possibly empty.
+A future API release adds a `code` to every error, and `issues` with `location` and `suggestion` for rejected query parameters. Until then, branch on `code` only for `tier_required`, and treat `issues` as possibly empty.
 
 ### TangoAuthError (401)
 

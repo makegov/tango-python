@@ -896,10 +896,10 @@ class WebhookAlert:
 
     Field notes:
         query_type: Always non-null on current data. Legacy subject-based rows
-            (which had null query_type) were purged in the tango#2275 migration
-            (``webhooks/migrations/0019_drop_subject_webhooks.py``).
-        filters: Always non-null on current data; ``filter_definition`` is a
-            non-nullable JSONField on the server model after migration 0019.
+            (which had null query_type) were purged when the API removed
+            subject-based subscriptions.
+        filters: Always non-null on current data; the API stores
+            ``filter_definition`` as non-nullable since that removal.
         status: Exactly ``"active"`` or ``"paused"`` — the server serializer
             maps ``is_active=True`` → ``"active"`` and ``False`` → ``"paused"``.
     """
