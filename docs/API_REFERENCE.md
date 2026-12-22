@@ -2284,7 +2284,11 @@ rfq = client.get_dibbs_rfq(
     "<uuid>",
     shape="uuid,solicitation,nsn,details(buyer_name,delivery_days),text(page_count,extracted_text)",
 )
-print(rfq["details"]["buyer_name"], rfq["text"]["page_count"])
+# Each is None for an RFQ not yet parsed, and below the Small plan.
+if rfq["details"]:
+    print(rfq["details"]["buyer_name"])
+if rfq["text"]:
+    print(rfq["text"]["page_count"])
 ```
 
 ### RFQ expands parsed from the solicitation document
