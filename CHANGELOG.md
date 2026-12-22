@@ -601,7 +601,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shapes validate instead of raising `ShapeValidationError`.
 
 ### Added
-- Budget accounts surface (tango v4.6.8): `list_budget_accounts`,
+- Budget accounts surface (Tango API v4.6.8): `list_budget_accounts`,
   `get_budget_account`, `get_budget_account_quarters`,
   `get_budget_account_recipients`. New `BudgetAccount` dataclass exported from
   the top-level package, plus `ShapeConfig.BUDGET_ACCOUNTS_MINIMAL`.
