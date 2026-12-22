@@ -468,8 +468,7 @@ class TestShapeParserValidation:
 class TestShapeParserExpandAliases:
     """Test naics_code/psc_code -> naics/psc expand-alias normalization.
 
-    Mirrors the server's `_EXPAND_ALIASES` map (Tango PR #2259, issue #2266):
-    when used as an expansion (with parens / wildcard), `naics_code(...)` is
+    Mirrors the API's expand aliases: when used as an expansion (with parens / wildcard), `naics_code(...)` is
     rewritten to `naics(...)` and `psc_code(...)` to `psc(...)`. Bare scalar
     leaves are left alone so `shape=naics_code` still returns the raw column.
     """

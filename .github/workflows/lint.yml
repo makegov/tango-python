@@ -7,9 +7,9 @@ name: Linting
 #   (The earlier ~28-error burn-down is complete.)
 # - The SDK filter/shape conformance check is a HARD gate: it runs against the
 #   vendored contract at contracts/filter_shape_contract.json on every run (no
-#   secrets needed, works on forks). A second, token-gated step compares the
-#   vendored contract against the tango repo's HEAD and emits a staleness
-#   notice (never a failure — tango HEAD may carry unreleased changes).
+#   secrets needed, works on forks). A second, secret-gated step compares the
+#   vendored contract against the API source repo's HEAD and emits a staleness
+#   notice (never a failure — that HEAD may carry unreleased changes).
 #   Refresh the vendored contract with scripts/refresh_contract.py.
 # - Reverse shape-coverage is a HARD gate: check_shape_coverage.py fails when
 #   Tango's shape trees expose a field/expand the SDK schema doesn't capture and
@@ -90,33 +90,37 @@ jobs:
       run: uv run python scripts/generate_shape_overlay.py --check
 
     # --- Staleness notice (best-effort, never fails the job) ---------------
-    - name: Determine token availability
+    - name: Determine secret availability
       id: gate
       env:
         TANGO_API_REPO_ACCESS_TOKEN: ${{ secrets.TANGO_API_REPO_ACCESS_TOKEN }}
+        TANGO_CONTRACT_REPO: ${{ secrets.TANGO_CONTRACT_REPO }}
       run: |
-        if [ -n "$TANGO_API_REPO_ACCESS_TOKEN" ]; then
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-        else
+        if [ -z "$TANGO_API_REPO_ACCESS_TOKEN" ]; then
           echo "ready=false" >> "$GITHUB_OUTPUT"
           echo "::notice::Contract staleness check skipped — TANGO_API_REPO_ACCESS_TOKEN not configured."
+        elif [ -z "$TANGO_CONTRACT_REPO" ]; then
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::Contract staleness check skipped — TANGO_CONTRACT_REPO not configured."
+        else
+          echo "ready=true" >> "$GITHUB_OUTPUT"
         fi
 
-    - name: Checkout tango API repo (contract source)
+    - name: Checkout the API source repo (contract source)
       if: steps.gate.outputs.ready == 'true'
       uses: actions/checkout@v6
       with:
-        repository: makegov/tango
+        repository: ${{ secrets.TANGO_CONTRACT_REPO }}
         path: tango-api
         token: ${{ secrets.TANGO_API_REPO_ACCESS_TOKEN }}
 
-    - name: Compare vendored contract against tango HEAD
+    - name: Compare vendored contract against the API source repo's HEAD
       if: steps.gate.outputs.ready == 'true'
       run: |
         # The vendored copy is the refresh script's public projection, so compare against a fresh projection of HEAD.
         uv run python scripts/refresh_contract.py --source tango-api/contracts/filter_shape_contract.json >/dev/null
         if ! git diff --quiet -- contracts/filter_shape_contract.json; then
-          echo "::warning::Vendored contract differs from makegov/tango HEAD. Refresh with: uv run python scripts/refresh_contract.py"
+          echo "::warning::Vendored contract differs from the API source repo's HEAD. Refresh with: uv run python scripts/refresh_contract.py"
         else
-          echo "Vendored contract matches makegov/tango HEAD."
+          echo "Vendored contract matches the API source repo's HEAD."
         fi

@@ -1576,7 +1576,7 @@ def _available_fields(tree):
     }
 
 
-# Error bodies as the API sends them today (tango src/api/lib/exceptions.py, permissions.py, throttles.py, views/errors.py).
+# Error bodies as the API sends them today.
 PROD_UNKNOWN_PARAM = {
     "error": "Unknown query parameter: 'fiscal_yaer'. Did you mean: 'fiscal_yaer' -> 'fiscal_year'?"
 }
@@ -2609,7 +2609,7 @@ class TestParsers:
 
 class TestProtestFilters:
     """`naics_code` reached the SDK late — the conformance check could not see
-    the protests resource at all until makegov/tango#2944 fixed the contract's
+    the protests resource at all until the API's contract fixed its
     shape blind spot and the resource was wired into RESOURCE_TO_METHOD.
     """
 
@@ -2670,7 +2670,7 @@ def _stub_empty_page(mock_request):
 
 
 class TestPscFilters:
-    """`has_awards` reached the SDK only after makegov/tango#2948 published it.
+    """`has_awards` reached the SDK only after the API's contract published it.
 
     The param filtered for real but was absent from the contract, so the conformance check had nothing to compare against and the gap went unreported.
     """
