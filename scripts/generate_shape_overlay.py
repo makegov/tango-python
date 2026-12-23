@@ -7,7 +7,8 @@ schema additions that close every such gap, and SchemaRegistry merges the result
 over the base so the SDK's typed shape API accepts everything the API returns.
 
 Inputs (both vendored — regenerates with no network/API key):
-  contracts/filter_shape_contract.json   Tango's shape trees (names + nesting).
+  contracts/filter_shape_contract.json   Tango's shape trees (names + nesting), and the
+                                          response field types they publish (`field_types`, expand `many`).
   contracts/observed_shape_types.json    per-path types/list-ness, derived from the
                                           pinned prod observations by scripts/derive_shape_types.py.
 
@@ -15,8 +16,9 @@ Reads the curated base directly from explicit_schemas.EXPLICIT_SCHEMAS — never
 through SchemaRegistry, which auto-merges this overlay (that would feed the
 generator its own output).
 
-Type resolution per field: live-API observation -> structural equivalence
-(vehicles.awardees mirror idvs, .orders mirror contracts) -> name heuristic.
+Type resolution per field: the contract's published type -> live-API observation -> structural equivalence (vehicles.awardees mirror idvs, .orders mirror contracts) -> name heuristic.
+A contract type of `unknown`, or none (an older contract), falls through to the rest; CONTRACT_TYPES maps the contract's vocabulary to the SDK's types.
+An expand is a list when the contract says `many: true`, one object on `false`, and falls through to the observation on `null`.
 {code,description} expands point at the shared "CodeDescription" schema; freeform
 ("*") expands stay plain dicts. Identical nested shapes are interned to one schema.
 
@@ -47,8 +49,8 @@ from check_shape_coverage import RESOURCE_TO_MODEL  # noqa: E402
 
 from tango.shapes.explicit_schemas import EXPLICIT_SCHEMAS  # noqa: E402
 
-contract = json.loads(CONTRACT.read_text())
-observed = json.loads(OBSERVED.read_text())
+contract: dict = {}
+observed: dict = {}
 
 DATE_NAMES = {"start_date", "end_date", "award_date"}
 
@@ -73,6 +75,23 @@ def heuristic(name: str) -> tuple[str, bool]:
     if n.endswith(("_count", "_rank")) or n.startswith("number_of_"):
         return "int", False
     return "str", False
+
+
+# The contract's scalar response types -> the SDK type that decodes them.
+# `number` reads as Decimal like every other amount; uuid and time values stay strings.
+CONTRACT_TYPES = {
+    "string": "str",
+    "integer": "int",
+    "number": "Decimal",
+    "decimal": "Decimal",
+    "boolean": "bool",
+    "date": "date",
+    "datetime": "datetime",
+    "time": "str",
+    "uuid": "str",
+}
+# Types that say only that the value is JSON with undescribed keys; an observation refines them.
+CONTRACT_OPAQUE = {"object", "json"}
 
 
 def observed_paths(res: str) -> dict:
@@ -119,8 +138,25 @@ def observed_node(res: str, full: str) -> dict | None:
     return node
 
 
-def field_entry(res: str, path: str, name: str) -> dict:
-    """A plain field's schema entry: its scalar type, or a nested schema when the type map knows the object's keys."""
+def field_entry(res: str, path: str, name: str, published: dict | None = None) -> dict:
+    """A plain field's schema entry: the contract's published type when it names one, else its observed or guessed scalar type, or a nested schema when the type map knows the object's keys."""
+    t = (published or {}).get("type")
+    if t in CONTRACT_TYPES:
+        return entry(CONTRACT_TYPES[t], True, False)
+    if t == "array" and (published or {}).get("items") in CONTRACT_TYPES:
+        return entry(CONTRACT_TYPES[published["items"]], True, True)
+    fallback = observed_entry(res, path, name)
+    full = f"{path}.{name}" if path and path != "(root)" else name
+    if t in CONTRACT_OPAQUE and not (
+        observed_paths(res).get(full) or equiv_lookup(res, path, name)
+    ):
+        return entry("dict", True, False)
+    if t == "array":
+        return {**fallback, "is_list": True}
+    return fallback
+
+
+def observed_entry(res: str, path: str, name: str) -> dict:
     full = f"{path}.{name}" if path and path != "(root)" else name
     node = observed_node(res, full)
     if node is not None:
@@ -139,7 +175,9 @@ def is_code_object(node: dict, res: str, path: str, name: str) -> bool:
     return bool(d and d.get("kind") == "code_object")
 
 
-def node_is_list(res: str, path: str, name: str) -> bool:
+def node_is_list(res: str, path: str, name: str, node: dict | None = None) -> bool:
+    if isinstance((node or {}).get("many"), bool):
+        return node["many"]
     full = f"{path}.{name}" if path and path != "(root)" else name
     d = observed_paths(res).get(full) or equiv_lookup(res, path, name)
     return bool(d and d.get("is_list"))
@@ -181,23 +219,23 @@ def entry(t: str, is_optional: bool, is_list: bool, nested: str | None = None) -
 def build_nested(res: str, path: str, name: str, node: dict) -> str:
     npath = f"{path}.{name}" if path and path != "(root)" else name
     schema: dict[str, dict] = {}
+    published = node.get("field_types") or {}
     for f in node.get("fields", []) or []:
         if f == "*":
             continue
-        schema[f] = field_entry(res, npath, f)
+        schema[f] = field_entry(res, npath, f, published.get(f))
     for cname, cnode in (node.get("expands") or {}).items():
         schema[cname] = expand_entry(res, npath, cname, cnode)
     return intern_nested(_title(name), schema)
 
 
 def expand_entry(res: str, path: str, ename: str, enode: dict) -> dict:
+    is_list = node_is_list(res, path, ename, enode)
     if is_wildcard(enode):
-        return entry("dict", True, node_is_list(res, path, ename))
+        return entry("dict", True, is_list)
     if is_code_object(enode, res, path, ename):
-        return entry("dict", True, node_is_list(res, path, ename), nested="CodeDescription")
-    return entry(
-        "dict", True, node_is_list(res, path, ename), nested=build_nested(res, path, ename, enode)
-    )
+        return entry("dict", True, is_list, nested="CodeDescription")
+    return entry("dict", True, is_list, nested=build_nested(res, path, ename, enode))
 
 
 overlay: dict[str, dict[str, dict]] = {}
@@ -222,10 +260,11 @@ def walk(res: str, path: str, node: dict, schema, container: str) -> None:
     if schema is None:
         return
     fields = node.get("fields", []) or []
+    published = node.get("field_types") or {}
     if "*" not in fields:
         for f in fields:
             if f != "*" and f not in schema:
-                e = field_entry(res, path, f)
+                e = field_entry(res, path, f, published.get(f))
                 put(container, f, e)
                 report_rows.append(
                     f"{res}:{path or '(root)'}.{f}  ->  {e['nested'] or e['type']}{'[]' if e['is_list'] else ''}"
@@ -244,25 +283,32 @@ def walk(res: str, path: str, node: dict, schema, container: str) -> None:
             walk(res, child_path, enode, child_schema, container=nested_name)
 
 
-for rkey, r in contract["resources"].items():
-    shape = (r.get("runtime") or {}).get("shape")
-    if not shape:
-        continue
-    model_name = RESOURCE_TO_MODEL.get(rkey)
-    schema = base_schema(model_name)
-    if schema is None:
-        s: dict[str, dict] = {}
-        for f in shape.get("fields", []) or []:
-            if f == "*":
-                continue
-            s[f] = field_entry(rkey, "", f)
-        for cname, cnode in (shape.get("expands") or {}).items():
-            s[cname] = expand_entry(rkey, "", cname, cnode)
-        if model_name:
-            for name, e in s.items():
-                put(model_name, name, e)
-        continue
-    walk(rkey, "", shape, schema, container=model_name)
+def build(contract_data: dict, observed_data: dict) -> None:
+    """Fill the overlay from a contract and a type map, replacing any earlier build."""
+    global contract, observed
+    contract, observed = contract_data, observed_data
+    for state in (nested_schemas, _by_signature, overlay, report_rows):
+        state.clear()
+    for rkey, r in contract["resources"].items():
+        shape = (r.get("runtime") or {}).get("shape")
+        if not shape:
+            continue
+        model_name = RESOURCE_TO_MODEL.get(rkey)
+        schema = base_schema(model_name)
+        if schema is None:
+            published = shape.get("field_types") or {}
+            s: dict[str, dict] = {}
+            for f in shape.get("fields", []) or []:
+                if f == "*":
+                    continue
+                s[f] = field_entry(rkey, "", f, published.get(f))
+            for cname, cnode in (shape.get("expands") or {}).items():
+                s[cname] = expand_entry(rkey, "", cname, cnode)
+            if model_name:
+                for name, e in s.items():
+                    put(model_name, name, e)
+            continue
+        walk(rkey, "", shape, schema, container=model_name)
 
 
 def render_field(name: str, e: dict) -> str:
@@ -355,6 +401,7 @@ def main() -> int:
     )
     args = ap.parse_args()
 
+    build(json.loads(CONTRACT.read_text()), json.loads(OBSERVED.read_text()))
     n_fields = sum(len(v) for v in overlay.values())
     n_nested = len(referenced_nested())
     if args.report:

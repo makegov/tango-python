@@ -1,0 +1,168 @@
+"""How the overlay generator types a field from the response types the contract publishes, and falls back when it publishes none."""
+
+import copy
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# Trimmed from the ebuy/requests and dibbs/rfqs shape trees of a contract that publishes response types, with a few types varied to reach each case.
+EBUY = {
+    "fields": ["contains_cui", "title"],
+    "field_types": {
+        "contains_cui": {"type": "boolean"},
+        "title": {"type": "string", "nullable": True},
+    },
+    "expands": {},
+}
+DIBBS_RFQS = {
+    "fields": ["quantity", "return_by_date", "solicitation"],
+    "field_types": {
+        "quantity": {"type": "integer", "nullable": True},
+        "return_by_date": {"type": "unknown"},
+        "solicitation": {"type": "string", "nullable": False},
+    },
+    "expands": {
+        "approved_sources": {
+            "fields": ["cage_code", "part_number"],
+            "field_types": {
+                "cage_code": {"type": "string", "nullable": False},
+                "part_number": {"type": "string", "nullable": False},
+            },
+            "expands": {},
+            "many": True,
+        },
+        "details": {
+            "fields": ["clause_codes", "delivery_days", "excerpt", "packaging"],
+            "field_types": {
+                "clause_codes": {"type": "array", "items": "string", "nullable": True},
+                "delivery_days": {"type": "integer", "nullable": True},
+                "excerpt": {"type": "array", "items": "unknown"},
+                "packaging": {"type": "json", "nullable": True},
+            },
+            "expands": {},
+            "many": False,
+        },
+        "organization": {
+            "fields": ["office_code", "organization_id"],
+            "field_types": {
+                "office_code": {"type": "unknown"},
+                "organization_id": {"type": "unknown"},
+            },
+            "expands": {},
+            "many": None,
+        },
+    },
+}
+OBSERVED = {
+    "dibbs/rfqs": {
+        "paths": {
+            "approved_sources": {"kind": "object", "is_list": False},
+            "organization": {"kind": "object", "is_list": True},
+            "organization.organization_id": {"kind": "scalar", "type": "int", "is_list": False},
+            "details.excerpt": {"kind": "scalar", "type": "str", "is_list": False},
+        }
+    }
+}
+
+
+def _contract(**shapes: dict) -> dict:
+    return {"resources": {key: {"runtime": {"shape": shape}} for key, shape in shapes.items()}}
+
+
+def _without_types(node: dict) -> dict:
+    node = {k: v for k, v in node.items() if k not in ("field_types", "many")}
+    node["expands"] = {name: _without_types(child) for name, child in node["expands"].items()}
+    return node
+
+
+def _all_unknown(node: dict) -> dict:
+    node = copy.deepcopy(node)
+    node["field_types"] = {name: {"type": "unknown"} for name in node["field_types"]}
+    for name, child in node["expands"].items():
+        node["expands"][name] = {**_all_unknown(child), "many": None}
+    return node
+
+
+@pytest.fixture(scope="module")
+def gen():
+    spec = importlib.util.spec_from_file_location(
+        "generate_shape_overlay", REPO_ROOT / "scripts" / "generate_shape_overlay.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _build(gen, ebuy: dict, dibbs: dict) -> dict:
+    gen.build(_contract(**{"ebuy/requests": ebuy, "dibbs/rfqs": dibbs}), OBSERVED)
+    overlay = gen.overlay
+    rfq = overlay["DibbsRfq"]
+    return {
+        "contains_cui": overlay["EbuyRequest"]["contains_cui"],
+        "quantity": rfq["quantity"],
+        "return_by_date": rfq["return_by_date"],
+        "approved_sources": rfq["approved_sources"],
+        "details": rfq["details"],
+        "organization": rfq["organization"],
+        **{f"details.{k}": v for k, v in gen.nested_schemas[rfq["details"]["nested"]].items()},
+        **{
+            f"organization.{k}": v
+            for k, v in gen.nested_schemas[rfq["organization"]["nested"]].items()
+        },
+    }
+
+
+def _types(built: dict) -> dict:
+    return {name: (e["type"], e["is_list"]) for name, e in built.items()}
+
+
+def test_a_published_type_wins_over_the_name_heuristic(gen):
+    built = _types(_build(gen, EBUY, DIBBS_RFQS))
+
+    assert built["contains_cui"] == ("bool", False)
+    assert built["quantity"] == ("int", False)
+    assert built["details.delivery_days"] == ("int", False)
+
+
+def test_an_unknown_type_falls_back_to_the_observation_then_the_name(gen):
+    built = _types(_build(gen, EBUY, DIBBS_RFQS))
+
+    assert built["organization.organization_id"] == ("int", False)
+    assert built["organization.office_code"] == ("str", False)
+    assert built["return_by_date"] == ("date", False)
+
+
+def test_an_array_lists_its_published_item_type_or_the_fallback_one(gen):
+    built = _types(_build(gen, EBUY, DIBBS_RFQS))
+
+    assert built["details.clause_codes"] == ("str", True)
+    assert built["details.excerpt"] == ("str", True)
+
+
+def test_opaque_json_no_observation_describes_is_a_dict(gen):
+    built = _types(_build(gen, EBUY, DIBBS_RFQS))
+
+    assert built["details.packaging"] == ("dict", False)
+
+
+def test_expand_cardinality_follows_many_and_falls_back_on_null(gen):
+    built = _build(gen, EBUY, DIBBS_RFQS)
+
+    assert built["approved_sources"]["is_list"] is True
+    assert built["details"]["is_list"] is False
+    assert built["organization"]["is_list"] is True
+
+
+def test_a_contract_without_published_types_resolves_as_before(gen):
+    built = _types(_build(gen, _without_types(EBUY), _without_types(DIBBS_RFQS)))
+
+    assert built["contains_cui"] == ("str", False)
+    assert built["quantity"] == ("str", False)
+    assert built["approved_sources"] == ("dict", False)
+    assert built["details.clause_codes"] == ("str", False)
+    assert built["details.packaging"] == ("str", False)
+    assert built["organization"] == ("dict", True)
+    assert built == _types(_build(gen, _all_unknown(EBUY), _all_unknown(DIBBS_RFQS)))
