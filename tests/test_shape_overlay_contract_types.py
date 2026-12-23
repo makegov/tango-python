@@ -166,3 +166,67 @@ def test_a_contract_without_published_types_resolves_as_before(gen):
     assert built["details.packaging"] == ("str", False)
     assert built["organization"] == ("dict", True)
     assert built == _types(_build(gen, _all_unknown(EBUY), _all_unknown(DIBBS_RFQS)))
+
+
+CONVENTION_OBSERVED = {
+    "dibbs/rfqs": {
+        "paths": {
+            "fh_key": {"kind": "scalar", "type": "str", "is_list": False},
+            "fee_range_lower_value": {"kind": "scalar", "type": "Decimal", "is_list": False},
+            "posted": {"kind": "scalar", "type": "date", "is_list": False},
+            "last_seen": {"kind": "scalar", "type": "datetime", "is_list": False},
+            "status": {"kind": "scalar", "type": "str", "is_list": False},
+            "tags": {"kind": "scalar", "type": "str", "is_list": True},
+            "opportunity": {"kind": "object", "is_list": False},
+            "opportunity.title": {"kind": "scalar", "type": "str", "is_list": False},
+        }
+    },
+    "entities": {
+        "paths": {"g2x_employee_count": {"kind": "scalar", "type": "str", "is_list": False}}
+    },
+}
+
+
+@pytest.fixture
+def typed(gen):
+    gen.build({"resources": {}}, CONVENTION_OBSERVED)
+
+    def field(name: str, contract_type: str, res: str = "dibbs/rfqs") -> tuple[str, bool]:
+        e = gen.field_entry(res, "", name, {"type": contract_type})
+        return e["nested"] or e["type"], e["is_list"]
+
+    return field
+
+
+def test_a_y_n_flag_stays_bool_over_a_contract_string(typed):
+    assert typed("set_aside", "string") == ("bool", False)
+
+
+@pytest.mark.parametrize(
+    ("name", "contract_type"), [("naics_code", "integer"), ("fh_key", "integer")]
+)
+def test_a_code_stays_str_over_a_contract_number(typed, name, contract_type):
+    assert typed(name, contract_type) == ("str", False)
+
+
+@pytest.mark.parametrize(
+    ("name", "contract_type"), [("award_amount", "string"), ("fee_range_lower_value", "integer")]
+)
+def test_money_stays_decimal_over_a_contract_string_or_integer(typed, name, contract_type):
+    assert typed(name, contract_type) == ("Decimal", False)
+
+
+def test_a_contract_string_keeps_the_type_its_values_decode_to(typed):
+    assert typed("posted", "string") == ("date", False)
+    assert typed("last_seen", "string") == ("datetime", False)
+
+
+def test_an_observed_object_or_list_beats_a_contract_scalar(typed):
+    nested, is_list = typed("opportunity", "uuid")
+    assert nested.startswith("Opportunity") and is_list is False
+    assert typed("tags", "string") == ("str", True)
+
+
+def test_the_contract_beats_observations_and_overrides_outside_the_conventions(typed):
+    assert typed("status", "boolean") == ("bool", False)
+    assert typed("g2x_employee_count", "integer", res="entities") == ("int", False)

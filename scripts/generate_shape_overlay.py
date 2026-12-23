@@ -17,6 +17,7 @@ through SchemaRegistry, which auto-merges this overlay (that would feed the
 generator its own output).
 
 Type resolution per field: the contract's published type -> live-API observation -> structural equivalence (vehicles.awardees mirror idvs, .orders mirror contracts) -> name heuristic.
+The SDK's own conventions still beat a contract scalar type (see contract_scalar), and an observed object or list beats it too.
 A contract type of `unknown`, or none (an older contract), falls through to the rest; CONTRACT_TYPES maps the contract's vocabulary to the SDK's types.
 An expand is a list when the contract says `many: true`, one object on `false`, and falls through to the observation on `null`.
 {code,description} expands point at the shared "CodeDescription" schema; freeform
@@ -46,6 +47,7 @@ import json  # noqa: E402
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from check_shape_coverage import RESOURCE_TO_MODEL  # noqa: E402
+from derive_shape_types import FLAG_PATHS, UNOBSERVED, canonical, is_code, is_money  # noqa: E402
 
 from tango.shapes.explicit_schemas import EXPLICIT_SCHEMAS  # noqa: E402
 
@@ -142,7 +144,7 @@ def field_entry(res: str, path: str, name: str, published: dict | None = None) -
     """A plain field's schema entry: the contract's published type when it names one, else its observed or guessed scalar type, or a nested schema when the type map knows the object's keys."""
     t = (published or {}).get("type")
     if t in CONTRACT_TYPES:
-        return entry(CONTRACT_TYPES[t], True, False)
+        return contract_scalar(res, path, name, t)
     if t == "array" and (published or {}).get("items") in CONTRACT_TYPES:
         return entry(CONTRACT_TYPES[published["items"]], True, True)
     fallback = observed_entry(res, path, name)
@@ -154,6 +156,34 @@ def field_entry(res: str, path: str, name: str, published: dict | None = None) -
     if t == "array":
         return {**fallback, "is_list": True}
     return fallback
+
+
+def contract_scalar(res: str, path: str, name: str, t: str) -> dict:
+    """A contract scalar type, unless an observed object or list, or one of the type map's own conventions, says otherwise.
+
+    The conventions are derive_shape_types.py's: `Y`/`N` flags are `bool`, codes `str`, money `Decimal`.
+    A contract string keeps the type its observed values decode to.
+    An UNOBSERVED override reads the same model field the contract does, so the contract replaces it.
+    """
+    full = f"{path}.{name}" if path and path != "(root)" else name
+    key = canonical(res, full)
+    seen = observed_paths(res).get(full) or equiv_lookup(res, path, name)
+    if key in UNOBSERVED:
+        seen = None
+    if seen and (seen.get("kind") != "scalar" or seen.get("is_list")):
+        return observed_entry(res, path, name)
+    decoded = (seen or {}).get("type")
+    if key in FLAG_PATHS:
+        typ = "bool"
+    elif t == "string":
+        typ = decoded or ("Decimal" if is_money(name) else "str")
+    elif t in ("integer", "number", "decimal") and (decoded == "str" or is_code(name)):
+        typ = "str"
+    elif t in ("integer", "number", "decimal") and (decoded == "Decimal" or is_money(name)):
+        typ = "Decimal"
+    else:
+        typ = CONTRACT_TYPES[t]
+    return entry(typ, True, False)
 
 
 def observed_entry(res: str, path: str, name: str) -> dict:
