@@ -572,6 +572,10 @@ class GsaElibraryContract:
     disaster_recovery_purchasing: bool | None = None
     file_urls: list[str] | None = None
     sins: list[str] | None = None
+    active: bool | None = None
+    listed: bool | None = None
+    delisted_on: date | None = None
+    current_option_period_end_date: date | None = None
 
 
 @dataclass
@@ -2488,7 +2492,8 @@ class ShapeConfig:
 
     # Default for list_gsa_elibrary_contracts()
     GSA_ELIBRARY_CONTRACTS_MINIMAL: Final = (
-        "uuid,contract_number,schedule,recipient(display_name,uei),idv(key,award_date)"
+        "uuid,contract_number,schedule,active,listed,delisted_on,current_option_period_end_date,"
+        "recipient(display_name,uei),idv(key,award_date)"
     )
 
     # Default for list_itdashboard_investments()

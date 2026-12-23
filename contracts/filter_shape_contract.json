@@ -1,6 +1,6 @@
 {
   "meta": {
-    "api_version": "5.20.3",
+    "api_version": "5.28.0",
     "description": "Canonical API filter/shape contract. Downstream consumers (SDK, MCP) should validate their conformance against this manifest.",
     "schema_version": 2
   },
@@ -548,6 +548,8 @@
                 "fiscal_year",
                 "last_date_to_order",
                 "naics_code",
+                "name",
+                "program_acronym",
                 "psc_code",
                 "set_aside",
                 "solicitation_date",
@@ -779,6 +781,8 @@
           "vehicle.fiscal_year",
           "vehicle.last_date_to_order",
           "vehicle.naics_code",
+          "vehicle.name",
+          "vehicle.program_acronym",
           "vehicle.psc_code",
           "vehicle.set_aside",
           "vehicle.solicitation_date",
@@ -1272,6 +1276,8 @@
                 "fiscal_year",
                 "last_date_to_order",
                 "naics_code",
+                "name",
+                "program_acronym",
                 "psc_code",
                 "set_aside",
                 "solicitation_date",
@@ -1503,6 +1509,8 @@
           "vehicle.fiscal_year",
           "vehicle.last_date_to_order",
           "vehicle.naics_code",
+          "vehicle.name",
+          "vehicle.program_acronym",
           "vehicle.psc_code",
           "vehicle.set_aside",
           "vehicle.solicitation_date",
@@ -5529,6 +5537,8 @@
                 "fiscal_year",
                 "last_date_to_order",
                 "naics_code",
+                "name",
+                "program_acronym",
                 "psc_code",
                 "set_aside",
                 "solicitation_date",
@@ -5760,6 +5770,8 @@
           "vehicle.fiscal_year",
           "vehicle.last_date_to_order",
           "vehicle.naics_code",
+          "vehicle.name",
+          "vehicle.program_acronym",
           "vehicle.psc_code",
           "vehicle.set_aside",
           "vehicle.solicitation_date",
@@ -6381,6 +6393,8 @@
       "resource_key": "dibbs/rfqs",
       "runtime": {
         "filter_params": [
+          "approved_part_number",
+          "approved_source_cage_code",
           "fsc",
           "issue_date_after",
           "issue_date_before",
@@ -6388,9 +6402,11 @@
           "open",
           "organization",
           "part_number",
+          "prior_awardee_cage_code",
           "purchase_request",
           "quantity_max",
           "quantity_min",
+          "reference_cage_code",
           "return_by_date_after",
           "return_by_date_before",
           "search",
@@ -6399,6 +6415,12 @@
           "status_code"
         ],
         "filter_params_detail": {
+          "approved_part_number": {
+            "type": "string"
+          },
+          "approved_source_cage_code": {
+            "type": "string"
+          },
           "fsc": {
             "type": "string"
           },
@@ -6422,6 +6444,9 @@
           "part_number": {
             "type": "string"
           },
+          "prior_awardee_cage_code": {
+            "type": "string"
+          },
           "purchase_request": {
             "type": "string"
           },
@@ -6432,6 +6457,9 @@
           "quantity_min": {
             "lookup": "gte",
             "type": "number"
+          },
+          "reference_cage_code": {
+            "type": "string"
           },
           "return_by_date_after": {
             "lookup": "gte",
@@ -6467,6 +6495,39 @@
         },
         "shape": {
           "expands": {
+            "approved_sources": {
+              "expands": {},
+              "fields": [
+                "cage_code",
+                "company_name",
+                "part_number"
+              ]
+            },
+            "details": {
+              "expands": {},
+              "fields": [
+                "acceptance_point",
+                "buyer_code",
+                "buyer_email",
+                "buyer_name",
+                "buyer_phone",
+                "clause_codes",
+                "clin",
+                "delivery_days",
+                "dpas_rating",
+                "excerpt",
+                "first_article_required",
+                "fob",
+                "form_type",
+                "has_drawings",
+                "inspection_point",
+                "pack_code",
+                "packaging",
+                "packaging_standard",
+                "qup",
+                "special_marking_code"
+              ]
+            },
             "organization": {
               "expands": {},
               "fields": [
@@ -6477,6 +6538,35 @@
                 "office_code",
                 "office_name",
                 "organization_id"
+              ]
+            },
+            "procurement_history": {
+              "expands": {},
+              "fields": [
+                "award_date",
+                "cage_code",
+                "contract_number",
+                "quantity",
+                "surplus",
+                "unit_cost"
+              ]
+            },
+            "reference_drawings": {
+              "expands": {},
+              "fields": [
+                "cage_code",
+                "drawing_kind",
+                "drawing_number"
+              ]
+            },
+            "text": {
+              "expands": {},
+              "fields": [
+                "char_count",
+                "extracted_at",
+                "extracted_text",
+                "extraction_status",
+                "page_count"
               ]
             }
           },
@@ -6499,6 +6589,31 @@
           ]
         },
         "shape_flat_paths": [
+          "approved_sources",
+          "approved_sources.cage_code",
+          "approved_sources.company_name",
+          "approved_sources.part_number",
+          "details",
+          "details.acceptance_point",
+          "details.buyer_code",
+          "details.buyer_email",
+          "details.buyer_name",
+          "details.buyer_phone",
+          "details.clause_codes",
+          "details.clin",
+          "details.delivery_days",
+          "details.dpas_rating",
+          "details.excerpt",
+          "details.first_article_required",
+          "details.fob",
+          "details.form_type",
+          "details.has_drawings",
+          "details.inspection_point",
+          "details.pack_code",
+          "details.packaging",
+          "details.packaging_standard",
+          "details.qup",
+          "details.special_marking_code",
           "document_url",
           "is_open",
           "issue_date",
@@ -6513,19 +6628,44 @@
           "organization.office_name",
           "organization.organization_id",
           "part_number",
+          "procurement_history",
+          "procurement_history.award_date",
+          "procurement_history.cage_code",
+          "procurement_history.contract_number",
+          "procurement_history.quantity",
+          "procurement_history.surplus",
+          "procurement_history.unit_cost",
           "purchase_request",
           "quantity",
+          "reference_drawings",
+          "reference_drawings.cage_code",
+          "reference_drawings.drawing_kind",
+          "reference_drawings.drawing_number",
           "return_by_date",
           "set_aside",
           "solicitation",
           "solicitation_formatted",
           "status_code",
+          "text",
+          "text.char_count",
+          "text.extracted_at",
+          "text.extracted_text",
+          "text.extraction_status",
+          "text.page_count",
           "unit_of_issue",
           "uuid"
         ],
-        "shape_gated_by_level": {},
+        "shape_gated_by_level": {
+          "free": [
+            "approved_sources",
+            "details",
+            "procurement_history",
+            "reference_drawings",
+            "text"
+          ]
+        },
         "shape_supported": true,
-        "shape_tier_required": null
+        "shape_tier_required": "pro"
       },
       "swagger_params": []
     },
@@ -6539,6 +6679,7 @@
           "buyer_agency",
           "close_date_after",
           "close_date_before",
+          "contains_cui",
           "contract_number",
           "issue_date_after",
           "issue_date_before",
@@ -6564,6 +6705,9 @@
           "close_date_before": {
             "lookup": "date__lte",
             "type": "date"
+          },
+          "contains_cui": {
+            "type": "boolean"
           },
           "contract_number": {
             "type": "string"
@@ -6613,6 +6757,8 @@
             "attachments": {
               "expands": {},
               "fields": [
+                "cui_marking",
+                "cui_status",
                 "doc_name",
                 "doc_path",
                 "doc_seq_num",
@@ -6649,6 +6795,7 @@
             "cancel_date",
             "close_date",
             "commercial_type",
+            "contains_cui",
             "contract_type",
             "description",
             "detail_fetched",
@@ -6689,6 +6836,8 @@
           "amendments",
           "attachment_count",
           "attachments",
+          "attachments.cui_marking",
+          "attachments.cui_status",
           "attachments.doc_name",
           "attachments.doc_path",
           "attachments.doc_seq_num",
@@ -6705,6 +6854,7 @@
           "cancel_date",
           "close_date",
           "commercial_type",
+          "contains_cui",
           "contract_type",
           "description",
           "detail_fetched",
@@ -7658,6 +7808,8 @@
                 "fiscal_year",
                 "last_date_to_order",
                 "naics_code",
+                "name",
+                "program_acronym",
                 "psc_code",
                 "set_aside",
                 "solicitation_date",
@@ -7889,6 +8041,8 @@
           "vehicle.fiscal_year",
           "vehicle.last_date_to_order",
           "vehicle.naics_code",
+          "vehicle.name",
+          "vehicle.program_acronym",
           "vehicle.psc_code",
           "vehicle.set_aside",
           "vehicle.solicitation_date",
@@ -8113,12 +8267,16 @@
             "gsa_elibrary": {
               "expands": {},
               "fields": [
+                "active",
                 "contract_number",
                 "cooperative_purchasing",
+                "current_option_period_end_date",
+                "delisted_on",
                 "disaster_recovery_purchasing",
                 "external_id",
                 "extracted_text",
                 "file_urls",
+                "listed",
                 "schedule",
                 "sins",
                 "source_data",
@@ -8376,12 +8534,16 @@
           "funding_office.organization_id",
           "government_furnished_property",
           "gsa_elibrary",
+          "gsa_elibrary.active",
           "gsa_elibrary.contract_number",
           "gsa_elibrary.cooperative_purchasing",
+          "gsa_elibrary.current_option_period_end_date",
+          "gsa_elibrary.delisted_on",
           "gsa_elibrary.disaster_recovery_purchasing",
           "gsa_elibrary.external_id",
           "gsa_elibrary.extracted_text",
           "gsa_elibrary.file_urls",
+          "gsa_elibrary.listed",
           "gsa_elibrary.schedule",
           "gsa_elibrary.sins",
           "gsa_elibrary.source_data",
@@ -10957,7 +11119,9 @@
       "resource_key": "gsa_elibrary_contracts",
       "runtime": {
         "filter_params": [
+          "active",
           "contract_number",
+          "delisted",
           "key",
           "piid",
           "schedule",
@@ -10966,8 +11130,14 @@
           "uei"
         ],
         "filter_params_detail": {
+          "active": {
+            "type": "boolean"
+          },
           "contract_number": {
             "type": "string"
+          },
+          "delisted": {
+            "type": "boolean"
           },
           "key": {
             "lookup": "iexact",
@@ -11017,10 +11187,14 @@
             }
           },
           "fields": [
+            "active",
             "contract_number",
             "cooperative_purchasing",
+            "current_option_period_end_date",
+            "delisted_on",
             "disaster_recovery_purchasing",
             "file_urls",
+            "listed",
             "schedule",
             "sins",
             "uei",
@@ -11028,13 +11202,17 @@
           ]
         },
         "shape_flat_paths": [
+          "active",
           "contract_number",
           "cooperative_purchasing",
+          "current_option_period_end_date",
+          "delisted_on",
           "disaster_recovery_purchasing",
           "file_urls",
           "idv",
           "idv.award_date",
           "idv.key",
+          "listed",
           "recipient",
           "recipient.display_name",
           "recipient.uei",
@@ -11048,7 +11226,9 @@
         "shape_tier_required": null
       },
       "swagger_params": [
+        "active",
         "contract_number",
+        "delisted",
         "flat",
         "flat_lists",
         "joiner",
@@ -11272,12 +11452,16 @@
             "gsa_elibrary": {
               "expands": {},
               "fields": [
+                "active",
                 "contract_number",
                 "cooperative_purchasing",
+                "current_option_period_end_date",
+                "delisted_on",
                 "disaster_recovery_purchasing",
                 "external_id",
                 "extracted_text",
                 "file_urls",
+                "listed",
                 "schedule",
                 "sins",
                 "source_data",
@@ -11535,12 +11719,16 @@
           "funding_office.organization_id",
           "government_furnished_property",
           "gsa_elibrary",
+          "gsa_elibrary.active",
           "gsa_elibrary.contract_number",
           "gsa_elibrary.cooperative_purchasing",
+          "gsa_elibrary.current_option_period_end_date",
+          "gsa_elibrary.delisted_on",
           "gsa_elibrary.disaster_recovery_purchasing",
           "gsa_elibrary.external_id",
           "gsa_elibrary.extracted_text",
           "gsa_elibrary.file_urls",
+          "gsa_elibrary.listed",
           "gsa_elibrary.schedule",
           "gsa_elibrary.sins",
           "gsa_elibrary.source_data",
@@ -12156,6 +12344,8 @@
                 "fiscal_year",
                 "last_date_to_order",
                 "naics_code",
+                "name",
+                "program_acronym",
                 "psc_code",
                 "set_aside",
                 "solicitation_date",
@@ -12387,6 +12577,8 @@
           "vehicle.fiscal_year",
           "vehicle.last_date_to_order",
           "vehicle.naics_code",
+          "vehicle.name",
+          "vehicle.program_acronym",
           "vehicle.psc_code",
           "vehicle.set_aside",
           "vehicle.solicitation_date",
@@ -12611,12 +12803,16 @@
             "gsa_elibrary": {
               "expands": {},
               "fields": [
+                "active",
                 "contract_number",
                 "cooperative_purchasing",
+                "current_option_period_end_date",
+                "delisted_on",
                 "disaster_recovery_purchasing",
                 "external_id",
                 "extracted_text",
                 "file_urls",
+                "listed",
                 "schedule",
                 "sins",
                 "source_data",
@@ -12874,12 +13070,16 @@
           "funding_office.organization_id",
           "government_furnished_property",
           "gsa_elibrary",
+          "gsa_elibrary.active",
           "gsa_elibrary.contract_number",
           "gsa_elibrary.cooperative_purchasing",
+          "gsa_elibrary.current_option_period_end_date",
+          "gsa_elibrary.delisted_on",
           "gsa_elibrary.disaster_recovery_purchasing",
           "gsa_elibrary.external_id",
           "gsa_elibrary.extracted_text",
           "gsa_elibrary.file_urls",
+          "gsa_elibrary.listed",
           "gsa_elibrary.schedule",
           "gsa_elibrary.sins",
           "gsa_elibrary.source_data",
@@ -14021,7 +14221,8 @@
           "response_deadline_before",
           "search",
           "set_aside",
-          "solicitation_number"
+          "solicitation_number",
+          "solicitation_number_starts_with"
         ],
         "filter_params_detail": {
           "active": {
@@ -14062,6 +14263,9 @@
             "type": "string"
           },
           "solicitation_number": {
+            "type": "string"
+          },
+          "solicitation_number_starts_with": {
             "type": "string"
           }
         },
@@ -14190,12 +14394,15 @@
             "award_number",
             "awardee",
             "awardee_uei",
+            "deadline_suspect",
+            "deadline_suspect_reason",
             "description",
             "file_count",
             "last_updated",
             "link_count",
             "meta",
             "naics_code",
+            "naics_source",
             "notice_id",
             "office",
             "opportunity",
@@ -14204,6 +14411,7 @@
             "posted_date",
             "psc_code",
             "response_deadline",
+            "response_timezone",
             "sam_url",
             "set_aside",
             "solicitation_number",
@@ -14239,6 +14447,8 @@
           "award_number",
           "awardee",
           "awardee_uei",
+          "deadline_suspect",
+          "deadline_suspect_reason",
           "description",
           "file_count",
           "last_updated",
@@ -14251,6 +14461,7 @@
           "meta.parent_notice_id",
           "meta.related_notice_id",
           "naics_code",
+          "naics_source",
           "notice_id",
           "office",
           "office.agency_code",
@@ -14279,6 +14490,7 @@
           "primary_contact.title",
           "psc_code",
           "response_deadline",
+          "response_timezone",
           "sam_url",
           "secondary_contact",
           "secondary_contact.email",
@@ -14321,7 +14533,8 @@
         "search",
         "shape",
         "show_shapes",
-        "solicitation_number"
+        "solicitation_number",
+        "solicitation_number_starts_with"
       ]
     },
     "offices": {
@@ -14436,7 +14649,8 @@
           "response_deadline_before",
           "search",
           "set_aside",
-          "solicitation_number"
+          "solicitation_number",
+          "solicitation_number_starts_with"
         ],
         "filter_params_detail": {
           "active": {
@@ -14500,6 +14714,9 @@
             "type": "string"
           },
           "solicitation_number": {
+            "type": "string"
+          },
+          "solicitation_number_starts_with": {
             "type": "string"
           }
         },
@@ -14668,6 +14885,8 @@
             "awarded",
             "awardee",
             "awardee_uei",
+            "deadline_suspect",
+            "deadline_suspect_reason",
             "department",
             "department_id",
             "description",
@@ -14677,6 +14896,7 @@
             "latest_notice_id",
             "meta",
             "naics_code",
+            "naics_source",
             "office",
             "office_id",
             "opportunity_id",
@@ -14684,6 +14904,7 @@
             "primary_contact",
             "psc_code",
             "response_deadline",
+            "response_timezone",
             "sam_url",
             "secondary_contact",
             "set_aside",
@@ -14729,6 +14950,8 @@
           "awards.awardee_uei",
           "awards.notice_id",
           "awards.opportunity_id",
+          "deadline_suspect",
+          "deadline_suspect_reason",
           "department",
           "department.abbreviation",
           "department.cgac",
@@ -14754,6 +14977,7 @@
           "meta.notice_type.type",
           "meta.notices_count",
           "naics_code",
+          "naics_source",
           "notice_history",
           "notice_history.deleted",
           "notice_history.index",
@@ -14789,6 +15013,7 @@
           "primary_contact.title",
           "psc_code",
           "response_deadline",
+          "response_timezone",
           "sam_url",
           "secondary_contact",
           "secondary_contact.email",
@@ -14839,7 +15064,8 @@
         "set_aside",
         "shape",
         "show_shapes",
-        "solicitation_number"
+        "solicitation_number",
+        "solicitation_number_starts_with"
       ]
     },
     "organizations": {
@@ -18237,12 +18463,16 @@
                 "gsa_elibrary": {
                   "expands": {},
                   "fields": [
+                    "active",
                     "contract_number",
                     "cooperative_purchasing",
+                    "current_option_period_end_date",
+                    "delisted_on",
                     "disaster_recovery_purchasing",
                     "external_id",
                     "extracted_text",
                     "file_urls",
+                    "listed",
                     "schedule",
                     "sins",
                     "source_data",
@@ -18623,6 +18853,8 @@
                         "fiscal_year",
                         "last_date_to_order",
                         "naics_code",
+                        "name",
+                        "program_acronym",
                         "psc_code",
                         "set_aside",
                         "solicitation_date",
@@ -18990,6 +19222,8 @@
                 "awarded",
                 "awardee",
                 "awardee_uei",
+                "deadline_suspect",
+                "deadline_suspect_reason",
                 "department",
                 "department_id",
                 "description",
@@ -18999,6 +19233,7 @@
                 "latest_notice_id",
                 "meta",
                 "naics_code",
+                "naics_source",
                 "office",
                 "office_id",
                 "opportunity_id",
@@ -19006,6 +19241,7 @@
                 "primary_contact",
                 "psc_code",
                 "response_deadline",
+                "response_timezone",
                 "sam_url",
                 "secondary_contact",
                 "set_aside",
@@ -19134,12 +19370,16 @@
           "awardees.funding_office.organization_id",
           "awardees.government_furnished_property",
           "awardees.gsa_elibrary",
+          "awardees.gsa_elibrary.active",
           "awardees.gsa_elibrary.contract_number",
           "awardees.gsa_elibrary.cooperative_purchasing",
+          "awardees.gsa_elibrary.current_option_period_end_date",
+          "awardees.gsa_elibrary.delisted_on",
           "awardees.gsa_elibrary.disaster_recovery_purchasing",
           "awardees.gsa_elibrary.external_id",
           "awardees.gsa_elibrary.extracted_text",
           "awardees.gsa_elibrary.file_urls",
+          "awardees.gsa_elibrary.listed",
           "awardees.gsa_elibrary.schedule",
           "awardees.gsa_elibrary.sins",
           "awardees.gsa_elibrary.source_data",
@@ -19373,6 +19613,8 @@
           "awardees.orders.vehicle.fiscal_year",
           "awardees.orders.vehicle.last_date_to_order",
           "awardees.orders.vehicle.naics_code",
+          "awardees.orders.vehicle.name",
+          "awardees.orders.vehicle.program_acronym",
           "awardees.orders.vehicle.psc_code",
           "awardees.orders.vehicle.set_aside",
           "awardees.orders.vehicle.solicitation_date",
@@ -19512,6 +19754,8 @@
           "opportunity.awards.awardee_uei",
           "opportunity.awards.notice_id",
           "opportunity.awards.opportunity_id",
+          "opportunity.deadline_suspect",
+          "opportunity.deadline_suspect_reason",
           "opportunity.department",
           "opportunity.department.abbreviation",
           "opportunity.department.cgac",
@@ -19537,6 +19781,7 @@
           "opportunity.meta.notice_type.type",
           "opportunity.meta.notices_count",
           "opportunity.naics_code",
+          "opportunity.naics_source",
           "opportunity.notice_history",
           "opportunity.notice_history.deleted",
           "opportunity.notice_history.index",
@@ -19572,6 +19817,7 @@
           "opportunity.primary_contact.title",
           "opportunity.psc_code",
           "opportunity.response_deadline",
+          "opportunity.response_timezone",
           "opportunity.sam_url",
           "opportunity.secondary_contact",
           "opportunity.secondary_contact.email",
@@ -20126,6 +20372,8 @@
                 "fiscal_year",
                 "last_date_to_order",
                 "naics_code",
+                "name",
+                "program_acronym",
                 "psc_code",
                 "set_aside",
                 "solicitation_date",
@@ -20357,6 +20605,8 @@
           "vehicle.fiscal_year",
           "vehicle.last_date_to_order",
           "vehicle.naics_code",
+          "vehicle.name",
+          "vehicle.program_acronym",
           "vehicle.psc_code",
           "vehicle.set_aside",
           "vehicle.solicitation_date",

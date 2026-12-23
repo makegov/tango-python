@@ -1512,7 +1512,7 @@ GSA Schedule contracts from the GSA eLibrary.
 
 ### list_gsa_elibrary_contracts()
 
-List GSA eLibrary contracts with filtering and shaping.
+List GSA eLibrary contracts with filtering and shaping. By default the list returns only active contracts: still listed on eLibrary, with a current option period ending today or later. Passing `active` or `delisted` replaces that default.
 
 ```python
 contracts = client.list_gsa_elibrary_contracts(
@@ -1527,6 +1527,8 @@ contracts = client.list_gsa_elibrary_contracts(
     search=None,
     sin=None,
     uei=None,
+    active=None,
+    delisted=None,
 )
 ```
 
@@ -1538,12 +1540,16 @@ contracts = client.list_gsa_elibrary_contracts(
 - `search` - Full-text search
 - `sin` - Filter by SIN (Special Item Number)
 - `uei` - Filter by UEI
+- `active` - `True` for active contracts only, `False` for inactive ones only (keyword-only)
+- `delisted` - `True` for contracts GSA no longer lists on eLibrary, `False` for listed ones, active or not (keyword-only)
+
+**Status fields:** each contract carries `active`, `listed` (GSA still lists it on eLibrary), `delisted_on` (when GSA stopped listing it, or `None`), and `current_option_period_end_date`. They are in `GSA_ELIBRARY_CONTRACTS_MINIMAL`, available to `shape`, and appear wherever an eLibrary contract is embedded, such as an IDV's `gsa_elibrary`; embeds are not filtered.
 
 **Returns:** [PaginatedResponse](#paginatedresponse) with GSA eLibrary contract dictionaries
 
 ### get_gsa_elibrary_contract()
 
-Get a single GSA eLibrary contract by UUID.
+Get a single GSA eLibrary contract by UUID, whatever its status.
 
 ```python
 contract = client.get_gsa_elibrary_contract("UUID_HERE")
@@ -3122,7 +3128,7 @@ entity = client.get_entity("UEI_KEY", shape=ShapeConfig.ENTITIES_COMPREHENSIVE)
 | `OTIDVS_MINIMAL` | `list_otidvs` | key, piid, award_date, recipient(display_name,uei), description, total_contract_value, obligated, idv_type |
 | `SUBAWARDS_MINIMAL` | `list_subawards` | award_key, prime_recipient(uei,display_name), subaward_recipient(uei,display_name) |
 | `SUBGRANTS_MINIMAL` | `list_subgrants`, `get_subgrant`, and the per-award and per-entity subgrant lists | award_key, prime_recipient(uei,display_name), subgrant_recipient(uei,display_name) |
-| `GSA_ELIBRARY_CONTRACTS_MINIMAL` | `list_gsa_elibrary_contracts` | uuid, contract_number, schedule, recipient(display_name,uei), idv(key,award_date) |
+| `GSA_ELIBRARY_CONTRACTS_MINIMAL` | `list_gsa_elibrary_contracts` | uuid, contract_number, schedule, active, listed, delisted_on, current_option_period_end_date, recipient(display_name,uei), idv(key,award_date) |
 | `PROTESTS_MINIMAL` | `list_protests` | case_id, case_number, title, source_system, outcome, filed_date |
 | `CONTRACT_APPEALS_MINIMAL` | `list_contract_appeals` | uuid, board, docket_numbers, decision_date, appellant, judge, decision_type, url |
 | `CONTRACT_APPEALS_COMPREHENSIVE` | `get_contract_appeal` | The list fields plus docket_raw, docket_source, decision_date_repaired, decision_type_raw, listing_year, first_listed_at, listed, text_status, text_char_count (omits `decision_text`, which needs an Enterprise plan) |

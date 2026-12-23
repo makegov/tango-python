@@ -86,6 +86,12 @@ APPENDIX_SCHEMA: dict[str, FieldSchema] = {
     ),
 }
 
+APPROVED_SOURCES_SCHEMA: dict[str, FieldSchema] = {
+    "cage_code": FieldSchema(name="cage_code", type=str, is_optional=True, is_list=False),
+    "company_name": FieldSchema(name="company_name", type=str, is_optional=True, is_list=False),
+    "part_number": FieldSchema(name="part_number", type=str, is_optional=True, is_list=False),
+}
+
 ARCHIVE_SCHEMA: dict[str, FieldSchema] = {
     "date": FieldSchema(name="date", type=date, is_optional=True, is_list=False),
     "type": FieldSchema(name="type", type=str, is_optional=True, is_list=False),
@@ -248,6 +254,39 @@ DEPARTMENT2_SCHEMA: dict[str, FieldSchema] = {
 }
 
 DETAILS_SCHEMA: dict[str, FieldSchema] = {
+    "acceptance_point": FieldSchema(
+        name="acceptance_point", type=str, is_optional=True, is_list=False
+    ),
+    "buyer_code": FieldSchema(name="buyer_code", type=str, is_optional=True, is_list=False),
+    "buyer_email": FieldSchema(name="buyer_email", type=str, is_optional=True, is_list=False),
+    "buyer_name": FieldSchema(name="buyer_name", type=str, is_optional=True, is_list=False),
+    "buyer_phone": FieldSchema(name="buyer_phone", type=str, is_optional=True, is_list=False),
+    "clause_codes": FieldSchema(name="clause_codes", type=str, is_optional=True, is_list=False),
+    "clin": FieldSchema(name="clin", type=str, is_optional=True, is_list=False),
+    "delivery_days": FieldSchema(name="delivery_days", type=str, is_optional=True, is_list=False),
+    "dpas_rating": FieldSchema(name="dpas_rating", type=str, is_optional=True, is_list=False),
+    "excerpt": FieldSchema(name="excerpt", type=str, is_optional=True, is_list=False),
+    "first_article_required": FieldSchema(
+        name="first_article_required", type=str, is_optional=True, is_list=False
+    ),
+    "fob": FieldSchema(name="fob", type=str, is_optional=True, is_list=False),
+    "form_type": FieldSchema(name="form_type", type=str, is_optional=True, is_list=False),
+    "has_drawings": FieldSchema(name="has_drawings", type=bool, is_optional=True, is_list=False),
+    "inspection_point": FieldSchema(
+        name="inspection_point", type=str, is_optional=True, is_list=False
+    ),
+    "pack_code": FieldSchema(name="pack_code", type=str, is_optional=True, is_list=False),
+    "packaging": FieldSchema(name="packaging", type=str, is_optional=True, is_list=False),
+    "packaging_standard": FieldSchema(
+        name="packaging_standard", type=str, is_optional=True, is_list=False
+    ),
+    "qup": FieldSchema(name="qup", type=str, is_optional=True, is_list=False),
+    "special_marking_code": FieldSchema(
+        name="special_marking_code", type=str, is_optional=True, is_list=False
+    ),
+}
+
+DETAILS2_SCHEMA: dict[str, FieldSchema] = {
     "business_case_url": FieldSchema(
         name="business_case_url", type=str, is_optional=True, is_list=False
     ),
@@ -420,18 +459,24 @@ GRANTOR_CONTACT_SCHEMA: dict[str, FieldSchema] = {
 }
 
 GSA_ELIBRARY2_SCHEMA: dict[str, FieldSchema] = {
+    "active": FieldSchema(name="active", type=bool, is_optional=True, is_list=False),
     "contract_number": FieldSchema(
         name="contract_number", type=str, is_optional=True, is_list=False
     ),
     "cooperative_purchasing": FieldSchema(
         name="cooperative_purchasing", type=bool, is_optional=True, is_list=False
     ),
+    "current_option_period_end_date": FieldSchema(
+        name="current_option_period_end_date", type=date, is_optional=True, is_list=False
+    ),
+    "delisted_on": FieldSchema(name="delisted_on", type=date, is_optional=True, is_list=False),
     "disaster_recovery_purchasing": FieldSchema(
         name="disaster_recovery_purchasing", type=bool, is_optional=True, is_list=False
     ),
     "external_id": FieldSchema(name="external_id", type=str, is_optional=True, is_list=False),
     "extracted_text": FieldSchema(name="extracted_text", type=str, is_optional=True, is_list=False),
     "file_urls": FieldSchema(name="file_urls", type=str, is_optional=True, is_list=True),
+    "listed": FieldSchema(name="listed", type=bool, is_optional=True, is_list=False),
     "schedule": FieldSchema(name="schedule", type=str, is_optional=True, is_list=False),
     "sins": FieldSchema(name="sins", type=str, is_optional=True, is_list=True),
     "source_data": FieldSchema(name="source_data", type=dict, is_optional=True, is_list=False),
@@ -706,6 +751,23 @@ PRIMARY_CONTACT2_SCHEMA: dict[str, FieldSchema] = {
     "title": FieldSchema(name="title", type=str, is_optional=True, is_list=False),
 }
 
+PROCUREMENT_HISTORY_SCHEMA: dict[str, FieldSchema] = {
+    "award_date": FieldSchema(name="award_date", type=date, is_optional=True, is_list=False),
+    "cage_code": FieldSchema(name="cage_code", type=str, is_optional=True, is_list=False),
+    "contract_number": FieldSchema(
+        name="contract_number", type=str, is_optional=True, is_list=False
+    ),
+    "quantity": FieldSchema(name="quantity", type=str, is_optional=True, is_list=False),
+    "surplus": FieldSchema(name="surplus", type=str, is_optional=True, is_list=False),
+    "unit_cost": FieldSchema(name="unit_cost", type=Decimal, is_optional=True, is_list=False),
+}
+
+REFERENCE_DRAWINGS_SCHEMA: dict[str, FieldSchema] = {
+    "cage_code": FieldSchema(name="cage_code", type=str, is_optional=True, is_list=False),
+    "drawing_kind": FieldSchema(name="drawing_kind", type=str, is_optional=True, is_list=False),
+    "drawing_number": FieldSchema(name="drawing_number", type=str, is_optional=True, is_list=False),
+}
+
 RELATIONSHIPS_SCHEMA: dict[str, FieldSchema] = {
     "confidence": FieldSchema(name="confidence", type=str, is_optional=True, is_list=False),
     "display_name": FieldSchema(name="display_name", type=str, is_optional=True, is_list=False),
@@ -915,6 +977,18 @@ SUMMARY3_SCHEMA: dict[str, FieldSchema] = {
     ),
 }
 
+TEXT_SCHEMA: dict[str, FieldSchema] = {
+    "char_count": FieldSchema(name="char_count", type=int, is_optional=True, is_list=False),
+    "extracted_at": FieldSchema(
+        name="extracted_at", type=datetime, is_optional=True, is_list=False
+    ),
+    "extracted_text": FieldSchema(name="extracted_text", type=str, is_optional=True, is_list=False),
+    "extraction_status": FieldSchema(
+        name="extraction_status", type=str, is_optional=True, is_list=False
+    ),
+    "page_count": FieldSchema(name="page_count", type=int, is_optional=True, is_list=False),
+}
+
 TOP_ACCOUNTS_SCHEMA: dict[str, FieldSchema] = {
     "account_title": FieldSchema(name="account_title", type=str, is_optional=True, is_list=False),
     "ba_growth_next_year_pct": FieldSchema(
@@ -1014,6 +1088,7 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "Agency2": AGENCY2_SCHEMA,
     "Ancestors": ANCESTORS_SCHEMA,
     "Appendix": APPENDIX_SCHEMA,
+    "ApprovedSources": APPROVED_SOURCES_SCHEMA,
     "Archive": ARCHIVE_SCHEMA,
     "Attachments2": ATTACHMENTS2_SCHEMA,
     "Attachments3": ATTACHMENTS3_SCHEMA,
@@ -1028,6 +1103,7 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "Decisions2": DECISIONS2_SCHEMA,
     "Department2": DEPARTMENT2_SCHEMA,
     "Details": DETAILS_SCHEMA,
+    "Details2": DETAILS2_SCHEMA,
     "Display": DISPLAY_SCHEMA,
     "Documents": DOCUMENTS_SCHEMA,
     "EstimatedValue": ESTIMATED_VALUE_SCHEMA,
@@ -1059,6 +1135,8 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "PlaceOfPerformance4": PLACE_OF_PERFORMANCE4_SCHEMA,
     "PrimaryContact": PRIMARY_CONTACT_SCHEMA,
     "PrimaryContact2": PRIMARY_CONTACT2_SCHEMA,
+    "ProcurementHistory": PROCUREMENT_HISTORY_SCHEMA,
+    "ReferenceDrawings": REFERENCE_DRAWINGS_SCHEMA,
     "Relationships": RELATIONSHIPS_SCHEMA,
     "Request": REQUEST_SCHEMA,
     "ResolvedAgency": RESOLVED_AGENCY_SCHEMA,
@@ -1071,6 +1149,7 @@ GENERATED_NESTED: dict[str, dict[str, FieldSchema]] = {
     "Summary": SUMMARY_SCHEMA,
     "Summary2": SUMMARY2_SCHEMA,
     "Summary3": SUMMARY3_SCHEMA,
+    "Text": TEXT_SCHEMA,
     "TopAccounts": TOP_ACCOUNTS_SCHEMA,
     "TopAccounts2": TOP_ACCOUNTS2_SCHEMA,
     "TopAgencies": TOP_AGENCIES_SCHEMA,
@@ -1531,6 +1610,12 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             nested_model="CodeDescription",
         ),
     },
+    "ContractVehicle": {
+        "name": FieldSchema(name="name", type=str, is_optional=True, is_list=False),
+        "program_acronym": FieldSchema(
+            name="program_acronym", type=str, is_optional=True, is_list=False
+        ),
+    },
     "Department": {
         "cgac": FieldSchema(name="cgac", type=str, is_optional=True, is_list=False),
         "congressional_justification": FieldSchema(
@@ -1601,6 +1686,16 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "uuid": FieldSchema(name="uuid", type=str, is_optional=True, is_list=False),
     },
     "DibbsRfq": {
+        "approved_sources": FieldSchema(
+            name="approved_sources",
+            type=dict,
+            is_optional=True,
+            is_list=False,
+            nested_model="ApprovedSources",
+        ),
+        "details": FieldSchema(
+            name="details", type=dict, is_optional=True, is_list=False, nested_model="Details"
+        ),
         "document_url": FieldSchema(name="document_url", type=str, is_optional=True, is_list=False),
         "is_open": FieldSchema(name="is_open", type=bool, is_optional=True, is_list=False),
         "issue_date": FieldSchema(name="issue_date", type=date, is_optional=True, is_list=False),
@@ -1614,10 +1709,24 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             nested_model="AwardingOffice",
         ),
         "part_number": FieldSchema(name="part_number", type=str, is_optional=True, is_list=False),
+        "procurement_history": FieldSchema(
+            name="procurement_history",
+            type=dict,
+            is_optional=True,
+            is_list=False,
+            nested_model="ProcurementHistory",
+        ),
         "purchase_request": FieldSchema(
             name="purchase_request", type=str, is_optional=True, is_list=False
         ),
         "quantity": FieldSchema(name="quantity", type=int, is_optional=True, is_list=False),
+        "reference_drawings": FieldSchema(
+            name="reference_drawings",
+            type=dict,
+            is_optional=True,
+            is_list=False,
+            nested_model="ReferenceDrawings",
+        ),
         "return_by_date": FieldSchema(
             name="return_by_date", type=date, is_optional=True, is_list=False
         ),
@@ -1627,10 +1736,20 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             name="solicitation_formatted", type=str, is_optional=True, is_list=False
         ),
         "status_code": FieldSchema(name="status_code", type=str, is_optional=True, is_list=False),
+        "text": FieldSchema(
+            name="text", type=dict, is_optional=True, is_list=False, nested_model="Text"
+        ),
         "unit_of_issue": FieldSchema(
             name="unit_of_issue", type=str, is_optional=True, is_list=False
         ),
         "uuid": FieldSchema(name="uuid", type=str, is_optional=True, is_list=False),
+    },
+    "EbuyAttachment": {
+        "cui_marking": FieldSchema(name="cui_marking", type=str, is_optional=True, is_list=False),
+        "cui_status": FieldSchema(name="cui_status", type=str, is_optional=True, is_list=False),
+    },
+    "EbuyRequest": {
+        "contains_cui": FieldSchema(name="contains_cui", type=str, is_optional=True, is_list=False),
     },
     "Entity": {
         "additional_website": FieldSchema(
@@ -2067,7 +2186,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
     },
     "ITDashboardInvestment": {
         "details": FieldSchema(
-            name="details", type=dict, is_optional=True, is_list=False, nested_model="Details"
+            name="details", type=dict, is_optional=True, is_list=False, nested_model="Details2"
         ),
         "funding": FieldSchema(
             name="funding", type=dict, is_optional=True, is_list=False, nested_model="Funding"
@@ -2145,11 +2264,18 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "award_date": FieldSchema(name="award_date", type=date, is_optional=True, is_list=False),
         "awardee": FieldSchema(name="awardee", type=str, is_optional=True, is_list=False),
         "awardee_uei": FieldSchema(name="awardee_uei", type=str, is_optional=True, is_list=False),
+        "deadline_suspect": FieldSchema(
+            name="deadline_suspect", type=bool, is_optional=True, is_list=False
+        ),
+        "deadline_suspect_reason": FieldSchema(
+            name="deadline_suspect_reason", type=str, is_optional=True, is_list=False
+        ),
         "file_count": FieldSchema(name="file_count", type=int, is_optional=True, is_list=False),
         "link_count": FieldSchema(name="link_count", type=int, is_optional=True, is_list=False),
         "meta": FieldSchema(
             name="meta", type=dict, is_optional=True, is_list=False, nested_model="Meta"
         ),
+        "naics_source": FieldSchema(name="naics_source", type=str, is_optional=True, is_list=False),
         "office": FieldSchema(
             name="office", type=dict, is_optional=True, is_list=False, nested_model="AwardingOffice"
         ),
@@ -2176,6 +2302,9 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             is_optional=True,
             is_list=False,
             nested_model="PrimaryContact2",
+        ),
+        "response_timezone": FieldSchema(
+            name="response_timezone", type=str, is_optional=True, is_list=False
         ),
         "secondary_contact": FieldSchema(
             name="secondary_contact",
@@ -2396,6 +2525,12 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "awards": FieldSchema(
             name="awards", type=dict, is_optional=True, is_list=True, nested_model="Awards3"
         ),
+        "deadline_suspect": FieldSchema(
+            name="deadline_suspect", type=bool, is_optional=True, is_list=False
+        ),
+        "deadline_suspect_reason": FieldSchema(
+            name="deadline_suspect_reason", type=str, is_optional=True, is_list=False
+        ),
         "department": FieldSchema(
             name="department",
             type=dict,
@@ -2419,6 +2554,7 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "meta": FieldSchema(
             name="meta", type=dict, is_optional=True, is_list=False, nested_model="Meta2"
         ),
+        "naics_source": FieldSchema(name="naics_source", type=str, is_optional=True, is_list=False),
         "notice_history": FieldSchema(
             name="notice_history",
             type=dict,
@@ -2433,6 +2569,9 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
             is_optional=True,
             is_list=False,
             nested_model="PlaceOfPerformance4",
+        ),
+        "response_timezone": FieldSchema(
+            name="response_timezone", type=str, is_optional=True, is_list=False
         ),
         "secondary_contact": FieldSchema(
             name="secondary_contact",

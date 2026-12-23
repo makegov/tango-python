@@ -3298,11 +3298,20 @@ class TangoClient:
         search: str | Sequence[str] | None = None,
         sin: str | Sequence[str] | None = None,
         uei: str | Sequence[str] | None = None,
+        *,
+        active: bool | None = None,
+        delisted: bool | None = None,
     ) -> PaginatedResponse:
-        """List GSA eLibrary contracts (`/api/gsa_elibrary_contracts/`)."""
+        """List GSA eLibrary contracts (`/api/gsa_elibrary_contracts/`).
+
+        With neither `active` nor `delisted` set, the API returns only active contracts: still listed on eLibrary, with a current option period ending today or later. Setting either one replaces that default: `active=False` returns the inactive contracts, `delisted=True` the ones GSA no longer lists, and `delisted=False` every listed contract, active or not. `get_gsa_elibrary_contract()` returns a contract whatever its status.
+        """
         params: dict[str, Any] = {"page": page, "limit": limit}
         shape = self._default_shape(shape, ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
+        for flag, on in (("active", active), ("delisted", delisted)):
+            if on is not None:
+                params[flag] = "true" if on else "false"
         for k, val in (
             ("contract_number", contract_number),
             ("key", key),

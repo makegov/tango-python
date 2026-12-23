@@ -2725,6 +2725,96 @@ class TestOpportunityDomainFilter:
         assert "domain" not in mock_request.call_args[1]["params"]
 
 
+class TestGsaElibraryContractStatus:
+    @staticmethod
+    def _stub(mock_request, body):
+        mock_response = Mock()
+        mock_response.is_success = True
+        mock_response.status_code = 200
+        mock_response.json.return_value = body
+        mock_response.content = b"{}"
+        mock_request.return_value = mock_response
+
+    @pytest.mark.parametrize(
+        ("kwargs", "sent"),
+        [
+            ({"active": True}, {"active": "true"}),
+            ({"active": False}, {"active": "false"}),
+            ({"delisted": True}, {"delisted": "true"}),
+            ({"active": False, "delisted": False}, {"active": "false", "delisted": "false"}),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_list_sends_status_filters(self, mock_request, kwargs, sent):
+        _stub_empty_page(mock_request)
+        TangoClient(api_key="test-key").list_gsa_elibrary_contracts(**kwargs)
+        params = mock_request.call_args[1]["params"]
+        assert {k: params[k] for k in ("active", "delisted") if k in params} == sent
+
+    @patch("tango.client.httpx.Client.request")
+    def test_list_omits_unset_status_filters(self, mock_request):
+        _stub_empty_page(mock_request)
+        TangoClient(api_key="test-key").list_gsa_elibrary_contracts()
+        params = mock_request.call_args[1]["params"]
+        assert "active" not in params and "delisted" not in params
+
+    @patch("tango.client.httpx.Client.request")
+    def test_get_parses_status_fields_in_default_shape(self, mock_request):
+        self._stub(
+            mock_request,
+            {
+                "uuid": "G1",
+                "contract_number": "47QTCA20D001V",
+                "schedule": "MAS",
+                "active": False,
+                "listed": False,
+                "delisted_on": "2026-11-30",
+                "current_option_period_end_date": "2027-03-14",
+                "recipient": {"display_name": "Acme Corp", "uei": "ABC123"},
+                "idv": {"key": "IDV-1", "award_date": "2020-03-15"},
+            },
+        )
+
+        contract = TangoClient(api_key="test-key").get_gsa_elibrary_contract("G1")
+
+        assert mock_request.call_args[1]["params"]["shape"] == (
+            ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL
+        )
+        assert (
+            contract["active"],
+            contract["listed"],
+            contract["delisted_on"],
+            contract["current_option_period_end_date"],
+        ) == (False, False, date(2026, 11, 30), date(2027, 3, 14))
+
+    @patch("tango.client.httpx.Client.request")
+    def test_idv_embed_parses_status_fields(self, mock_request):
+        self._stub(
+            mock_request,
+            {
+                "key": "IDV-1",
+                "gsa_elibrary": {
+                    "active": True,
+                    "listed": True,
+                    "delisted_on": None,
+                    "current_option_period_end_date": "2027-03-14",
+                },
+            },
+        )
+
+        idv = TangoClient(api_key="test-key").get_idv(
+            "IDV-1",
+            shape="key,gsa_elibrary(active,listed,delisted_on,current_option_period_end_date)",
+        )
+
+        assert idv["gsa_elibrary"] == {
+            "active": True,
+            "listed": True,
+            "delisted_on": None,
+            "current_option_period_end_date": date(2027, 3, 14),
+        }
+
+
 class TestCommercialItemAcquisitionProceduresFilter:
     @pytest.mark.parametrize("method", ["list_contracts", "list_idvs"])
     @patch("tango.client.httpx.Client.request")
