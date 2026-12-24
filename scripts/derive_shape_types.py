@@ -101,6 +101,7 @@ UNOBSERVED = {
     ("sbir/solicitations", "documents.n_chars"): "int",  # IntegerField
     ("sbir/solicitations", "documents.n_pages"): "int",  # IntegerField
     ("sbir/topics", "solicitation.out_of_cycle"): "bool",  # BooleanField
+    ("vehicles", "opportunity.deadline_suspect"): "bool",  # BooleanField
 }
 
 # The stored transaction snapshot a bare `transactions` leaf sends, beyond the five fields the expand names: the API's model column types where it has one, else the concept prod's snapshot rows show (dates `YYYY-MM-DD`, `last_modified_date` a naive datetime, `Y`/`N` flags).
