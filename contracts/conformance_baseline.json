@@ -5,11 +5,30 @@
       "include_retired",
       "key"
     ],
+    "dibbs/rfqs": [
+      "approved_part_number",
+      "approved_source_cage_code",
+      "prior_awardee_cage_code",
+      "reference_cage_code"
+    ],
+    "ebuy/requests": [
+      "contains_cui"
+    ],
     "entities": [
       "cage"
     ],
     "exclusions": [
       "is_fascsa_order"
+    ],
+    "gsa_elibrary_contracts": [
+      "active",
+      "delisted"
+    ],
+    "notices": [
+      "solicitation_number_starts_with"
+    ],
+    "opportunities": [
+      "solicitation_number_starts_with"
     ],
     "subawards": [
       "include_retired",
