@@ -18,6 +18,34 @@ This directory contains utility scripts used during development and maintenance 
 - **`generate_shape_overlay.py`** - Regenerates `tango/shapes/generated_overlay.py` (the schema additions that close the coverage gaps) from the vendored contract + `contracts/observed_shape_types.json`. No API key needed; `--report` prints the gaps without writing, and `--check` (run in CI) fails when the committed module is stale. A generated nested schema never takes a curated model's name, which would retype that model's fields
 - **`derive_shape_types.py`** - Derives `contracts/observed_shape_types.json`, the overlay's type map, from `contracts/observed_types.json`: the JSON types prod sends at every path, recorded across the SDKs and pinned with its example values stripped. One rule per concept gives each path its type (codes `str`, counts `int`, amounts `Decimal`, `Y`/`N` flags `bool`), and `--check` (run in CI) fails when the map is stale; `--pin FILE` pins a new record. No API key and no request
 
+### Overlay field types
+
+The overlay generator types each field from the first source that knows it: the response type the contract publishes for the field (`field_types` on each shape node), then `contracts/observed_shape_types.json`, then the structural equivalences, then the field's name. A contract type of `unknown`, or a contract that publishes no types, falls through to the next source. An expand is a list when the contract says `many: true` and one object when it says `false`; `many: null` or no `many` falls through to the observation.
+
+The contract describes the wire, but the SDK's own conventions, the rules `derive_shape_types.py` types the observations by, still beat a contract scalar type:
+
+- A `Y`/`N` flag (`FLAG_PATHS`) stays `bool` when the contract says `string`.
+- A code stays `str` when the contract says `integer`, `number`, or `decimal`: its name is a code's, or prod was observed sending it as a string.
+- Money stays `Decimal` when the contract says `string`, `integer`, or `number`: its name is money's, or its observed values decode to `Decimal`.
+- A field the contract types `string` keeps the type its observed values decode to, such as `date`, `datetime`, `Decimal`, or `bool`.
+- A field observed as an object or a list keeps the observed shape when the contract names a scalar.
+
+Everywhere else the contract wins: over the name heuristic, over observed values for its non-string types, and over the `UNOBSERVED` model-field overrides, which read the same model fields the contract does.
+
+| Contract type | SDK type |
+| --- | --- |
+| `string`, `uuid`, `time` | `str` |
+| `integer` | `int` |
+| `number`, `decimal` | `Decimal` |
+| `boolean` | `bool` |
+| `date` | `date` |
+| `datetime` | `datetime` |
+| `array` | a list of its `items` type; when `items` is `object` or `json`, a list of the type the observation gives, or of `dict` when nothing was observed; when `items` is `unknown`, a list of the type the next source gives |
+| `object`, `json` | the type the observation gives, which can be a nested schema; `dict` when nothing was observed |
+| `unknown` | the type the next source gives |
+
+Every overlay field stays optional, whatever the contract's `nullable` says.
+
 ## Usage
 
 These scripts are primarily for maintainers and are not part of the public API.
