@@ -92,4 +92,117 @@ interactions:
     status:
       code: 200
       message: OK
+- request:
+    body: ''
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Host:
+      - tango.makegov.com
+      User-Agent:
+      - tango-python/3.0.0
+    method: GET
+    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29&agency_code=21
+  response:
+    body:
+      string: '{"count":360,"next":"https://tango.makegov.com/api/itdashboard/?agency_code=21&limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29","previous":null,"results":[{"agency_name":"Department
+        of Transportation","bureau_name":"National Highway Traffic Safety Administration","investment_title":"NHTSA0301:
+        Teleprocessing and Timesharing Services for the NDR Program","organization":{"organization_id":"4bc605c6-cd72-523f-a101-40563465de71","office_code":"6940","office_name":"NATIONAL
+        HIGHWAY TRAFFIC SAFETY ADMINISTRATION","agency_code":"6940","agency_name":"NATIONAL
+        HIGHWAY TRAFFIC SAFETY ADMINISTRATION","department_code":"069","department_name":"TRANSPORTATION,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"021-165719668","updated_time":"2026-04-27T14:58:22+00:00","url":"https://www.itdashboard.gov/investment-details/021-165719668"},{"agency_name":"Department
+        of Transportation","bureau_name":"National Highway Traffic Safety Administration","investment_title":"NHTSA0347:
+        CDAN Version 2.0","organization":{"organization_id":"4bc605c6-cd72-523f-a101-40563465de71","office_code":"6940","office_name":"NATIONAL
+        HIGHWAY TRAFFIC SAFETY ADMINISTRATION","agency_code":"6940","agency_name":"NATIONAL
+        HIGHWAY TRAFFIC SAFETY ADMINISTRATION","department_code":"069","department_name":"TRANSPORTATION,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"021-302996650","updated_time":"2026-04-27T14:51:26+00:00","url":"https://www.itdashboard.gov/investment-details/021-302996650"},{"agency_name":"Department
+        of Transportation","bureau_name":"Maritime Administration","investment_title":"MARAD0070:
+        USMMA Campus Solutions (UCAS)","organization":{"organization_id":"e095d65b-358b-5693-9691-28de3c4c392d","office_code":"6938","office_name":"MARITIME
+        ADMINISTRATION","agency_code":"6938","agency_name":"MARITIME ADMINISTRATION","department_code":"069","department_name":"TRANSPORTATION,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"021-700323070","updated_time":"2026-04-23T14:27:38+00:00","url":"https://www.itdashboard.gov/investment-details/021-700323070"},{"agency_name":"Department
+        of Transportation","bureau_name":"Federal Highway Administration","investment_title":"FHWA0031:
+        Fiscal Management Information System 5.0 (FMIS 5.0)","organization":{"organization_id":"07a11cb6-4541-503a-9cea-4282e2050461","office_code":"6925","office_name":"FEDERAL
+        HIGHWAY ADMINISTRATION","agency_code":"6925","agency_name":"FEDERAL HIGHWAY
+        ADMINISTRATION","department_code":"069","department_name":"TRANSPORTATION,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"021-488119819","updated_time":"2026-04-23T14:26:25+00:00","url":"https://www.itdashboard.gov/investment-details/021-488119819"},{"agency_name":"Department
+        of Transportation","bureau_name":"Federal Transit Administration","investment_title":"FTA0003:
+        National Transit Database (NTD)","organization":{"organization_id":"07f118f2-27e0-55af-bfa7-576331ace63f","office_code":"6955","office_name":"FEDERAL
+        TRANSIT ADMINISTRATION","agency_code":"6955","agency_name":"FEDERAL TRANSIT
+        ADMINISTRATION","department_code":"069","department_name":"TRANSPORTATION,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"021-360121003","updated_time":"2026-04-23T14:26:01+00:00","url":"https://www.itdashboard.gov/investment-details/021-360121003"}]}'
+    headers:
+      CF-RAY:
+      - a6ec1248aafe3b81-EWR
+      Connection:
+      - keep-alive
+      Content-Type:
+      - application/json
+      Date:
+      - Thu, 24 Dec 2026 02:10:45 GMT
+      Nel:
+      - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
+      Report-To:
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=wtEhwDPi7POYsK3U%2F5uZtCov1SyRrF0Wih0TZBgvZ5VaW7mmo7umuhDwQ0S2VphMZ1L6MJ4BEK43s3VkW5vQgsBXdsM5KessbJcmx2Mp2rHEnUhYbX8aPfL0j8W5fAi4NfaP"}]}'
+      Server:
+      - cloudflare
+      Transfer-Encoding:
+      - chunked
+      allow:
+      - GET, HEAD, OPTIONS
+      cf-cache-status:
+      - DYNAMIC
+      content-length:
+      - '3817'
+      cross-origin-opener-policy:
+      - same-origin
+      referrer-policy:
+      - same-origin
+      strict-transport-security:
+      - max-age=3600
+      vary:
+      - Accept, Cookie
+      x-content-type-options:
+      - nosniff
+      x-execution-time:
+      - 0.044s
+      x-frame-options:
+      - DENY
+      x-ratelimit-burst-limit:
+      - '1000'
+      x-ratelimit-burst-remaining:
+      - '991'
+      x-ratelimit-burst-reset:
+      - '58'
+      x-ratelimit-cost:
+      - '1'
+      x-ratelimit-daily-limit:
+      - '2000000'
+      x-ratelimit-daily-remaining:
+      - '1999316'
+      x-ratelimit-daily-reset:
+      - '78554'
+      x-ratelimit-limit:
+      - '1000'
+      x-ratelimit-remaining:
+      - '991'
+      x-ratelimit-reset:
+      - '58'
+      x-results-counttype:
+      - exact
+      x-results-returned:
+      - '5'
+      x-tango-api-version:
+      - 5.28.0
+    status:
+      code: 200
+      message: OK
 version: 1

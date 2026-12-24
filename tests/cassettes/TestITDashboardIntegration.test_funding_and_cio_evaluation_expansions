@@ -85,4 +85,636 @@ interactions:
     status:
       code: 200
       message: OK
+- request:
+    body: ''
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Host:
+      - tango.makegov.com
+      User-Agent:
+      - tango-python/3.0.0
+    method: GET
+    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=3&shape=uii%2Cagency_name%2Cfunding%28%2A%29%2Ccio_evaluation%28%2A%29
+  response:
+    body:
+      string: "{\"count\":6710,\"next\":\"https://tango.makegov.com/api/itdashboard/?limit=3&page=2&shape=uii%2Cagency_name%2Cfunding%28%2A%29%2Ccio_evaluation%28%2A%29\",\"previous\":null,\"results\":[{\"agency_name\":\"Department
+        of the Treasury\",\"cio_evaluation\":[{\"comment\":\"CV: 0.00% SV: 0.00% OMV:
+        2.54% OVERALL: 0.63% (Green)\\r\\n\\r\\nEngagement Channels Services reported
+        green status for cost, schedule, and performance in April 2026. Key metrics
+        remained strong: Contact Center, ChatBot, and Finesse at 100% uptime; ACI
+        VoiceBot at 99.6%; and CallBack reconnect at 84.2%. Recent go lives included
+        Voice and Chat updates, Spanish passport ChatBot, and self service prompts.
+        No new updates for Agent Desktop Modernization.\\r\\n\\r\\n(05/12/2026).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2026-05-12\",\"updatedTime\":\"2026-05-12 20:06:23\",\"latestIndicator\":\"Y\"},{\"comment\":\"CV:
+        0.00% SV: 0.00% OMV: 1.67% OVERALL: 0.42% (Green)\\r\\n\\r\\nEngagement Channels
+        Services remains green for cost, schedule, and performance in March 2026.
+        Key systems show strong availability: Contact Center 100%, ACI VoiceBot 98%,
+        ChatBot 100%, Callback Reconnect 82.88%, and Finesse 99.66%. Recent go lives
+        include Voice and ACI updates, Spanish language ChatBot for passport services,
+        and self service prompts. No updates for Agent Desktop Modernization.\\r\\n\\r\\n(04/14/2026).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2026-04-14\",\"updatedTime\":\"2026-04-14 13:54:20\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        % SV: % OMV: 2.54% OVERALL: 1.27% (Green)\\r\\n\\r\\nMetrics:\\r\\n\u2022\\tContact
+        Center Infrastructure Availability 100%\\r\\n\u2022\\tAutomated Conversational
+        Interactive Voice Response VoiceBot Uptime 99.93%.\\r\\n\u2022\\tChatBot Uptime
+        100%.\\r\\n\u2022\\tCallBack Reconnect Rate 82.2%.\\r\\n\u2022\\tFinesse Uptime
+        100%.\\r\\n\\r\\nChatBot: go live 02/17 \\r\\nChatbot for passport services
+        in Spanish \\r\\n\\r\\n(03/09/2026).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2026-03-09\",\"updatedTime\":\"2026-03-09
+        19:30:34\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: % SV: % OMV: 0.32%
+        OVERALL: 0.16% (Green)\\r\\n\\r\\nMetrics:\\r\\n\u2022\\tContact Center Infrastructure
+        Availability 100 percent for JAN.\\r\\n\u2022\\tAutomated Conversational Interactive
+        (ACI) Voice Response VoiceBot Uptime is reporting green at 100 percent.\\r\\n\u2022\\tChatBot
+        Uptime is reporting green at 98 percent.\\r\\n\u2022\\tCallBack Reconnect
+        Rate is reporting green at 85.2 percent. \\r\\n\u2022\\tFinesse Uptime is
+        reporting green at 100 percent.\\r\\n\\r\\n(02/11/2026).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2026-02-11\",\"updatedTime\":\"2026-02-11 15:33:57\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        % SV: % OMV: 2.54% OVERALL: 1.27% (Green)\\r\\n\\r\\nMetrics:\\r\\n\u2022\\tContact
+        Center Infrastructure Availability 100%\\r\\n\u2022\\tAutomated Conversational
+        Interactive Voice Response VoiceBot Uptime 100%.\\r\\n\u2022\\tChatBot Uptime
+        100%.\\r\\n\u2022\\tCallBack Reconnect Rate 82.77%.\\r\\n\u2022\\tFinesse
+        Uptime 100%.\\r\\n\\r\\nProjects:\\r\\n\u2022\\tTaxpayer Services updates
+        Deployed 11/4/25\\r\\n\u2022\\tConversational Routing for ERC paused in September
+        2025\\r\\n\u2022\\tChat Services \u2013 no update\\r\\n\\r\\n(01/15/2026).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2026-01-15\",\"updatedTime\":\"2026-01-15 18:57:23\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        % SV: % OMV: 2.54% OVERALL: 1.27% (Green)\\r\\n\\r\\nMetrics:\\r\\n\u2022\\tContact
+        Center Infrastructure Availability 100%\\r\\n\u2022\\tAutomated Conversational
+        Interactive Voice Response VoiceBot Uptime 100%.\\r\\n\u2022\\tChatBot Uptime
+        100%.\\r\\n\u2022\\tCallBack Reconnect Rate 84.94%.\\r\\n\u2022\\tFinesse
+        Uptime 100%.\\r\\n\\r\\nProjects:\\r\\n\u2022\\tTaxpayer Services updates
+        Deployed 11/4/25\\r\\n\u2022\\tConversational Routing for ERC paused in September
+        2025\\r\\n\u2022\\tChat Services \u2013 no update\\r\\n\\r\\n(12/19/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-12-19\",\"updatedTime\":\"2025-12-19 13:40:25\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        % SV: % OMV: 2.54% OVERALL: 1.27% (Green)\\r\\n\\r\\nMetrics:\\r\\n-           Contact
+        Center Infrastructure Availability not reported for OCT, contract was canceled,
+        a new metric is being determined for NOV.\\r\\n-           Automated Conversational
+        Interactive Voice Response VoiceBot Uptime is reporting green at 100%.\\r\\n-
+        \          ChatBot Uptime is reporting green at 100%.\\r\\n-           CallBack
+        Reconnect Rate is reporting green at 84.94%. \\r\\n-           Finesse Uptime
+        is reporting green at 100%.\\r\\n\\r\\n(11/19/2025).\",\"cioRating\":\"5 -
+        Low Risk\",\"ratedDate\":\"2025-11-19\",\"updatedTime\":\"2025-11-19 19:15:07\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        1.92% SV: -5.16% OMV: 2.54% OVERALL: -0.18% (Green)\\r\\n\\r\\nLive Assistance
+        \\r\\nConversational Voice Services\\r\\n-            Deployed AUR Prompt
+        Update 9/16/25\\r\\n-            ACS design updates to Lien External and BSA
+        NLU prompting scheduled for 11/3/25\\r\\n-            Taxpayer Services updates
+        scheduled for 11/4/25 \\r\\n-            Conversational Routing for ERC paused
+        in September 2025\\r\\n\\r\\n(10/28/2025).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2025-10-28\",\"updatedTime\":\"2025-10-28
+        14:54:50\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 1.92% SV: -5.16%
+        OMV: 2.54% OVERALL: -0.18% (Green)\\r\\n\\r\\nLive Assistance \\r\\nConversational
+        Voice Services\\r\\n\u2022\\tConversational Routing SBSE Cycle 1 deployment
+        was completed on 8/19/2025.\\r\\n\u2022\\tConversational Routing for ERC scheduled
+        deployment is planned for 9/22/2025.\\r\\nChat Services\\r\\n\u2022\\tInternational
+        New Use Case TS Chatbot Phase 1 deployment was completed on 8/7/2025.\\r\\n\\r\\n(09/26/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-09-26\",\"updatedTime\":\"2025-09-26 15:40:54\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        1.92% SV: -5.16% OMV: 2.09% OVERALL: -0.29% (Green)\\r\\n\\r\\nLive Assistance
+        \\r\\no\\tConversational Voice Services\\r\\no\\t  Conversational Routing
+        Taxpayer Assistant Center (TAC) Appointment Line (TS Cycle 1) was deployed
+        on 7/7/2025.\\r\\no\\t  Insolvency Tuning was completed on 7/7/2025.\\r\\no\\t
+        \ Conversational Routing SBSE Cycle 1 didn\u2019t go live as planned on 8/12/2025.
+        The updated tentative deployment date is 8/18/2025. \\r\\n\\r\\n(8/19/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-08-19\",\"updatedTime\":\"2025-08-21 14:26:01\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        1.92% SV: -5.16% OMV: 2.50% OVERALL: -0.18% (Green)\\r\\n\\r\\nLive Assistance:\\r\\n\u2022\\tConversational
+        Voice Services Automated Underreporter (AUR) Tuning was completed on 6/10/25.\\r\\n\u2022\\tConversational
+        Routing Taxpayer Assistant Center (TAC) Appointment Line (TS Cycle 1) was
+        completed on 7/7/25 \\r\\n\u2022\\tInsolvency Tuning was completed on 7/7/2025\\r\\n\u2022\\tCustomer
+        Callback Short messaging service (SMS) Text Notifications was deployed on
+        6/9/25\\r\\n\\r\\n(7/21/2025).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2025-07-21\",\"updatedTime\":\"2025-07-21
+        16:22:05\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 1.92% SV: -5.16%
+        OMV: 2.54% OVERALL: -0.18% (Green)\\r\\n\\r\\n\u2022\\tSpecialty Case Office
+        In Compromise (SCOIC) Voicebot tuning completed on 5/14\\r\\n\u2022\\tAutomated
+        Underreporter Tuning deployed on 6/10\\r\\n\u2022\\tConversational Routing
+        Taxpayer Assistant Center Appointment Line (TS Cycle 1) scheduled for deployment
+        on 6/30\\r\\n\u2022\\tAgent Desktop Sustainment May 2025 Release deployed
+        on 5/31\\r\\n\u2022\\tCustomer Callback Short messaging service (SMS) Text
+        Notifications deployed on 6/9\\r\\n\\r\\n(6/18/25).\",\"cioRating\":\"5 -
+        Low Risk\",\"ratedDate\":\"2025-06-18\",\"updatedTime\":\"2025-06-23 15:02:06\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        1.92% SV: -5.16% OMV: 0.99% OVERALL: -0.56% (Green)\\r\\n\\r\\nCompleted:
+        \\r\\no\\tWMAR Voicebot Updates on 4/1\\r\\no\\tFinancial Relief Voicebot
+        on 4/10\\r\\nScheduled deployments:\\r\\no\\tSpecialty Case Office In Compromise
+        (SCOIC) Voicebot tuning, 5/14/25  \\r\\no\\tAgent Desktop Sustainment (ADS),
+        5/31/25\\r\\no\\tChat Services Google Tag Manager (GTM), 6/3/25\\r\\no\\t
+        Automated Underreporter (AUR), 6/10/25\\r\\no\\tCustomer Callback via Text,
+        6/11/25\\r\\no\\tConversational Routing Taxpayer Assistant Center (TAC) Appt
+        6/30/25\\r\\n\\r\\n(5/21/25).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2025-05-21\",\"updatedTime\":\"2025-05-21
+        21:17:35\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 1.92% SV: -5.16%
+        OMV: 2.54% OVERALL: -0.18% (Green)\\r\\n\\r\\no\\tAutomated Substitute for
+        Return went live on 3/13; which allows for escalation to authenticated live
+        chat answering questions about nonfiler enforcement. \\r\\no\\tCentral Lien
+        Operations went live on 3/13; which help taxpayers resolve Notice of Federal
+        Lien (NFTL) questions on the IRS webpage.  \\r\\no\\tWithholding Compliance
+        Web Portal went live on 3/13; which assist taxpayer concerns regarding Withholding
+        Compliance (WHC) inquiries.  \\r\\n\\r\\n(4/18/25).\",\"cioRating\":\"5 -
+        Low Risk\",\"ratedDate\":\"2025-04-18\",\"updatedTime\":\"2025-04-18 19:41:10\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        1.92% SV: -5.16% OMV: -23.48% OVERALL: -6.68% (Green)\\r\\n\\r\\n\u2022\\tTuning
+        for Information Technology Service Desk (IT SD) Natural Language Understanding
+        (NLU) completed 2/3/25\\r\\n\u2022\\tAutomated Substitute for Return, Central
+        Lien Operations, and Withholding Compliance Web Portal expected 3/13/25\\r\\n\u2022\\tContinued
+        work on Agent Desktop Modernization and system maintenance\\r\\n\u2022\\t1040
+        Conversational Line Traffic was increased to 50% for direct dial traffic \\r\\n\u2022\\tLive
+        Assistance is on track and no concerns \\r\\n\\r\\n(3/20/25).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-03-21\",\"updatedTime\":\"2025-03-21 16:51:26\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        1.92% SV: -5.16% OMV: 2.20% OVERALL: -0.26% (Green)\\r\\n\\r\\n\u2022\\tDirect
+        File Live Chat Expansion went live on 1/27\\r\\n\u2022\\tContinuing to work
+        on Agent Desktop Modernization enhancements and system maintenance\\r\\n\u2022\\tEmpowers
+        agents with better tools and capabilities, more efficient contact center,
+        enhances taxpayer experience \\r\\n\u2022\\tLive Assistance is on track and
+        no concerns to address\\r\\n\\r\\n(2/20/25).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2025-02-20\",\"updatedTime\":\"2025-02-20
+        20:39:33\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 1.92% SV: -5.16%
+        OMV: 2.17% OVERALL: -0.27% (Green)\\r\\n\\r\\n\u2022\\tIT SD SEID Recognition
+        Improvement Project went live on 12/9\\r\\n\u2022\\tPhase 2 - Tuning for Taxpayer
+        Services Natural Language Understanding, 1040 Menu, Where\u2019s My Refund
+        went live on 12/16\\r\\n\u2022\\tWMR/WMAR filing season changes for recurring
+        filing season updates occurred on 12/16\\r\\n\u2022\\tElectronic Products
+        and Services Support chatbot/live chat went live on 12/5\\r\\n\u2022\\tDirect
+        File added a Chatbot feature on 12/19\\r\\n\u2022\\tADM Release was completed
+        on 12/7\\r\\n(1/22/25).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2025-01-22\",\"updatedTime\":\"2025-01-22
+        21:00:07\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00% SV: -5.16%
+        OMV: 2.43% OVERALL: -0.68% (Green)\\r\\n\\r\\nWMAR Voicebot - deployed on
+        11/4/2024. Update routing for Amendedret_002 to provide taxpayer with additional
+        options when interacting with WMAR Voicebot.\\r\\nAgent Desktop Modernization
+        - next release is scheduled for 12/7/2024.\\r\\n\\r\\n(12/20/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-12-20\",\"updatedTime\":\"2024-12-20 18:23:19\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -5.16% OMV: -1.67% OVERALL: -1.71% (Green)\\r\\n\\r\\neGain v21.8.5
+        went live on 10/14, enhancing efficiency and user experience:\\r\\n       -
+        Intuitive and user-friendly interface, streamlined chatbot and live chat development
+        processes\\r\\n       - Advanced analytics functionalities, offering deeper
+        insights into chatbot performance and user interactions\\r\\n       -New feature:
+        the ability to download conversation transcripts and intents directly from
+        the BotMaster tool,\\r\\n\\r\\n(11/22/2024).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2024-11-22\",\"updatedTime\":\"2024-11-22
+        13:43:17\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00% SV: -9.33%
+        OMV: -2.54% OVERALL: -1.70% (Green)\\r\\n\\r\\nLive Assistance Conversational
+        Voice Services: \\r\\n1040 conversational routing tuning phase 1 will be complete
+        on 11/1/2024 and phase 2 on 12/15/2024.\\r\\nOutstanding reporting requirements
+        for the WMAR/WMAR voicebots will be completed by 11/15/2024.\\r\\n \\r\\n(10/22/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-10-22\",\"updatedTime\":\"2024-10-22 20:03:18\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -9.33% OMV: -30.00% OVERALL: -9.83% (Green)\\r\\n\\r\\nThe Engagement
+        Channels Services Investment cost and schedule and performance are currently
+        reporting green. Metrics have not been updated since August but will updated
+        in the October monthly.\\r\\n\\r\\n(10/09/2024).\",\"cioRating\":\"5 - Low
+        Risk\",\"ratedDate\":\"2024-10-09\",\"updatedTime\":\"2024-10-09 18:18:33\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -6.93% OMV: -8.81.43% OVERALL: -3.93% (Green)\\r\\n\\r\\nThe Engagement
+        Channels Services Investment cost, schedule and performance are currently
+        reporting green for July 2024.  The next upcoming milestone is Agent Desktop
+        Modernization August Release, which is on target for 8/23/2024 completion
+        date. \\r\\n\\r\\n(08/20/2024).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2024-08-20\",\"updatedTime\":\"2024-09-20
+        12:25:09\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00% SV: -6.93%
+        OMV: -8.81.43% OVERALL: -3.93% (Green)\\r\\n\\r\\nThe Engagement Channels
+        Services Investment cost, schedule and performance are currently reporting
+        green for July 2024.  The next upcoming milestone is Agent Desktop Modernization
+        August Release, which is on target for 8/23/2024 completion date. \\r\\n\\r\\n(08/20/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-08-20\",\"updatedTime\":\"2024-08-20 14:23:11\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -9.35% OMV: 2.20% OVERALL: -1.79% (Green)\\r\\n\\r\\nLive Assistance:
+        Chat Services \u2013 Initiated work on Tax Pro, Electronic Products and Services
+        Support (EPSS) Chatbots, and eGain 21. Conversational Voice Services \u2013Automated
+        Underreporter (AUR) and Insolvency VoiceBots released, 100% of traffic routed
+        to the bots. Agent Desktop Modernization \u2013 enhancements and code release
+        retires legacy CTIOS, for a high availability SQL Server cluster\\r\\n\\r\\n(06/21/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-07-19\",\"updatedTime\":\"2024-07-22 13:52:51\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -9.35% OMV: 2.20% OVERALL: -1.79% (Green)\\r\\n\\r\\nLive Assistance:
+        Chat Services \u2013 Initiated work on Tax Pro, Electronic Products and Services
+        Support (EPSS) Chatbots, and eGain 21. Conversational Voice Services \u2013Automated
+        Underreporter (AUR) and Insolvency VoiceBots released, 100% of traffic routed
+        to the bots. Agent Desktop Modernization \u2013 enhancements and code release
+        retires legacy CTIOS, for a high availability SQL Server cluster\\r\\n\\r\\n(06/21/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-06-24\",\"updatedTime\":\"2024-06-24 16:18:07\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -9.35% OMV: 2.20% OVERALL: -1.79% (Green)\\r\\n\\r\\nLive Assistance:
+        Chat Services FY24Q2 \u2013 released the Wage and Investment (TS) Chatbot
+        with six new topics on 3/29/24. Conversational Voice Services \u2013 released
+        1040 conversational menu on 3/05/24, initially with 5% of the traffic routed
+        to the bot. The Automated Underreporter (AUR), Insolvency and Specialty Collection
+        Offers in Compromise (SCOIC) VoiceBots are scheduled for release in FY24Q3\\r\\n\\r\\n(05/22/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-05-22\",\"updatedTime\":\"2024-05-22 19:55:04\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -9.63% OMV: 1.65% OVERALL: -2.00% (Green)\\r\\n\\r\\nThe WI Customer
+        Service Unauthenticated FAQ New Topics project was successfully deployed on
+        March 29, 2024, to the existing WI chatbot residing on the irs.gov/refunds.
+        The WI chatbot, with its new topics, was also added to 7 additional irs.gov
+        webpages.\\r\\n\\r\\n(04/18/2024).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2024-04-18\",\"updatedTime\":\"2024-04-18
+        19:36:37\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00% SV: -7.69%
+        OMV: 2.54% OVERALL: -1.29% (Green)\\r\\n\\r\\nSV due to  late deployment of
+        Q1 releases of Conversational Voice Service and Chat Services activities,
+        although the parent project is on schedule. Live Assistance Chat Services
+        FY24Q1 Release the six new topics for Wage and Investment (WI) is on track
+        and expected to deploy in late March.  Conversational Voice Service FY24Q2
+        Release: 1040 Menu Conversion is on track and expected to deploy early March.\\r\\n\\r\\n(03/21/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-03-21\",\"updatedTime\":\"2024-03-21 17:56:16\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: 0.02% OMV: 2.09% OVERALL: 0.52% (Green)\\r\\n\\r\\nThis is the first
+        report for this investment, which resulted from the recent IRS portfolio restructuring.
+        The investment is operating within expectations. \\r\\n\\r\\nAll metrics are
+        green.\\r\\n\\r\\n(12/22/2023).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2024-02-21\",\"updatedTime\":\"2024-02-21
+        13:40:41\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00% SV: 0.02% OMV:
+        2.09% OVERALL: 0.52% (Green)\\r\\n\\r\\nDeployments:\\r\\n\u2022\\tChat Services
+        FY24Q1 Release: Deployments:\\r\\n\u2022\\tOnline Account Phase 2 Chatbot
+        - 10/6\\r\\n\u2022\\tOffer in Compromise SBSE New Chat Topic - 11/14\\r\\n\u2022\\tSBSE
+        CORE EXAM Chatbot - 12/1\\r\\n\u2022\\tAgent Desktop Modernization  Dec Release
+        - 12/2\\r\\n\u2022\\tADM Full Release - 12/10\\r\\n\u2022\\tConversational
+        Voice Service FY24Q2 Release: Where\u2019s My Refund? (WMR) Voicebot, Where\u2019s
+        My Amended Return? (WMAR) Voicebot - 1/3\\r\\n\\r\\nAll metrics are green.\\r\\n\\r\\n(01/31/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-01-31\",\"updatedTime\":\"2024-01-31 17:33:05\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: 0.02% OMV: 2.09% OVERALL: 0.52% (Green)\\r\\n\\r\\nThis is the first
+        report for this investment, which resulted from the recent IRS portfolio restructuring.
+        The investment is operating within expectations. \\r\\n\\r\\nAll metrics are
+        green.\\r\\n\\r\\n(12/22/2023).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2023-12-22\",\"updatedTime\":\"2024-01-24
+        15:08:50\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00% SV: 0.02% OMV:
+        2.09% OVERALL: 0.52% (Green)\\r\\n\\r\\nThis is the first report for this
+        investment, which resulted from the recent IRS portfolio restructuring. The
+        investment is operating within expectations. \\r\\n\\r\\nAll metrics are green.\\r\\n\\r\\n(12/22/2023).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2023-12-22\",\"updatedTime\":\"2023-12-22 18:19:59\",\"latestIndicator\":\"N\"}],\"funding\":{\"fy2020_contribution\":0.0,\"fy2021_contribution\":0.0,\"fy2022_contribution\":0.0,\"fy2023_contribution\":0.0,\"fy2024_contribution\":0.0,\"fy2025_contribution\":0.0,\"fy2020_internal_funding\":0.0,\"fy2021_internal_funding\":0.0,\"fy2022_internal_funding\":0.0,\"fy2023_internal_funding\":0.0,\"fy2024_internal_funding\":99.19608,\"fy2025_internal_funding\":209.766934},\"uii\":\"015-000200445\"},{\"agency_name\":\"Department
+        of the Treasury\",\"cio_evaluation\":[{\"comment\":\"CV: 0.00% SV:  0.00%
+        OMV: 7.61% OVERALL: 1.90% (Green)\\r\\n\\r\\nRRP advanced FY26 modernization,
+        coordinating legacy Tier2 transitions to CHCS, completing RHEL9 upgrades,
+        JBoss validations, and aligning timelines with Compliance\u2019s Databricks
+        migration. O-M supported filing season readiness, MeF MD tasks, Sprints 20\u201322,
+        and deployed patches for TIGTA needs. A metric shortfall stemmed from reduced
+        W2g and 1099R volumes, with no backlog found.\\r\\n\\r\\n(05/12/2026).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2026-05-12\",\"updatedTime\":\"2026-05-12 20:06:22\",\"latestIndicator\":\"Y\"},{\"comment\":\"CV:
+        0.00% SV:  0.00% OMV: 7.25% OVERALL: 1.81% (Green)\\r\\n\\r\\nRRP Infrastructure
+        partnered with ITO to identify Tier2 components for transition to CHCS and
+        completed key RHEL 9 web server upgrades. Legacy systems and upgrade timelines
+        were defined, though upstream delays affected metrics. RRP sustained O and
+        M support, completed sprints 17\u201320, and deployed sprints 16\u201319 to
+        production in alignment with MeF Drop 7.\\r\\n\\r\\n(04/14/2026).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2026-04-14\",\"updatedTime\":\"2026-04-14 13:54:19\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        % SV:  % OMV: -13.50% OVERALL: -6.75% (Green)\\r\\n\\r\\nRRP Infrastructure
+        completed operational documentation with EDP, implemented MSB Tier2 monitoring,
+        and finalized the RRP FISMA 26 ISCP Tabletop Exercise. The team supported
+        cybersecurity reviews, coordinated FY2026 Tier2 upgrade timelines, reviewed
+        new JBoss/ESSO standards, and attended Q Compliance sessions. RRP also supported
+        O M activities, completed sprint work, and deployed MeF Drop 6.\\r\\n\\r\\n(03/13/2026).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2026-03-13\",\"updatedTime\":\"2026-03-13 18:05:07\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: -21.50 % OMV: -10.75% OVERALL: -3.05% (Yellow)\\r\\n\\r\\nExpanded
+        data storage by 10TB and finalized filing season readiness plans. Advanced
+        compliance efforts with security exercises. Delivered key development sprints
+        and deployed critical updates for Filing Season 2026, including legislative
+        changes and system enhancements\u2014ensuring faster processing, improved
+        accuracy, and stronger compliance to benefit taxpayers and stakeholders. One
+        metric missed its target.\\r\\n\\r\\n(02/18/2026).\",\"cioRating\":\"5 - Low
+        Risk\",\"ratedDate\":\"2026-02-18\",\"updatedTime\":\"2026-02-18 19:20:03\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: -18.41 % OMV: 6.22% OVERALL: -3.05% (Green)\\r\\n\\r\\nRRP Infrastructure
+        continues to work with EDP and Solutions Engineering support resources to
+        support the creation of operational documentation for the Compliance Vertical
+        (CV) / Case Selection (CS). RRP Infrastructure continues to support FS26 WS7
+        deployments and EOY/BOY planning for filing season readiness. \\r\\n\\r\\n(01/23/2026).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2026-01-23\",\"updatedTime\":\"2026-01-23 19:08:43\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: -1.65 % OMV: 33.62% OVERALL: 7.99% (Green)\\r\\n\\r\\nRRP Infrastructure
+        completed implementation of the MIDS Storage request to support the Greenplum
+        data migration to Databricks. RRP Infrastructure worked with MIDS, Cyber and
+        EOps to complete the annual firmware updates for RRP Production systems. RRP
+        Infrastructure has initiated the security posture assessment and POAM evaluation
+        for existing vulnerability findings and determine filing season impacts\\r\\n\\r\\n(11/20/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-11-20\",\"updatedTime\":\"2025-11-20 15:16:51\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: 0.00 % OMV: 33.62% OVERALL: 8.41% (Green)\\r\\n\\r\\nRRP Infrastructure
+        has gained access to EDP Databricks, Ansible Automation Platform (AAP) and
+        Elastic Compute Cloud (EC2) services. RRP Infrastructure planned and completed
+        the Python COTS Ansible package deployments for RRP DEV/DIT, AQT/SIT, SAT,
+        FIT, PERF and Production environments in support of the Python Stage 1 deployments.
+        \\r\\n\\r\\n(10/29/2025).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2025-10-29\",\"updatedTime\":\"2025-10-29
+        17:27:43\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00 % SV: 0.00 %
+        OMV: 9.33% OVERALL: 2.33% (Green)\\r\\n\\r\\nRRP Infrastructure coordinated
+        with Python Models Developers to determine the Python version and application
+        configuration items suitable for RRP Production operations. RRP Infrastructure
+        collaborated with Linux 1A to complete the initial installation of Python
+        COTS for RRP SBX and DEV environments for further validation.  \\r\\n\\r\\n(09/26/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-09-26\",\"updatedTime\":\"2025-09-26 15:40:52\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: 0.00 % OMV: 23.33% OVERALL: 5.83% (Green)\\r\\n\\r\\nRRP Infrastructure
+        continued supporting the FICO rules engine and Greenplum migration to Enterprise
+        Data Platform (EDP) for cloud integration. RRP Infrastructure completed the
+        Anaconda Python COTS installation for RRP SBX and DEV environments. RRP Infrastructure
+        worked with Ansible Package Deployment team to finalize the Anaconda Python
+        COTS package for installation for RRP Tier2 environments.  \\r\\n\\r\\n(08/20/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-08-20\",\"updatedTime\":\"2025-08-21 14:26:08\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: 0.00 % OMV: 22.33% OVERALL: 5.58% (Green)\\r\\n\\r\\nRRP coordinated
+        with UNS Memphis to schedule the network switch maintenance without impact
+        to RRP ASP servers. RRP collaborated with MIDS Virtualization team to support
+        VM consolidation to free up virtual hardware resources for enterprise repurpose.
+        \ RRP addressed AD TIO Data Call for OpenJDK removal for SBX, DEV and TEST
+        servers.\\r\\n\\r\\n(07/21/2025).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2025-07-21\",\"updatedTime\":\"2025-07-21
+        16:22:13\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00 % SV: 0.00 %
+        OMV: 0.00% OVERALL: 0.00% (Green)\\r\\n\\r\\nRRP Infrastructure provided technical
+        integration support for business models, FICO rules engine development and
+        Greenplum database migration to Enterprise Data Platform (EDP). RRP Infrastructure
+        collaborated with EOps and MIDS resources to accomplish HPE firmware updates
+        for RRP environment servers. \\r\\n\\r\\n(06/18/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-06-18\",\"updatedTime\":\"2025-06-24 17:38:43\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: 0.00 % OMV: 8.33% OVERALL: 2.08% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations. The Return Review Program has met several
+        milestones in April 2025.\\r\\n\\r\\n(05/19/2025).\",\"cioRating\":\"5 - Low
+        Risk\",\"ratedDate\":\"2025-05-19\",\"updatedTime\":\"2025-05-19 20:20:37\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: 0.00 % OMV: 1.73% OVERALL: 0.43% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations. The Return Review Program has met several
+        milestones.\\r\\n\\r\\nOne metric is yellow: Systemic Verification of Income
+        and Withholding Reported on Returns - Percent of electronically filed income
+        documents received by the IRS that RRP systemically verified (actual value
+        80% vs target of 95%).\\r\\n\\r\\n(04/18/2025).\",\"cioRating\":\"5 - Low
+        Risk\",\"ratedDate\":\"2025-04-18\",\"updatedTime\":\"2025-04-18 13:28:25\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: 0.00 % OMV: 10.12% OVERALL: 2.53% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations. RRP completed PI4 SIT and SAT preparations,
+        and then deployed to SIT, SAT and FIT. RRP completed PI4 DDL to downstream
+        activities and finalized planning for PI5. RRP completed PI5 scope package.\\r\\n\\r\\n(03/18/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-03-18\",\"updatedTime\":\"2025-03-18 15:39:09\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: 0.00 % OMV: 14.20% OVERALL: 3.55% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations. RRP Infrastructure supported the FICO/RMA
+        business rules for filing season readiness. RRP supported Python implementation
+        for fraud detection models\u2019 development.\\r\\n\\r\\n(01/21/2025).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2025-01-21\",\"updatedTime\":\"2025-01-21 14:33:11\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00 % SV: 0.00 % OMV: 14.20% OVERALL: 3.55% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations. \\r\\n\\r\\n(12/17/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-12-17\",\"updatedTime\":\"2024-12-17 16:06:36\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        % SV: % OMV: 18.83% OVERALL: 9.41% (Green)\\r\\n\\r\\nThe investment is operating
+        within expectations. There are no active projects although IRS leadership
+        is in the process of approving FY25 projects. \\r\\n\\r\\n(11/22/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-11-22\",\"updatedTime\":\"2024-11-22 13:43:23\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: 0.00% OMV: 18.83% OVERALL: 4.71% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations.\\r\\n\\r\\n(10/22/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-10-22\",\"updatedTime\":\"2024-10-22 20:03:18\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: 0.00% OMV: 3.29% OVERALL: 0.82% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations.\\r\\n\\r\\n(08/19/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-08-19\",\"updatedTime\":\"2024-09-20 12:25:21\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: 0.00% OMV: 3.29% OVERALL: 0.82% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations.\\r\\n\\r\\n(08/19/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-08-19\",\"updatedTime\":\"2024-08-19 21:00:09\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: 0.00% OMV: 3.18% OVERALL: 0.79% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations.\\r\\n\\r\\n(07/22/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-07-22\",\"updatedTime\":\"2024-07-22 13:52:53\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: 0.00% OMV: 27.96% OVERALL: 6.99% (Green)\\r\\n\\r\\nThe investment
+        is operating within expectations.\\r\\n\\r\\n(06/21/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-06-21\",\"updatedTime\":\"2024-06-21 14:59:53\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: 0.00% OMV: 26.01% OVERALL: 6.50% (Green)\\r\\n\\r\\nSuccessfully
+        processed record one-day volume in RRP on 4/15/24 and completed peak filing
+        season week on 4/20/24 meeting SLAs. Completed the DIMM/Memory replacement
+        maintenance for WV01912PPRRPAR2 (Node). Completed Vacuum/Analyze/Re-index
+        maintenance for key tables as a proactive performance measure during filing
+        season. \\r\\n\\r\\n(05/16/2024).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2024-05-16\",\"updatedTime\":\"2024-05-16
+        14:22:45\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 0.00% SV: 0.00% OMV:
+        20.50% OVERALL: 5.13% (Green)\\r\\n\\r\\nOne yellow (quarterly) metric: Percent
+        of electronically-filed income documents received by the IRS that Return Review
+        Program systemically verified (80% vs target of 95%).\\r\\nRRP successfully
+        deployed MeF 10.7 Drop MD1 changes (RRP FS24 Drop MD1).\\r\\n(04/18/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-04-18\",\"updatedTime\":\"2024-04-18 19:36:33\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        % SV: % OMV: -1.83% OVERALL: -0.46% (Green)\\r\\n\\r\\ncompleted the RMA application
+        configuration and testing, finalizing the RRP server migration to new servers.
+        Initiated the SNAP-PDCA server refresh for migration to new RHEL8 servers.
+        AppInternals Instrumentation, for Java monitoring: MPE environment \u2013
+        completed successfully. \\r\\n\\r\\n(03/22/2024).\",\"cioRating\":\"5 - Low
+        Risk\",\"ratedDate\":\"2024-04-01\",\"updatedTime\":\"2024-04-01 18:47:28\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        % SV: % OMV: 2.26% OVERALL: 1.13% (Green)\\r\\n\\r\\nStatus of projects scheduled
+        to begin on Oct 1 2023 has not been entered. Operational metrics are meeting
+        objectives. \\r\\n\\r\\n(02/26/2024).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2024-02-26\",\"updatedTime\":\"2024-02-26
+        14:04:31\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: % SV: % OMV: 2.26%
+        OVERALL: 1.13% (Green)\\r\\n\\r\\nStatus of projects scheduled to begin on
+        Oct 1 2023 has not been entered. Operational metrics are meeting objectives.
+        \\r\\n\\r\\n(02/05/2024).\",\"cioRating\":\"5 - Low Risk\",\"ratedDate\":\"2024-02-05\",\"updatedTime\":\"2024-02-05
+        13:17:31\",\"latestIndicator\":\"N\"}],\"funding\":{\"fy2020_contribution\":0.0,\"fy2021_contribution\":0.0,\"fy2022_contribution\":0.0,\"fy2023_contribution\":0.0,\"fy2024_contribution\":0.0,\"fy2025_contribution\":0.0,\"fy2020_internal_funding\":0.0,\"fy2021_internal_funding\":0.0,\"fy2022_internal_funding\":0.0,\"fy2023_internal_funding\":0.0,\"fy2024_internal_funding\":168.525659,\"fy2025_internal_funding\":270.488814},\"uii\":\"015-000200467\"},{\"agency_name\":\"Department
+        of the Treasury\",\"cio_evaluation\":[{\"comment\":\"CV: 22.92% SV: -7.53%
+        OMV: 28.78% OVERALL: 9.17% (Green)\\r\\n\\r\\nIR MOD advanced Release 5 readiness,
+        expanded FIRE/AIR scope, and completed Filing Season 2027 PI planning. Digitalization
+        progressed major scanning, UAT, and form digitization. ISRP delivered 2026
+        updates and system upgrades. SCRIPS deployed key releases, advanced procurements,
+        strengthened security, and supported RRE. FATCA QI delivered Drop 2 to improve
+        file upload access.\\r\\n\\r\\n(04/29/2026).\",\"cioRating\":\"4 - Moderately
+        Low Risk\",\"ratedDate\":\"2026-04-29\",\"updatedTime\":\"2026-04-29 19:04:21\",\"latestIndicator\":\"Y\"},{\"comment\":\"CV:
+        22.92% SV: -7.53% OMV: 28.78% OVERALL: 9.17% (Green)\\r\\n\\r\\nIR MOD advanced
+        Release 5 readiness, expanded FIRE/AIR scope, and completed Filing Season
+        2027 PI planning. Digitalization progressed major scanning, UAT, and form
+        digitization. ISRP delivered 2026 updates and system upgrades. SCRIPS deployed
+        key releases, advanced procurements, strengthened security, and supported
+        RRE. FATCA QI delivered Drop 2 to improve file upload access.\\r\\n\\r\\n(04/22/2026).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2026-04-22\",\"updatedTime\":\"2026-04-22
+        12:44:03\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 22.92% SV: 4.30%
+        OMV: 5.18% OVERALL: 6.23% (Green)\\r\\n\\r\\nAs of late Feb 2026, ISRP completed
+        FS26 updates with no major issues. SCRIPS met cost and schedule goals and
+        deployed key baselines with full availability. IR MOD advanced Release 5 planning,
+        R4.1 development, and 1099 DA monitoring. FATCA progressed RHEL9, Spring Batch,
+        QI, and CbC testing. Digitalization advanced Form 709 scanning, Zero Paper
+        UAT prep, and Form 4547 testing.\\r\\n\\r\\n(03/17/2026).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2026-03-17\",\"updatedTime\":\"2026-03-17
+        12:59:26\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 22.92% SV: 8.79%
+        OMV: 36.30% OVERALL: 15.13% (Green)\\r\\n\\r\\nISRP and SCRIPS operated with
+        no cost or schedule variance, 100% availability, and no major issues. IR Mod
+        finalized CY2026 scope, spend plan, and adopted JIRA for activity tracking.
+        FATCA advanced TCC registration, CTS 3.0 testing, and cloud transition planning
+        to improve efficiency. Digitalization scanned 73M pages, updated vendor intake
+        channels, and completed new Form 4547 digitization for testing.\\r\\n\\r\\n(02/18/2026).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2026-02-18\",\"updatedTime\":\"2026-02-18
+        19:19:59\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 22.92% SV: 10.32%
+        OMV: 36.30% OVERALL: 15.51% (Green)\\r\\n\\r\\nIR Mod Successfully deployed
+        Release 4.0 to Production for including Filing Season Tax Year updates, 1099-DA,
+        5498-QA and 1042-S for US filers. \\r\\nThe Balance and Control was created
+        for Zero Paper Initiative and deployed to Production. \\r\\n\\r\\n(01/23/2026).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2026-01-23\",\"updatedTime\":\"2026-01-23
+        19:08:44\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 22.92% SV: 11.72%
+        OMV: 36.91% OVERALL: 15.84% (Green)\\r\\n\\r\\nISRP and SCRIPS operated without
+        cost or schedule variances and maintained stable production performance with
+        all November updates deployed. IR Mod delivered IRPS Drop 2.2 and completed
+        vendor security reviews. Digitalization improved SFPS automation and advanced
+        RDS despite contract risks. FATCA IDES restored full operations after new
+        contract NTP.\\r\\n\\r\\n(12/19/2025).\",\"cioRating\":\"4 - Moderately Low
+        Risk\",\"ratedDate\":\"2025-12-19\",\"updatedTime\":\"2025-12-19 21:09:18\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        22.92% SV: 11.72% OMV: 87.99% OVERALL: 28.78% (Green)\\r\\n\\r\\nAs of 10/31/2025,
+        IR Mod Successfully completed the ATS Control launch for the following functionalities
+        - Intake and processing of 1099-DA, Filing Season updates to the 13 FIRE forms,
+        Forms 1099 to address changes for Tax Year 2025, Form 1042-S and 1042-T, Form
+        5498-QA \\r\\nZero Paper 14598 draft forms have been completed for all four
+        vendors.\\r\\n\\r\\n(11/24/2025).\",\"cioRating\":\"4 - Moderately Low Risk\",\"ratedDate\":\"2025-11-24\",\"updatedTime\":\"2025-11-24
+        20:13:43\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 38.01% SV: 13.67%
+        OMV: 87.99% OVERALL: 33.04% (Green)\\r\\n\\r\\nDIGITALIZATION on 09/30/25:\\r\\nActivity
+        1.2.2 scope has changed as of 08/31 \u2013 historical scanning ramp down planning
+        ongoing. UFRs for Digital Content Retrieval (DCR) and Relational Data Store
+        (RDS) scope and associated funding was added is in support of IRS ZPI. Planning
+        for implementation of these efforts are underway. This Activity is On Track
+        with the new scheduled completion date of 12/31/2026. \\r\\n\\r\\n(10/28/2025).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2025-10-28\",\"updatedTime\":\"2025-10-28
+        17:54:06\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 38.00% SV: 13.67%
+        OMV: 40.24% OVERALL: 21.10% (Green)\\r\\n\\r\\nIR Mod as of 08/31/2025\\r\\nRelease
+        4.0 status is Yellow because of progress on milestones IR Mod made the decision
+        to remain on-prem for IRDB and IRPS for FS26. Release 4.0 will deliver Intake/Processing
+        of Forms 1099-DA, 5498-QA, and 1042-S, Taxpayer/CSR Portal Enhancements, A2A
+        Software Development Kit.\\r\\n\\r\\n(10/01/2025).\",\"cioRating\":\"4 - Moderately
+        Low Risk\",\"ratedDate\":\"2025-10-01\",\"updatedTime\":\"2025-10-01 15:05:46\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        29.37% SV: 7.91% OMV: 55.40% OVERALL: 21.29% (Green)\\r\\n\\r\\nIR Mod as
+        of 07/31/2025\\r\\nRelease 4.0 overall status is green and, development work
+        and, performance testing and, tuning is on-going. IR Mod is currently hosting
+        RRE Sessions to create 1042-S requirements and 5498-QA. IR Mod is facilitating
+        working sessions with ES, IT Partners and, EA for performance tuning.\\r\\n\\r\\n(08/20/2025).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2025-08-20\",\"updatedTime\":\"2025-08-21
+        14:26:02\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 29.37% SV: 7.91%
+        OMV: 55.40% OVERALL: 21.30% (Green)\\r\\n\\r\\nAs of 6/20 internal/external
+        scanning operations have cumulatively digitalized 51.5M historical document
+        pages (42.6M via external vendors and 8.9M via internal IRS scanning).\\r\\n1.2.7
+        on track within scope, schedule, and cost. Deployed Digital Inventory Management
+        Release 25.2.1 to Production 6/26 allowing users to access mail submissions
+        from Correspondence Submission Service using Business Operating Division General
+        queues.\\r\\n\\r\\n(07/22/2025).\",\"cioRating\":\"4 - Moderately Low Risk\",\"ratedDate\":\"2025-07-22\",\"updatedTime\":\"2025-07-22
+        18:58:47\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 29.37% SV: 7.91%
+        OMV: 52.73% OVERALL: 20.63% (Green)\\r\\n\\r\\nISRP continued performing with
+        no IT cost or schedule variance. There were no major application issues reported
+        from the 3 ISRP production sites processing taxpayer forms. ISRP delivered
+        COTS Microsoft May Patches to all production ISRP sites and deployed FS2025
+        transmittals to production sites.\\r\\nIR Mod Release 4.0 overall status is
+        green and, development work and, performance testing and, tuning is on-going.
+        \\r\\n\\r\\n(06/23/2025).\",\"cioRating\":\"4 - Moderately Low Risk\",\"ratedDate\":\"2025-06-23\",\"updatedTime\":\"2025-06-23
+        15:30:45\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 27.86% SV: 4.63%
+        OMV: 54.40% OVERALL: 19.85% (Green)\\r\\n\\r\\nISRP and SCRIPS: no cost/schedule
+        variance. Patches for security vulnerabilities delivered; deployed FS25 transmittals
+        to production. IR Mod Release 4.0 dev, testing, tuning on-going.\\r\\nDIGITALIZATION:
+        halted on 04/30, closeout and alternatives evaluation ongoing. All FATCA contracts
+        are on 30-day appropriations. Fund delay will make availability/support for
+        FATCA Programs at risk. \\r\\n\\r\\n(05/21/2025).\",\"cioRating\":\"4 - Moderately
+        Low Risk\",\"ratedDate\":\"2025-05-21\",\"updatedTime\":\"2025-05-21 21:17:40\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        42.80% SV: 7.41% OMV: 16.30% OVERALL: 14.75% (Green)\\r\\nOne red metric:
+        Total FY Number of Document Upload Tool Submissions across all Use Cases (actual
+        value 90,327 vs target 972,348). Bureau to address with a baseline change
+        request.\\r\\n\\r\\nThere were no major application issues reported at the
+        3 SCRIPS production sites processing taxpayer forms. SCRIPS delivered patches
+        to remediate security vulnerabilities timely to all SCRIPS sites and deployed
+        FS2025 transmittals to production.\\r\\n\\r\\n(04/21/2025).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2025-04-21\",\"updatedTime\":\"2025-04-21
+        15:18:07\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 42.80% SV: 8.78%
+        OMV: 42.77% OVERALL: 21.71% (Green)\\r\\n\\r\\nOverall Program Status is Green,
+        given that Information Returns (IR) Modernization successfully went live and
+        monitored the system in production as the filing season opened on 01/27/2025.\\r\\n\\r\\nIRS
+        has received a total of 19,035,344 forms. IR Mod successfully deployed R3.1
+        (CR-53) on 02/09/2025.\\r\\n\\r\\n(03/19/2025).\",\"cioRating\":\"4 - Moderately
+        Low Risk\",\"ratedDate\":\"2025-03-18\",\"updatedTime\":\"2025-03-18 15:39:08\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        42.80% SV: 10.01% OMV: 39.20% OVERALL: 21.13% (Green)\\r\\n\\r\\nISRP: successful
+        production for FS2025 at all three ISRP sites without issue. SCRIPS: successful
+        for FS2025 at all ISRP sites, issue processing Form 1120-S identified. DIGITALIZATION:
+        OM/DME activities 1,7 on track; 4, 8 off-track due to onboarding/procurement
+        delays. IR Mod went live 1/27, deployed R3.1 (CR-53) on 2/09. FATCA Program
+        performing above target.\\r\\n\\r\\n(2/20/2025).\",\"cioRating\":\"4 - Moderately
+        Low Risk\",\"ratedDate\":\"2025-02-20\",\"updatedTime\":\"2025-02-20 20:39:33\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        42.80% SV: 10.27% OMV: 58.42% OVERALL: 26.00% (Green)\\r\\n\\r\\nIntegrated
+        Returns Modernization: As of December 31, 2024: Release 3.0 is Green given
+        that IR Mod\u2019s release 3.0 PROD deployment successfully took place on
+        01/05/2025, the Production Control Launch successfully took place from 01/07/2025
+        \u2013 01/08/2025, and the Release 3.0 PROD Open successfully took place on
+        01/10/2025.  \\r\\n\\r\\n(01/23/2025).\",\"cioRating\":\"4 - Moderately Low
+        Risk\",\"ratedDate\":\"2025-01-23\",\"updatedTime\":\"2025-01-23 16:25:41\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        42.80% SV: 10.27% OMV: 6.55% OVERALL: -0.01% (Green)\\r\\n\\r\\nIntegrated
+        Returns Modernization: R3.0 IRIS Production Controlled Launch and R3.0 IRIS
+        Production Open on track for January 09, 2025.\\r\\nRelease 4.0 Overall Program
+        Status risks: delay in receiving Final Form 1099-DA and paper processing solution,
+        impacting timelines for downstream activities delivery by January 2026.\\r\\nSCRIPS
+        production sites met their target to complete TY2023 IRP on Nov. 22, 2024
+        without issues. \\r\\n\\r\\n(12/26/2024).\",\"cioRating\":\"4 - Moderately
+        Low Risk\",\"ratedDate\":\"2024-12-26\",\"updatedTime\":\"2024-12-26 23:38:24\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        42.80% SV: 10.27% OMV: 6.55% OVERALL: 13.03% (Green)\\r\\n\\r\\nIntegrated
+        Returns Modernization initiative processed over 11M returns, a significant
+        increase from 67K returns in 2023. \\r\\n\\r\\nSCRIPS production sites are
+        able to process through a work around and are on target to meet their Nov.
+        22, 2024, Program Completion Date. SCRIPS delivered patches to remediate security
+        vulnerabilities timely to all Service Centers.\\r\\n\\r\\n(11/22/2024).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2024-11-22\",\"updatedTime\":\"2024-11-22
+        13:43:13\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 43.25% SV: 11.17%
+        OMV: 6.55% OVERALL: 13.37% (Green)\\r\\n\\r\\nThis investment is operating
+        within expectations. However, there continue to be issues on metric reporting
+        due to contract moving to new vendor.\\r\\n\\r\\n(10/22/2024).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2024-10-22\",\"updatedTime\":\"2024-10-22
+        20:03:16\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 43.54% SV: 12.43%
+        OMV: 6.55% OVERALL: 13.75% (Green)\\r\\n\\r\\nThis investment is operating
+        within expectations. However, there are issues on metric reporting due to
+        contract moving to new vendor.\\r\\n\\r\\n(10/07/2024).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2024-10-07\",\"updatedTime\":\"2024-10-07
+        15:35:19\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 16.41% SV: 0.00%
+        OMV: 6.55% OVERALL: 3.81% (Green)\\r\\n\\r\\nThis investment is operating
+        within expectations. Although as of 7/30/2024, there are some Digitalization
+        activities that are encountering delays due to Procurement and vendor onboarding.\\r\\n\\r\\n(08/19/2024).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2024-08-19\",\"updatedTime\":\"2024-09-20
+        12:25:08\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 16.41% SV: 0.00%
+        OMV: 6.55% OVERALL: 3.81% (Green)\\r\\n\\r\\nThis investment is operating
+        within expectations. Although as of 7/30/2024, there are some Digitalization
+        activities that are encountering delays due to Procurement and vendor onboarding.\\r\\n\\r\\n(08/19/2024).\",\"cioRating\":\"4
+        - Moderately Low Risk\",\"ratedDate\":\"2024-08-19\",\"updatedTime\":\"2024-08-19
+        21:00:11\",\"latestIndicator\":\"N\"},{\"comment\":\"CV: 16.41% SV: 0.00%
+        OMV: 6.55% OVERALL: 5.74% (Green)\\r\\n\\r\\nThis investment is operating
+        within expectations. Although as of 6/30/2024, there are some Digitalization
+        activities that are seeing delays due to Procurement and vendor onboarding.\\r\\n\\r\\n(07/22/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-07-22\",\"updatedTime\":\"2024-07-22 13:52:51\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        16.41% SV: 0.00% OMV: 6.55% OVERALL: 5.74% (Green)\\r\\n\\r\\nThis investment
+        is operating within expectations. \\r\\n\\r\\n(06/25/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-06-25\",\"updatedTime\":\"2024-06-25 14:16:13\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        16.41% SV: 0.00% OMV: 6.55% OVERALL: 5.74% (Green)\\r\\n\\r\\nThis investment
+        is operating within expectations. \\r\\n\\r\\n(05/17/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-05-17\",\"updatedTime\":\"2024-05-17 13:53:35\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        16.41% SV: 0.00% OMV: 6.55% OVERALL: 5.74% (Green)\\r\\n\\r\\nThis investment
+        is operating within expectations. \\r\\n\\r\\n(04/23/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-04-23\",\"updatedTime\":\"2024-04-23 12:58:45\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -11.16% OMV: 6.07% OVERALL: -1.27% (Green)\\r\\n\\r\\nSchedule variance
+        is driven by the FATCA Fi Reg Webservices/BOE project, which was scheduled
+        to start Oct 1 2023 but there is no actual start date entered. \\r\\n\\r\\n(03/21/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-03-21\",\"updatedTime\":\"2024-03-21 17:56:18\",\"latestIndicator\":\"N\"},{\"comment\":\"CV:
+        0.00% SV: -9.02% OMV: 6.55% OVERALL: -0.62% (Green)\\r\\n\\r\\nSchedule variance
+        is driven by the FATCA Fi Reg Webservices/BOE project, which was scheduled
+        to start Oct 1 2023 but there is no actual start date entered. \\r\\n\\r\\n(02/21/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-02-21\",\"updatedTime\":\"2024-02-21 20:44:52\",\"latestIndicator\":\"N\"},{\"comment\":\"This
+        investment is operating within expectations.\\r\\n\\r\\n(01/19/2024).\",\"cioRating\":\"5
+        - Low Risk\",\"ratedDate\":\"2024-01-19\",\"updatedTime\":\"2024-01-19 18:54:25\",\"latestIndicator\":\"N\"}],\"funding\":{\"fy2020_contribution\":0.0,\"fy2021_contribution\":0.0,\"fy2022_contribution\":0.0,\"fy2023_contribution\":0.0,\"fy2024_contribution\":0.0,\"fy2025_contribution\":0.0,\"fy2020_internal_funding\":0.0,\"fy2021_internal_funding\":0.0,\"fy2022_internal_funding\":0.0,\"fy2023_internal_funding\":0.0,\"fy2024_internal_funding\":567.155557,\"fy2025_internal_funding\":814.969433},\"uii\":\"015-000200470\"}]}"
+    headers:
+      CF-RAY:
+      - a6ec1251cabbc882-EWR
+      Connection:
+      - keep-alive
+      Content-Type:
+      - application/json
+      Date:
+      - Thu, 24 Dec 2026 02:10:46 GMT
+      Nel:
+      - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
+      Report-To:
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=AXw331%2FgwasqLjf1MYzIGWtP4AHz0NyXT67%2BN1JpcVtwrQJKlCQljjJvvhcvQSb%2FL3RW5qvNdrKZJQEdw1bs9u2uKot5T4z3xCP9PWdXwOrYNwfCPed86wxRVb2dkTGM%2FJ7E"}]}'
+      Server:
+      - cloudflare
+      Transfer-Encoding:
+      - chunked
+      allow:
+      - GET, HEAD, OPTIONS
+      cf-cache-status:
+      - DYNAMIC
+      content-length:
+      - '46027'
+      cross-origin-opener-policy:
+      - same-origin
+      referrer-policy:
+      - same-origin
+      strict-transport-security:
+      - max-age=3600
+      vary:
+      - Accept, Cookie
+      x-content-type-options:
+      - nosniff
+      x-execution-time:
+      - 0.030s
+      x-frame-options:
+      - DENY
+      x-ratelimit-burst-limit:
+      - '1000'
+      x-ratelimit-burst-remaining:
+      - '984'
+      x-ratelimit-burst-reset:
+      - '57'
+      x-ratelimit-cost:
+      - '1'
+      x-ratelimit-daily-limit:
+      - '2000000'
+      x-ratelimit-daily-remaining:
+      - '1999309'
+      x-ratelimit-daily-reset:
+      - '78553'
+      x-ratelimit-limit:
+      - '1000'
+      x-ratelimit-remaining:
+      - '984'
+      x-ratelimit-reset:
+      - '57'
+      x-results-counttype:
+      - exact
+      x-results-returned:
+      - '3'
+      x-tango-api-version:
+      - 5.28.0
+    status:
+      code: 200
+      message: OK
 version: 1

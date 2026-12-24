@@ -181,4 +181,112 @@ interactions:
     status:
       code: 200
       message: OK
+- request:
+    body: ''
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Host:
+      - tango.makegov.com
+      User-Agent:
+      - tango-python/3.0.0
+    method: GET
+    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29
+  response:
+    body:
+      string: '{"count":6710,"next":"https://tango.makegov.com/api/itdashboard/?limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29","previous":null,"results":[{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Engagement
+        Channels","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Major
+        IT Investments","uii":"015-000200445","updated_time":"2026-05-12T20:06:28+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200445"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Compliance","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"015-000200467","updated_time":"2026-05-12T20:06:24+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200467"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Filing
+        and Intake","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"015-000200470","updated_time":"2026-04-29T19:04:21+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200470"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Case
+        Management","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"015-000200466","updated_time":"2026-04-29T17:53:34+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200466"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Platforms
+        & Applications","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Standard
+        IT Investments","uii":"015-000200450","updated_time":"2026-04-29T17:53:33+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200450"}]}'
+    headers:
+      CF-RAY:
+      - a6ec123fedd4f461-EWR
+      Connection:
+      - keep-alive
+      Content-Type:
+      - application/json
+      Date:
+      - Thu, 24 Dec 2026 02:10:43 GMT
+      Nel:
+      - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
+      Report-To:
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=2nICzroX892UzFseOYxGdBs1vMpvOSELJfIXUpVwEZsviCc8UX%2BWo9aGKaNewdQupxg%2Bz3trp6gXZs176R1ErrcpUK1eU3DZXilZ8RBWX%2FShvVI6awnWXLMrrxVq8zzPRQSy"}]}'
+      Server:
+      - cloudflare
+      Transfer-Encoding:
+      - chunked
+      allow:
+      - GET, HEAD, OPTIONS
+      cf-cache-status:
+      - DYNAMIC
+      content-length:
+      - '3450'
+      cross-origin-opener-policy:
+      - same-origin
+      referrer-policy:
+      - same-origin
+      strict-transport-security:
+      - max-age=3600
+      vary:
+      - Accept, Cookie
+      x-content-type-options:
+      - nosniff
+      x-execution-time:
+      - 0.043s
+      x-frame-options:
+      - DENY
+      x-ratelimit-burst-limit:
+      - '1000'
+      x-ratelimit-burst-remaining:
+      - '999'
+      x-ratelimit-burst-reset:
+      - '59'
+      x-ratelimit-cost:
+      - '1'
+      x-ratelimit-daily-limit:
+      - '2000000'
+      x-ratelimit-daily-remaining:
+      - '1999324'
+      x-ratelimit-daily-reset:
+      - '78556'
+      x-ratelimit-limit:
+      - '1000'
+      x-ratelimit-remaining:
+      - '999'
+      x-ratelimit-reset:
+      - '59'
+      x-results-counttype:
+      - exact
+      x-results-returned:
+      - '5'
+      x-tango-api-version:
+      - 5.28.0
+    status:
+      code: 200
+      message: OK
 version: 1

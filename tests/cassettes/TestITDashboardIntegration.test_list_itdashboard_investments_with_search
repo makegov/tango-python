@@ -179,4 +179,115 @@ interactions:
     status:
       code: 200
       message: OK
+- request:
+    body: ''
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Host:
+      - tango.makegov.com
+      User-Agent:
+      - tango-python/3.0.0
+    method: GET
+    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29&search=cyber
+  response:
+    body:
+      string: '{"count":116,"next":"https://tango.makegov.com/api/itdashboard/?limit=5&page=2&search=cyber&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29","previous":null,"results":[{"agency_name":"Department
+        of Veterans Affairs","bureau_name":"Department of Veterans Affairs","investment_title":"Benefits
+        Appeals","organization":{"organization_id":"f6c88e61-3d34-5685-a5ab-670858289883","office_code":"3600","office_name":"VETERANS
+        AFFAIRS, DEPARTMENT OF","agency_code":"3600","agency_name":"VETERANS AFFAIRS,
+        DEPARTMENT OF","department_code":"036","department_name":"VETERANS AFFAIRS,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"029-666666400","updated_time":"2026-04-17T18:13:25+00:00","url":"https://www.itdashboard.gov/investment-details/029-666666400"},{"agency_name":"Department
+        of Justice","bureau_name":"Legal Activities and U.S. Marshals","investment_title":"USA
+        IT Security Program","organization":{"organization_id":"8e3a2087-151b-5824-bcf9-b0c4541f2860","office_code":"015","office_name":"JUSTICE,
+        DEPARTMENT OF","agency_code":"1500","agency_name":null,"department_code":"015","department_name":"JUSTICE,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Standard
+        IT Investments","uii":"011-000003023","updated_time":"2026-04-17T09:26:26+00:00","url":"https://www.itdashboard.gov/investment-details/011-000003023"},{"agency_name":"Department
+        of Justice","bureau_name":"Federal Bureau of Investigation","investment_title":"FBI
+        Enterprise Cyber Security Section (ECS)","organization":{"organization_id":"08ba1358-7dad-5228-9540-0a3718bc621d","office_code":"1549","office_name":"FEDERAL
+        BUREAU OF INVESTIGATION","agency_code":"1549","agency_name":"FEDERAL BUREAU
+        OF INVESTIGATION","department_code":"015","department_name":"JUSTICE, DEPARTMENT
+        OF"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Standard
+        IT Investments","uii":"011-000003212","updated_time":"2026-04-17T09:26:16+00:00","url":"https://www.itdashboard.gov/investment-details/011-000003212"},{"agency_name":"Department
+        of Justice","bureau_name":"Drug Enforcement Administration","investment_title":"DEA
+        IT Security","organization":{"organization_id":"9348652a-f6f5-5c5f-8598-4833a9a2d216","office_code":"1524","office_name":"DRUG
+        ENFORCEMENT ADMINISTRATION","agency_code":"1524","agency_name":"DRUG ENFORCEMENT
+        ADMINISTRATION","department_code":"015","department_name":"JUSTICE, DEPARTMENT
+        OF"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Standard
+        IT Investments","uii":"011-000003581","updated_time":"2026-04-15T09:31:46+00:00","url":"https://www.itdashboard.gov/investment-details/011-000003581"},{"agency_name":"Department
+        of State","bureau_name":"Department of State","investment_title":"Cyber Operations","organization":{"organization_id":"c72479a8-7500-541a-aead-9ac7863f9947","office_code":"1900","office_name":"STATE,
+        DEPARTMENT OF","agency_code":"1900","agency_name":"STATE, DEPARTMENT OF","department_code":"019","department_name":"STATE,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Standard
+        IT Investments","uii":"014-000000539","updated_time":"2026-04-06T19:12:55+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000539"}]}'
+    headers:
+      CF-RAY:
+      - a6ec1243b88d3448-EWR
+      Connection:
+      - keep-alive
+      Content-Type:
+      - application/json
+      Date:
+      - Thu, 24 Dec 2026 02:10:44 GMT
+      Nel:
+      - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
+      Report-To:
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=Oeck2W2Pw6rbC9xpcSdlOBOofHOe0el8Vck3b4dEWG3tFyZ0kReKzhvuPNo0rx0eWsjTnbiKuDzINjN5xFc4R2lejchhUWd2QVpab95T4vP6Yp1xCmZVQBkOEkjXVpkuuheB"}]}'
+      Server:
+      - cloudflare
+      Transfer-Encoding:
+      - chunked
+      allow:
+      - GET, HEAD, OPTIONS
+      cf-cache-status:
+      - DYNAMIC
+      content-length:
+      - '3479'
+      cross-origin-opener-policy:
+      - same-origin
+      referrer-policy:
+      - same-origin
+      strict-transport-security:
+      - max-age=3600
+      vary:
+      - Accept, Cookie
+      x-content-type-options:
+      - nosniff
+      x-execution-time:
+      - 0.073s
+      x-frame-options:
+      - DENY
+      x-ratelimit-burst-limit:
+      - '1000'
+      x-ratelimit-burst-remaining:
+      - '996'
+      x-ratelimit-burst-reset:
+      - '59'
+      x-ratelimit-cost:
+      - '1'
+      x-ratelimit-daily-limit:
+      - '2000000'
+      x-ratelimit-daily-remaining:
+      - '1999321'
+      x-ratelimit-daily-reset:
+      - '78555'
+      x-ratelimit-limit:
+      - '1000'
+      x-ratelimit-remaining:
+      - '996'
+      x-ratelimit-reset:
+      - '59'
+      x-results-counttype:
+      - exact
+      x-results-returned:
+      - '5'
+      x-tango-api-version:
+      - 5.28.0
+    status:
+      code: 200
+      message: OK
 version: 1

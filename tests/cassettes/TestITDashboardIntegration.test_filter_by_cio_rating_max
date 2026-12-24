@@ -90,4 +90,118 @@ interactions:
     status:
       code: 200
       message: OK
+- request:
+    body: ''
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Host:
+      - tango.makegov.com
+      User-Agent:
+      - tango-python/3.0.0
+    method: GET
+    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29&cio_rating_max=2
+  response:
+    body:
+      string: '{"count":48,"next":"https://tango.makegov.com/api/itdashboard/?cio_rating_max=2&limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29","previous":null,"results":[{"agency_name":"Department
+        of the Treasury","bureau_name":"Fiscal Service","investment_title":"Wholesale
+        Securities Services (WSS)","organization":{"organization_id":"cf88e561-34bb-5701-8dc3-54e81db2f239","office_code":"2036","office_name":"BUREAU
+        OF THE FISCAL SERVICE","agency_code":"2036","agency_name":"BUREAU OF THE FISCAL
+        SERVICE","department_code":"020","department_name":"TREASURY, DEPARTMENT OF
+        THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission Delivery","type_of_investment":"Major
+        IT Investments","uii":"015-000000061","updated_time":"2026-04-20T19:27:12+00:00","url":"https://www.itdashboard.gov/investment-details/015-000000061"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Fiscal Service","investment_title":"Stored
+        Value Card (SVC)","organization":{"organization_id":"cf88e561-34bb-5701-8dc3-54e81db2f239","office_code":"2036","office_name":"BUREAU
+        OF THE FISCAL SERVICE","agency_code":"2036","agency_name":"BUREAU OF THE FISCAL
+        SERVICE","department_code":"020","department_name":"TREASURY, DEPARTMENT OF
+        THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission Delivery","type_of_investment":"Major
+        IT Investments","uii":"015-000000252","updated_time":"2026-04-20T19:26:50+00:00","url":"https://www.itdashboard.gov/investment-details/015-000000252"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Fiscal Service","investment_title":"Retail
+        Securities Systems (RSS)","organization":{"organization_id":"cf88e561-34bb-5701-8dc3-54e81db2f239","office_code":"2036","office_name":"BUREAU
+        OF THE FISCAL SERVICE","agency_code":"2036","agency_name":"BUREAU OF THE FISCAL
+        SERVICE","department_code":"020","department_name":"TREASURY, DEPARTMENT OF
+        THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission Delivery","type_of_investment":"Major
+        IT Investments","uii":"015-000000062","updated_time":"2026-04-20T19:26:50+00:00","url":"https://www.itdashboard.gov/investment-details/015-000000062"},{"agency_name":"Department
+        of Veterans Affairs","bureau_name":"Department of Veterans Affairs","investment_title":"Health
+        Management Platform","organization":{"organization_id":"f6c88e61-3d34-5685-a5ab-670858289883","office_code":"3600","office_name":"VETERANS
+        AFFAIRS, DEPARTMENT OF","agency_code":"3600","agency_name":"VETERANS AFFAIRS,
+        DEPARTMENT OF","department_code":"036","department_name":"VETERANS AFFAIRS,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"029-555555302","updated_time":"2026-04-17T18:22:40+00:00","url":"https://www.itdashboard.gov/investment-details/029-555555302"},{"agency_name":"Department
+        of Veterans Affairs","bureau_name":"Department of Veterans Affairs","investment_title":"Customer
+        Relationship Management","organization":{"organization_id":"f6c88e61-3d34-5685-a5ab-670858289883","office_code":"3600","office_name":"VETERANS
+        AFFAIRS, DEPARTMENT OF","agency_code":"3600","agency_name":"VETERANS AFFAIRS,
+        DEPARTMENT OF","department_code":"036","department_name":"VETERANS AFFAIRS,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"029-666666404","updated_time":"2026-04-17T18:15:52+00:00","url":"https://www.itdashboard.gov/investment-details/029-666666404"}]}'
+    headers:
+      CF-RAY:
+      - a6ec124f7aee3400-EWR
+      Connection:
+      - keep-alive
+      Content-Type:
+      - application/json
+      Date:
+      - Thu, 24 Dec 2026 02:10:46 GMT
+      Nel:
+      - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
+      Report-To:
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=REhzGI%2BqMtEJE%2FgaSlFfkiD%2FpnVDhZFx5NmYtRU8m75usZRkidUURekwbMJ%2BMmSvaY48F28PCWEba%2BdZH%2BzFeWvKdgeSU8NBCtN6FIoDb4MLjIxjXTpaToqe%2Bn8jfLyjePjX"}]}'
+      Server:
+      - cloudflare
+      Transfer-Encoding:
+      - chunked
+      allow:
+      - GET, HEAD, OPTIONS
+      cf-cache-status:
+      - DYNAMIC
+      content-length:
+      - '3592'
+      cross-origin-opener-policy:
+      - same-origin
+      referrer-policy:
+      - same-origin
+      strict-transport-security:
+      - max-age=3600
+      vary:
+      - Accept, Cookie
+      x-content-type-options:
+      - nosniff
+      x-execution-time:
+      - 0.060s
+      x-frame-options:
+      - DENY
+      x-ratelimit-burst-limit:
+      - '1000'
+      x-ratelimit-burst-remaining:
+      - '986'
+      x-ratelimit-burst-reset:
+      - '57'
+      x-ratelimit-cost:
+      - '1'
+      x-ratelimit-daily-limit:
+      - '2000000'
+      x-ratelimit-daily-remaining:
+      - '1999311'
+      x-ratelimit-daily-reset:
+      - '78553'
+      x-ratelimit-limit:
+      - '1000'
+      x-ratelimit-remaining:
+      - '986'
+      x-ratelimit-reset:
+      - '57'
+      x-results-counttype:
+      - exact
+      x-results-returned:
+      - '5'
+      x-tango-api-version:
+      - 5.28.0
+    status:
+      code: 200
+      message: OK
 version: 1
