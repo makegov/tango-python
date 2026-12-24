@@ -7,6 +7,7 @@
 ### Changed
 
 - **The eBuy default shapes request the CUI fields**: `list_ebuy_requests()` and `get_ebuy_request()` now ask for `contains_cui`, and `get_ebuy_request()` for each attachment's `cui_status` and `cui_marking`, as the API's own default does, so a default call no longer reads them as `None`.
+- **The IT Dashboard default shapes request `organization(*)`**: `list_itdashboard_investments()` and `get_itdashboard_investment()` now ask for the investment's organization, as the API's own default does, so a default call no longer reads it as `None`.
 
 ### Internal / Infra
 

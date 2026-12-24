@@ -2496,7 +2496,7 @@ class ShapeConfig:
     # Free-tier safe: matches the API's INVESTMENT_LIST_DEFAULT_SHAPE.
     ITDASHBOARD_INVESTMENTS_MINIMAL: Final = (
         "uii,agency_name,bureau_name,investment_title,"
-        "type_of_investment,part_of_it_portfolio,updated_time,url"
+        "type_of_investment,part_of_it_portfolio,updated_time,url,organization(*)"
     )
 
     # Default for get_itdashboard_investment()
@@ -2504,5 +2504,5 @@ class ShapeConfig:
     ITDASHBOARD_INVESTMENTS_COMPREHENSIVE: Final = (
         "uii,agency_code,agency_name,bureau_code,bureau_name,"
         "investment_title,type_of_investment,part_of_it_portfolio,"
-        "updated_time,url"
+        "updated_time,url,organization(*)"
     )

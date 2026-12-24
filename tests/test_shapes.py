@@ -1573,6 +1573,16 @@ class TestDefaultShapes:
                 "attachments(doc_seq_num,doc_name,doc_type,doc_path,is_link,doc_session_date,"
                 "cui_status,cui_marking)",
             ),
+            (
+                "ITDASHBOARD_INVESTMENTS_MINIMAL",
+                "uii,agency_name,bureau_name,investment_title,type_of_investment,"
+                "part_of_it_portfolio,updated_time,url,organization(*)",
+            ),
+            (
+                "ITDASHBOARD_INVESTMENTS_COMPREHENSIVE",
+                "uii,agency_code,agency_name,bureau_code,bureau_name,investment_title,"
+                "type_of_investment,part_of_it_portfolio,updated_time,url,organization(*)",
+            ),
         ],
     )
     def test_default_shapes_match_the_api_default_fields(self, name, expected):
