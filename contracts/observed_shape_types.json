@@ -21048,11 +21048,6 @@
         "is_list": true,
         "kind": "scalar"
       },
-      "opportunity.deadline_suspect": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "bool"
-      },
       "opportunity.department": {
         "is_list": false,
         "kind": "object"
