@@ -110,16 +110,17 @@ def equiv_lookup(res: str, path: str, name: str):
     return None
 
 
-def resolve_scalar(res: str, path: str, name: str) -> tuple[str, bool]:
+def resolve_scalar(res: str, path: str, name: str) -> tuple[str, bool, bool]:
+    """The observed (or structurally equivalent) type and list-ness, else the name heuristic's; the last item says whether it was guessed from the name."""
     full = f"{path}.{name}" if path and path != "(root)" else name
     for d in (observed_paths(res).get(full), equiv_lookup(res, path, name)):
         if d and d.get("kind") == "scalar":
             # Only empty lists were observed: the list-ness is known, the element type falls back to the name.
-            return d.get("type") or heuristic(name)[0], bool(d.get("is_list"))
+            return d.get("type") or heuristic(name)[0], bool(d.get("is_list")), False
         # A field (not an expand) the API fills with an object, such as a contact or an address, or with a map keyed by data.
         if d and d.get("kind") in ("object", "code_object", "map"):
-            return "dict", bool(d.get("is_list"))
-    return heuristic(name)
+            return "dict", bool(d.get("is_list")), False
+    return *heuristic(name), True
 
 
 def observed_node(res: str, full: str) -> dict | None:
@@ -192,8 +193,8 @@ def observed_entry(res: str, path: str, name: str) -> dict:
     node = observed_node(res, full)
     if node is not None:
         return expand_entry(res, path, name, node)
-    t, lst = resolve_scalar(res, path, name)
-    return entry(t, True, lst)
+    t, lst, guessed = resolve_scalar(res, path, name)
+    return entry(t, True, lst, guessed=guessed)
 
 
 def is_code_object(node: dict, res: str, path: str, name: str) -> bool:
@@ -243,8 +244,22 @@ def intern_nested(preferred: str, schema: dict) -> str:
     return name
 
 
-def entry(t: str, is_optional: bool, is_list: bool, nested: str | None = None) -> dict:
-    return {"type": t, "is_optional": is_optional, "is_list": is_list, "nested": nested}
+def entry(
+    t: str, is_optional: bool, is_list: bool, nested: str | None = None, guessed: bool = False
+) -> dict:
+    """A schema entry; `guessed` marks a type only the name heuristic chose, which any grounded type for the same field outranks."""
+    return {
+        "type": t,
+        "is_optional": is_optional,
+        "is_list": is_list,
+        "nested": nested,
+        "guessed": guessed,
+    }
+
+
+def outranks(new: dict, cur: dict | None) -> bool:
+    """Whether `new` should replace `cur` for the same field: a guess never replaces a published or observed type, whichever tree is walked first; otherwise the later entry decides."""
+    return cur is None or not new.get("guessed") or bool(cur.get("guessed"))
 
 
 def build_nested(res: str, path: str, name: str, node: dict) -> str:
@@ -277,13 +292,19 @@ def put(container: str, name: str, e: dict) -> None:
     """Record an overlay entry, unioning nested schemas when two resources reach the same container.
 
     A model can be reached from its own resource and as another resource's expand (`opportunities` vs `vehicles.opportunity`), and those trees can expose different sub-fields.
-    Overwriting let a narrower embed hide fields the resource itself serves; the union only adds the missing ones, and the later entry still decides every field both trees define, so no existing type moves.
+    Overwriting let a narrower embed hide fields the resource itself serves; the union only adds the missing ones.
+    For a field both trees define, a published or observed type beats a name-heuristic guess regardless of walk order, since a tree that publishes `unknown` for a field says nothing about it; between two of the same standing the later entry decides.
     """
     cur = overlay.setdefault(container, {}).get(name)
     nested = {cur.get("nested") if cur else None, e.get("nested")}
     if cur and None not in nested and "CodeDescription" not in nested and len(nested) == 2:
-        merged = {**nested_schemas[cur["nested"]], **nested_schemas[e["nested"]]}
+        merged = dict(nested_schemas[cur["nested"]])
+        for field, fe in nested_schemas[e["nested"]].items():
+            if outranks(fe, merged.get(field)):
+                merged[field] = fe
         e = {**e, "nested": intern_nested(re.sub(r"\d+$", "", e["nested"]), merged)}
+    elif not outranks(e, cur):
+        return
     overlay[container][name] = e
 
 
