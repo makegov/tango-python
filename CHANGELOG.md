@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Typed shape fields from the API's 5.29.0 filter/shape contract**: DIBBS RFQs gain `approved_sources`, `details`, `procurement_history`, `reference_drawings`, and `text`; opportunities and notices gain `deadline_suspect`, `deadline_suspect_reason`, `naics_source`, and `response_timezone`.
+- **GSA eLibrary status fields in shapes**: GSA eLibrary contracts and an IDV's `gsa_elibrary` gain `active`, `listed`, `delisted_on`, and `current_option_period_end_date`.
+- **eBuy CUI and contract vehicle fields in shapes**: eBuy requests gain `contains_cui`, their attachments `cui_marking` and `cui_status`, and a contract's `vehicle` gains `name` and `program_acronym`.
+
+### Changed
+
+- **The eBuy default shapes request the CUI fields**: `list_ebuy_requests()` and `get_ebuy_request()` now ask for `contains_cui`, and `get_ebuy_request()` for each attachment's `cui_status` and `cui_marking`, as the API's own default does, so a default call no longer reads them as `None`.
+- **The IT Dashboard default shapes request `organization(*)`**: `list_itdashboard_investments()` and `get_itdashboard_investment()` now ask for the investment's organization, as the API's own default does, so a default call no longer reads it as `None`.
+
 ### Internal / Infra
 
+- **The vendored filter/shape contract is now API 5.29.0**: the filters it adds to DIBBS RFQs, eBuy requests, GSA eLibrary contracts, notices, and opportunities are baselined in `contracts/conformance_baseline.json` until the SDK exposes them.
+- **The overlay generator types fields from the contract's published response types**: `field_types` and `many` come before the observed types and the name, except where the SDK's flag, code, money, and object conventions apply; the overlay is unchanged until the vendored contract publishes types.
 - **The contract staleness check and `scripts/refresh_contract.py` read the contract source from configuration**: CI reads it from the `TANGO_CONTRACT_REPO` secret and skips with a notice until that secret is set, and the script reads `TANGO_CONTRACT_CHECKOUT` (a local checkout) or `TANGO_CONTRACT_REPO` (an `owner/name` slug for `gh`) and fails with a clear message when neither is set.
 
 ## [3.0.0] - 2026-12-16

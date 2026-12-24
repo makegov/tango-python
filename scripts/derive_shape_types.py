@@ -96,22 +96,11 @@ UNOBSERVED = {
     ("contracts", "dod_transaction_number"): "str",  # SmallIntegerField, but an identifier
     ("entities", "g2x_employee_count"): "str",  # CharField, a size band
     ("exclusions", "more_locations"): "object",  # JSONField
-    ("gsa_elibrary_contracts", "active"): "bool",  # computed boolean
-    ("gsa_elibrary_contracts", "listed"): "bool",  # BooleanField
-    ("gsa_elibrary_contracts", "delisted_on"): "date",  # DateField
-    ("gsa_elibrary_contracts", "current_option_period_end_date"): "date",  # DateField
-    ("idvs", "gsa_elibrary.active"): "bool",  # computed boolean
-    ("idvs", "gsa_elibrary.listed"): "bool",  # BooleanField
-    ("idvs", "gsa_elibrary.delisted_on"): "date",  # DateField
-    ("idvs", "gsa_elibrary.current_option_period_end_date"): "date",  # DateField
     ("idvs", "gsa_elibrary.source_data"): "object",  # JSONField, left out of `gsa_elibrary(*)`
-    ("notices", "deadline_suspect"): "bool",  # BooleanField
-    ("opportunities", "deadline_suspect"): "bool",  # BooleanField
     ("organizations", "end_date"): "datetime",  # DateTimeField
     ("sbir/solicitations", "documents.n_chars"): "int",  # IntegerField
     ("sbir/solicitations", "documents.n_pages"): "int",  # IntegerField
     ("sbir/topics", "solicitation.out_of_cycle"): "bool",  # BooleanField
-    ("vehicles", "opportunity.deadline_suspect"): "bool",  # BooleanField
 }
 
 # The stored transaction snapshot a bare `transactions` leaf sends, beyond the five fields the expand names: the API's model column types where it has one, else the concept prod's snapshot rows show (dates `YYYY-MM-DD`, `last_modified_date` a naive datetime, `Y`/`N` flags).

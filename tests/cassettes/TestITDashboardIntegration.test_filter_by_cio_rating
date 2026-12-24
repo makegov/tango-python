@@ -2,50 +2,60 @@ interactions:
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate
-      connection:
+      Connection:
       - keep-alive
-      host:
+      Host:
       - tango.makegov.com
-      user-agent:
-      - python-httpx/0.28.1
+      User-Agent:
+      - tango-python/3.0.0
     method: GET
-    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl&cio_rating=1
+    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29&cio_rating=1
   response:
     body:
-      string: '{"count":8,"next":"https://tango.makegov.com/api/itdashboard/?cio_rating=1&limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl","previous":null,"results":[{"uii":"014-000000534","agency_name":"Department
+      string: '{"count":8,"next":"https://tango.makegov.com/api/itdashboard/?cio_rating=1&limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29","previous":null,"results":[{"agency_name":"Department
         of State","bureau_name":"Department of State","investment_title":"GDI-IoT
-        Network","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:27:40+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000534"},{"uii":"014-000000533","agency_name":"Department
+        Network","organization":{"organization_id":"c72479a8-7500-541a-aead-9ac7863f9947","office_code":"1900","office_name":"STATE,
+        DEPARTMENT OF","agency_code":"1900","agency_name":"STATE, DEPARTMENT OF","department_code":"019","department_name":"STATE,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Standard
+        IT Investments","uii":"014-000000534","updated_time":"2026-04-06T19:27:40+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000534"},{"agency_name":"Department
         of State","bureau_name":"Department of State","investment_title":"COM Solutions
-        Modernization","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:04:06+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000533"},{"uii":"010-000002832","agency_name":"Department
+        Modernization","organization":{"organization_id":"c72479a8-7500-541a-aead-9ac7863f9947","office_code":"1900","office_name":"STATE,
+        DEPARTMENT OF","agency_code":"1900","agency_name":"STATE, DEPARTMENT OF","department_code":"019","department_name":"STATE,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Standard
+        IT Investments","uii":"014-000000533","updated_time":"2026-04-06T19:04:06+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000533"},{"agency_name":"Department
         of the Interior","bureau_name":"Departmental Offices","investment_title":"DOI
-        - IBC Time & Attendance","type_of_investment":"Major IT Investments","part_of_it_portfolio":"Part
-        2. IT Investments for Mission Support Services","updated_time":"2026-03-16T20:38:44+00:00","url":"https://www.itdashboard.gov/investment-details/010-000002832"},{"uii":"007-000103389","agency_name":"Department
+        - IBC Time & Attendance","organization":{"organization_id":"d64f1db0-1c53-500c-b1ec-3e4a5496a241","office_code":"1406","office_name":"DEPARTMENTAL
+        OFFICES","agency_code":"1406","agency_name":"DEPARTMENTAL OFFICES","department_code":"014","department_name":"INTERIOR,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 2. IT Investments for Mission
+        Support Services","type_of_investment":"Major IT Investments","uii":"010-000002832","updated_time":"2026-03-16T20:38:44+00:00","url":"https://www.itdashboard.gov/investment-details/010-000002832"},{"agency_name":"Department
         of Defense","bureau_name":"Navy, Marine Corps","investment_title":"Navy Personnel
-        and Pay","type_of_investment":"Major IT Investments","part_of_it_portfolio":"Part
-        2. IT Investments for Mission Support Services","updated_time":"2026-02-24T15:47:55+00:00","url":"https://www.itdashboard.gov/investment-details/007-000103389"},{"uii":"021-130077684","agency_name":"Department
+        and Pay","organization":{"organization_id":"2278181c-046b-5265-b4e6-74444829a573","office_code":"097","office_name":"DEPT
+        OF DEFENSE","agency_code":"9700","agency_name":null,"department_code":"097","department_name":"DEPT
+        OF DEFENSE"},"part_of_it_portfolio":"Part 2. IT Investments for Mission Support
+        Services","type_of_investment":"Major IT Investments","uii":"007-000103389","updated_time":"2026-02-24T15:47:55+00:00","url":"https://www.itdashboard.gov/investment-details/007-000103389"},{"agency_name":"Department
         of Transportation","bureau_name":"Federal Aviation Administration","investment_title":"FAAXX711:
-        Data Communications NextGen Support (DataComm)","type_of_investment":"Major
-        IT Investments","part_of_it_portfolio":"Part 1. IT Investments for Mission
-        Delivery","updated_time":"2025-09-29T22:01:34+00:00","url":"https://www.itdashboard.gov/investment-details/021-130077684"}]}'
+        Data Communications NextGen Support (DataComm)","organization":{"organization_id":"0c3152f2-d436-5a10-bc77-9e067c527763","office_code":"6920","office_name":"FEDERAL
+        AVIATION ADMINISTRATION","agency_code":"6920","agency_name":"FEDERAL AVIATION
+        ADMINISTRATION","department_code":"069","department_name":"TRANSPORTATION,
+        DEPARTMENT OF"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"021-130077684","updated_time":"2025-09-29T22:01:34+00:00","url":"https://www.itdashboard.gov/investment-details/021-130077684"}]}'
     headers:
       CF-RAY:
-      - 9e91f5139db7edc5-ORD
+      - a6ec19ddee2f7dd3-EWR
       Connection:
       - keep-alive
       Content-Type:
       - application/json
       Date:
-      - Wed, 08 Apr 2026 14:28:14 GMT
+      - Thu, 24 Dec 2026 02:15:55 GMT
       Nel:
       - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
       Report-To:
-      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=3EXlOC16cG9P2yLN7rz2YxwmMHyB%2BASRQmSjD9NXeULjtV6qNnAtcbGbdzJ7hPhSr0xZQq%2Bj%2BydDFN0%2Bmn3ZCkvoLrZnfyyPvQm9gn7orEs0JLPwvC4s7vAIzTgJ1kXRvnJt"}]}'
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=SjKUbQ05pnif52wY20ju4ciwYEggcsR5tOnw7upbUSTjRY1AiN%2F3kCsIDZKROZ23WgqUbgg3mDZD9nYIHpR3dJRETVUxesxOQM3FaXpIQeJ3Xcj5Af3yj1i2BXs3JW1eYNnI"}]}'
       Server:
       - cloudflare
       Transfer-Encoding:
@@ -55,17 +65,19 @@ interactions:
       cf-cache-status:
       - DYNAMIC
       content-length:
-      - '2137'
+      - '3445'
       cross-origin-opener-policy:
       - same-origin
       referrer-policy:
       - same-origin
+      strict-transport-security:
+      - max-age=3600
       vary:
       - Accept, Cookie
       x-content-type-options:
       - nosniff
       x-execution-time:
-      - 0.050s
+      - 0.043s
       x-frame-options:
       - DENY
       x-ratelimit-burst-limit:
@@ -73,21 +85,27 @@ interactions:
       x-ratelimit-burst-remaining:
       - '987'
       x-ratelimit-burst-reset:
-      - '51'
+      - '58'
+      x-ratelimit-cost:
+      - '1'
       x-ratelimit-daily-limit:
       - '2000000'
       x-ratelimit-daily-remaining:
-      - '1999929'
+      - '1999296'
       x-ratelimit-daily-reset:
-      - '34305'
+      - '78244'
       x-ratelimit-limit:
       - '1000'
       x-ratelimit-remaining:
       - '987'
       x-ratelimit-reset:
-      - '51'
+      - '58'
       x-results-counttype:
       - exact
+      x-results-returned:
+      - '5'
+      x-tango-api-version:
+      - 5.28.0
     status:
       code: 200
       message: OK

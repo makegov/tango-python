@@ -2,49 +2,57 @@ interactions:
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate
-      connection:
+      Connection:
       - keep-alive
-      host:
+      Host:
       - tango.makegov.com
-      user-agent:
-      - python-httpx/0.28.1
+      User-Agent:
+      - tango-python/3.0.0
     method: GET
-    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl&agency_name=defense
+    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29&agency_name=defense
   response:
     body:
-      string: '{"count":2655,"next":"https://tango.makegov.com/api/itdashboard/?agency_name=defense&limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl","previous":null,"results":[{"uii":"007-000103860","agency_name":"Department
-        of Defense","bureau_name":"Army","investment_title":"ENTERPRISE BUSINESS SYSTEMS-CONVERGENCE","type_of_investment":"Major
-        IT Investments","part_of_it_portfolio":"Part 2. IT Investments for Mission
-        Support Services","updated_time":"2026-02-24T15:47:57+00:00","url":"https://www.itdashboard.gov/investment-details/007-000103860"},{"uii":"007-000103486","agency_name":"Department
+      string: '{"count":2655,"next":"https://tango.makegov.com/api/itdashboard/?agency_name=defense&limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29","previous":null,"results":[{"agency_name":"Department
+        of Defense","bureau_name":"Army","investment_title":"ENTERPRISE BUSINESS SYSTEMS-CONVERGENCE","organization":{"organization_id":"2278181c-046b-5265-b4e6-74444829a573","office_code":"097","office_name":"DEPT
+        OF DEFENSE","agency_code":"9700","agency_name":null,"department_code":"097","department_name":"DEPT
+        OF DEFENSE"},"part_of_it_portfolio":"Part 2. IT Investments for Mission Support
+        Services","type_of_investment":"Major IT Investments","uii":"007-000103860","updated_time":"2026-02-24T15:47:57+00:00","url":"https://www.itdashboard.gov/investment-details/007-000103860"},{"agency_name":"Department
         of Defense","bureau_name":"Navy, Marine Corps","investment_title":"Naval -
-        Maintenance, Repair, and Overhaul","type_of_investment":"Major IT Investments","part_of_it_portfolio":"Part
-        2. IT Investments for Mission Support Services","updated_time":"2026-02-24T15:47:56+00:00","url":"https://www.itdashboard.gov/investment-details/007-000103486"},{"uii":"007-000103389","agency_name":"Department
+        Maintenance, Repair, and Overhaul","organization":{"organization_id":"2278181c-046b-5265-b4e6-74444829a573","office_code":"097","office_name":"DEPT
+        OF DEFENSE","agency_code":"9700","agency_name":null,"department_code":"097","department_name":"DEPT
+        OF DEFENSE"},"part_of_it_portfolio":"Part 2. IT Investments for Mission Support
+        Services","type_of_investment":"Major IT Investments","uii":"007-000103486","updated_time":"2026-02-24T15:47:56+00:00","url":"https://www.itdashboard.gov/investment-details/007-000103486"},{"agency_name":"Department
         of Defense","bureau_name":"Navy, Marine Corps","investment_title":"Navy Personnel
-        and Pay","type_of_investment":"Major IT Investments","part_of_it_portfolio":"Part
-        2. IT Investments for Mission Support Services","updated_time":"2026-02-24T15:47:55+00:00","url":"https://www.itdashboard.gov/investment-details/007-000103389"},{"uii":"007-000101162","agency_name":"Department
+        and Pay","organization":{"organization_id":"2278181c-046b-5265-b4e6-74444829a573","office_code":"097","office_name":"DEPT
+        OF DEFENSE","agency_code":"9700","agency_name":null,"department_code":"097","department_name":"DEPT
+        OF DEFENSE"},"part_of_it_portfolio":"Part 2. IT Investments for Mission Support
+        Services","type_of_investment":"Major IT Investments","uii":"007-000103389","updated_time":"2026-02-24T15:47:55+00:00","url":"https://www.itdashboard.gov/investment-details/007-000103389"},{"agency_name":"Department
         of Defense","bureau_name":"Defense-wide","investment_title":"DEFENSE AGENCIES
-        INITIATIVE","type_of_investment":"Major IT Investments","part_of_it_portfolio":"Part
-        2. IT Investments for Mission Support Services","updated_time":"2026-02-24T15:47:53+00:00","url":"https://www.itdashboard.gov/investment-details/007-000101162"},{"uii":"007-000101099","agency_name":"Department
-        of Defense","bureau_name":"Defense-wide","investment_title":"Advancing Analytics","type_of_investment":"Major
-        IT Investments","part_of_it_portfolio":"Part 2. IT Investments for Mission
-        Support Services","updated_time":"2026-02-24T15:47:52+00:00","url":"https://www.itdashboard.gov/investment-details/007-000101099"}]}'
+        INITIATIVE","organization":{"organization_id":"2278181c-046b-5265-b4e6-74444829a573","office_code":"097","office_name":"DEPT
+        OF DEFENSE","agency_code":"9700","agency_name":null,"department_code":"097","department_name":"DEPT
+        OF DEFENSE"},"part_of_it_portfolio":"Part 2. IT Investments for Mission Support
+        Services","type_of_investment":"Major IT Investments","uii":"007-000101162","updated_time":"2026-02-24T15:47:53+00:00","url":"https://www.itdashboard.gov/investment-details/007-000101162"},{"agency_name":"Department
+        of Defense","bureau_name":"Defense-wide","investment_title":"Advancing Analytics","organization":{"organization_id":"2278181c-046b-5265-b4e6-74444829a573","office_code":"097","office_name":"DEPT
+        OF DEFENSE","agency_code":"9700","agency_name":null,"department_code":"097","department_name":"DEPT
+        OF DEFENSE"},"part_of_it_portfolio":"Part 2. IT Investments for Mission Support
+        Services","type_of_investment":"Major IT Investments","uii":"007-000101099","updated_time":"2026-02-24T15:47:52+00:00","url":"https://www.itdashboard.gov/investment-details/007-000101099"}]}'
     headers:
       CF-RAY:
-      - 9e91f50efa00eb60-ORD
+      - a6ec19dd18d3561a-EWR
       Connection:
       - keep-alive
       Content-Type:
       - application/json
       Date:
-      - Wed, 08 Apr 2026 14:28:13 GMT
+      - Thu, 24 Dec 2026 02:15:55 GMT
       Nel:
       - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
       Report-To:
-      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=sVGRzZBXm8exykIK%2FejvOiYFHW4PdBAjQzVz8kFHaHvTKCThUTCPOdvSEmryfb1TOd2h6HWHaT4KLsBDgJFFcRVZqkYNjm32asNjoEnEg0wBrzakieSIJwfowtZYZjmpTn8HD%2BUTJzKIKlf6QARk"}]}'
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=jX5DeK7tZ1FdGxI9h5wt49qUiEIo4GmWsd7iiqcAv2b0OeDd1YWTKg0PdYSeyj8xj9sO6UsA0WNgWnctbf3aD4YAmd1VTtyqUNpXMbzGZKDEdxw7%2BVjme8r8xmo9%2F3aTQEUh"}]}'
       Server:
       - cloudflare
       Transfer-Encoding:
@@ -54,17 +62,19 @@ interactions:
       cf-cache-status:
       - DYNAMIC
       content-length:
-      - '2133'
+      - '3287'
       cross-origin-opener-policy:
       - same-origin
       referrer-policy:
       - same-origin
+      strict-transport-security:
+      - max-age=3600
       vary:
       - Accept, Cookie
       x-content-type-options:
       - nosniff
       x-execution-time:
-      - 0.023s
+      - 0.032s
       x-frame-options:
       - DENY
       x-ratelimit-burst-limit:
@@ -72,21 +82,27 @@ interactions:
       x-ratelimit-burst-remaining:
       - '988'
       x-ratelimit-burst-reset:
-      - '52'
+      - '58'
+      x-ratelimit-cost:
+      - '1'
       x-ratelimit-daily-limit:
       - '2000000'
       x-ratelimit-daily-remaining:
-      - '1999930'
+      - '1999297'
       x-ratelimit-daily-reset:
-      - '34306'
+      - '78244'
       x-ratelimit-limit:
       - '1000'
       x-ratelimit-remaining:
       - '988'
       x-ratelimit-reset:
-      - '52'
+      - '58'
       x-results-counttype:
       - exact
+      x-results-returned:
+      - '5'
+      x-tango-api-version:
+      - 5.28.0
     status:
       code: 200
       message: OK

@@ -11317,11 +11317,6 @@
   },
   "gsa_elibrary_contracts": {
     "paths": {
-      "active": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "bool"
-      },
       "contract_number": {
         "is_list": false,
         "kind": "scalar",
@@ -11331,16 +11326,6 @@
         "is_list": false,
         "kind": "scalar",
         "type": "bool"
-      },
-      "current_option_period_end_date": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "date"
-      },
-      "delisted_on": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "date"
       },
       "disaster_recovery_purchasing": {
         "is_list": false,
@@ -11365,11 +11350,6 @@
         "is_list": false,
         "kind": "scalar",
         "type": "str"
-      },
-      "listed": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "bool"
       },
       "recipient": {
         "is_list": false,
@@ -11724,11 +11704,6 @@
         "is_list": false,
         "kind": "object"
       },
-      "gsa_elibrary.active": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "bool"
-      },
       "gsa_elibrary.contract_number": {
         "is_list": false,
         "kind": "scalar",
@@ -11738,16 +11713,6 @@
         "is_list": false,
         "kind": "scalar",
         "type": "bool"
-      },
-      "gsa_elibrary.current_option_period_end_date": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "date"
-      },
-      "gsa_elibrary.delisted_on": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "date"
       },
       "gsa_elibrary.disaster_recovery_purchasing": {
         "is_list": false,
@@ -11763,11 +11728,6 @@
         "is_list": true,
         "kind": "scalar",
         "type": "str"
-      },
-      "gsa_elibrary.listed": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "bool"
       },
       "gsa_elibrary.schedule": {
         "is_list": false,
@@ -14661,11 +14621,6 @@
         "kind": "scalar",
         "type": "str"
       },
-      "deadline_suspect": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "bool"
-      },
       "description": {
         "is_list": false,
         "kind": "scalar",
@@ -15115,11 +15070,6 @@
       "awards": {
         "is_list": true,
         "kind": "scalar"
-      },
-      "deadline_suspect": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "bool"
       },
       "department": {
         "is_list": false,
@@ -21097,11 +21047,6 @@
       "opportunity.awards": {
         "is_list": true,
         "kind": "scalar"
-      },
-      "opportunity.deadline_suspect": {
-        "is_list": false,
-        "kind": "scalar",
-        "type": "bool"
       },
       "opportunity.department": {
         "is_list": false,
