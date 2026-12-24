@@ -149,11 +149,12 @@ def field_entry(res: str, path: str, name: str, published: dict | None = None) -
         return entry(CONTRACT_TYPES[published["items"]], True, True)
     fallback = observed_entry(res, path, name)
     full = f"{path}.{name}" if path and path != "(root)" else name
-    if t in CONTRACT_OPAQUE and not (
-        observed_paths(res).get(full) or equiv_lookup(res, path, name)
-    ):
+    seen = observed_paths(res).get(full) or equiv_lookup(res, path, name)
+    if t in CONTRACT_OPAQUE and not seen:
         return entry("dict", True, False)
     if t == "array":
+        if (published or {}).get("items") in CONTRACT_OPAQUE and not seen:
+            return entry("dict", True, True)
         return {**fallback, "is_list": True}
     return fallback
 

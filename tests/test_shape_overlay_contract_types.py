@@ -148,6 +148,15 @@ def test_opaque_json_no_observation_describes_is_a_dict(gen):
     assert built["details.packaging"] == ("dict", False)
 
 
+@pytest.mark.parametrize("items", ["object", "json"])
+def test_an_opaque_array_no_observation_describes_is_a_list_of_dict(gen, items):
+    gen.build({"resources": {}}, OBSERVED)
+
+    e = gen.field_entry("dibbs/rfqs", "details", "line_items", {"type": "array", "items": items})
+
+    assert (e["type"], e["is_list"]) == ("dict", True)
+
+
 def test_expand_cardinality_follows_many_and_falls_back_on_null(gen):
     built = _build(gen, EBUY, DIBBS_RFQS)
 

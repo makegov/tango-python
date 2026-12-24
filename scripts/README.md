@@ -40,7 +40,7 @@ Everywhere else the contract wins: over the name heuristic, over observed values
 | `boolean` | `bool` |
 | `date` | `date` |
 | `datetime` | `datetime` |
-| `array` | a list of its `items` type; when `items` is `unknown`, `object`, or `json`, a list of the type the next source gives |
+| `array` | a list of its `items` type; when `items` is `object` or `json`, a list of the type the observation gives, or of `dict` when nothing was observed; when `items` is `unknown`, a list of the type the next source gives |
 | `object`, `json` | the type the observation gives, which can be a nested schema; `dict` when nothing was observed |
 | `unknown` | the type the next source gives |
 
