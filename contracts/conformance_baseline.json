@@ -5,12 +5,6 @@
       "include_retired",
       "key"
     ],
-    "dibbs/rfqs": [
-      "approved_part_number",
-      "approved_source_cage_code",
-      "prior_awardee_cage_code",
-      "reference_cage_code"
-    ],
     "ebuy/requests": [
       "contains_cui"
     ],

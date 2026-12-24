@@ -28,6 +28,7 @@ Complete reference for all Tango Python SDK methods and functionality.
 - [Federal Register](#federal-register)
 - [Award Announcements](#award-announcements)
 - [GSA eBuy](#gsa-ebuy)
+- [DLA DIBBS](#dla-dibbs)
 - [Budget](#budget)
 - [Business Types](#business-types)
 - [NAICS](#naics)
@@ -2226,6 +2227,84 @@ print(access.contracts)   # your own linked contracts, sorted
 ```
 
 **Returns:** `EbuyAccess` with `enabled` (bool), `reason` (`"tier_required"`, `"no_contract_grant"` or `None`; `tier_required` wins when both apply) and `contracts` (list of str).
+
+---
+
+## DLA DIBBS
+
+DLA DIBBS requests for quote (`list_dibbs_rfqs()` / `get_dibbs_rfq()`), requests for proposal (`list_dibbs_rfps()` / `get_dibbs_rfp()`) and awards (`list_dibbs_awards()` / `get_dibbs_award()`), each keyed by `uuid`.
+Every list method has an `iterate_*` twin.
+
+### list_dibbs_rfqs()
+
+```python
+rfqs = client.list_dibbs_rfqs(
+    page=1,
+    limit=25,
+    shape=ShapeConfig.DIBBS_RFQS_MINIMAL,
+    # Filter parameters (all optional)
+    nsn=None,
+    part_number=None,
+    fsc=None,
+    solicitation=None,
+    purchase_request=None,
+    organization=None,
+    status_code=None,
+    set_aside=None,
+    open=None,
+    quantity_min=None,
+    quantity_max=None,
+    issue_date_after=None,
+    issue_date_before=None,
+    return_by_date_after=None,
+    return_by_date_before=None,
+    search=None,
+    ordering=None,
+    # Small plan and above (Tango API 5.25.0)
+    approved_source_cage_code=None,
+    approved_part_number=None,
+    reference_cage_code=None,
+    prior_awardee_cage_code=None,
+)
+```
+
+**Filters parsed from the solicitation document** (Small plan and above; below it the API returns 403 and the SDK raises `TangoAPIError` with `code == "tier_required"`):
+- `approved_source_cage_code` - RFQs whose solicitation names this CAGE code as an approved source
+- `approved_part_number` - RFQs whose solicitation lists this part number for an approved source (exact match)
+- `reference_cage_code` - RFQs whose solicitation cites a basic or reference drawing from this CAGE code
+- `prior_awardee_cage_code` - RFQs whose NSN's procurement history includes an award to this CAGE code
+
+String filters accept a list or several values joined with `|` (OR).
+`open=True` keeps RFQs whose `return_by_date` has not passed; `is_open` is derived at query time, so filter with `open` rather than on the field.
+
+### get_dibbs_rfq()
+
+```python
+rfq = client.get_dibbs_rfq(
+    "<uuid>",
+    shape="uuid,solicitation,nsn,details(buyer_name,delivery_days),text(page_count,extracted_text)",
+)
+# Each is None for an RFQ not yet parsed, and below the Small plan.
+if rfq["details"]:
+    print(rfq["details"]["buyer_name"])
+if rfq["text"]:
+    print(rfq["text"]["page_count"])
+```
+
+### RFQ expands parsed from the solicitation document
+
+Tango API 5.25.0 added four expands parsed from each RFQ's solicitation PDF, and 5.26.0 added `text`; all five need the Small plan or above.
+Below it the API does not refuse the request: it strips these expands and names them in `meta.upgrade_hints.fields` (on a list page, `page.meta`).
+
+| Expand | Shape | Fields |
+| --- | --- | --- |
+| `details` | object or `None` | `acceptance_point`, `buyer_code`, `buyer_email`, `buyer_name`, `buyer_phone`, `clause_codes` (list of str), `clin`, `delivery_days` (int), `dpas_rating`, `excerpt`, `first_article_required` (bool), `fob`, `form_type`, `has_drawings` (bool), `inspection_point`, `pack_code`, `packaging` (dict), `packaging_standard`, `qup`, `special_marking_code` |
+| `approved_sources` | list | `cage_code`, `company_name`, `part_number` |
+| `reference_drawings` | list | `cage_code`, `drawing_kind`, `drawing_number` |
+| `procurement_history` | list, the NSN's prior awards | `award_date` (date), `cage_code`, `contract_number`, `quantity` (Decimal), `surplus` (bool), `unit_cost` (Decimal) |
+| `text` | object or `None` | `char_count` (int), `page_count` (int), `extraction_status`, `extracted_at` (datetime), `extracted_text` |
+
+**`text.extracted_text` is served by `get_dibbs_rfq()` only.** Bodies average about 68,000 characters and reach about 1.2 million, so the list endpoint leaves them out: naming `text(extracted_text)` on `list_dibbs_rfqs()` raises `TangoValidationError` (a 400 `unknown_field`), and `text(*)` there returns only the counts and status.
 
 ---
 
