@@ -2029,12 +2029,6 @@ GENERATED_OVERLAY: dict[str, dict[str, FieldSchema]] = {
         "synopsis": FieldSchema(name="synopsis", type=dict, is_optional=True, is_list=False),
     },
     "GsaElibraryContract": {
-        "active": FieldSchema(name="active", type=bool, is_optional=True, is_list=False),
-        "current_option_period_end_date": FieldSchema(
-            name="current_option_period_end_date", type=date, is_optional=True, is_list=False
-        ),
-        "delisted_on": FieldSchema(name="delisted_on", type=date, is_optional=True, is_list=False),
-        "listed": FieldSchema(name="listed", type=bool, is_optional=True, is_list=False),
         "uei": FieldSchema(name="uei", type=str, is_optional=True, is_list=False),
     },
     "IDV": {

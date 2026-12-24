@@ -20,10 +20,6 @@
     "exclusions": [
       "is_fascsa_order"
     ],
-    "gsa_elibrary_contracts": [
-      "active",
-      "delisted"
-    ],
     "notices": [
       "solicitation_number_starts_with"
     ],

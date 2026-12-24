@@ -2012,6 +2012,12 @@ GSA_ELIBRARY_CONTRACT_SCHEMA: dict[str, FieldSchema] = {
     "file_urls": FieldSchema(name="file_urls", type=str, is_optional=True, is_list=True),
     "schedule": FieldSchema(name="schedule", type=str, is_optional=True, is_list=False),
     "sins": FieldSchema(name="sins", type=str, is_optional=True, is_list=True),
+    "active": FieldSchema(name="active", type=bool, is_optional=True, is_list=False),
+    "listed": FieldSchema(name="listed", type=bool, is_optional=True, is_list=False),
+    "delisted_on": FieldSchema(name="delisted_on", type=date, is_optional=True, is_list=False),
+    "current_option_period_end_date": FieldSchema(
+        name="current_option_period_end_date", type=date, is_optional=True, is_list=False
+    ),
     "idv": FieldSchema(
         name="idv",
         type=dict,
