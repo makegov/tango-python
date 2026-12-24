@@ -2305,7 +2305,7 @@ class ShapeConfig:
     EBUY_REQUESTS_MINIMAL: Final = (
         "rfq_id,request_type,title,schedule,sin,status,buyer_name,buyer_agency,"
         "buyer_agency_code,reference_number,issue_date,close_date,attachment_count,"
-        "link_count,last_seen"
+        "link_count,contains_cui,last_seen"
     )
 
     # Default for get_ebuy_request(). Mirrors the API's own retrieve default; the attachment fields are named rather than `attachments(*)` so their dates parse. `extracted_text` is left out because document bodies are large and the API serves them only when named.
@@ -2316,9 +2316,10 @@ class ShapeConfig:
         "close_date,cancel_date,last_mod_date,pop_start_date,pop_end_date,oco_name,"
         "oco_title,oco_agency,oco_phone,oco_aac,ocs_name,ocs_title,ocs_agency,ocs_phone,"
         "ocs_aac,amendment_count,mod_version,qa_document_count,attachment_count,"
-        "link_count,amendments,line_items,addresses,detail_fetched,first_seen,last_seen,"
-        "organization(*),"
-        "attachments(doc_seq_num,doc_name,doc_type,doc_path,is_link,doc_session_date)"
+        "link_count,contains_cui,amendments,line_items,addresses,detail_fetched,first_seen,"
+        "last_seen,organization(*),"
+        "attachments(doc_seq_num,doc_name,doc_type,doc_path,is_link,doc_session_date,"
+        "cui_status,cui_marking)"
     )
 
     # Default for list_dibbs_rfqs()
@@ -2495,7 +2496,7 @@ class ShapeConfig:
     # Free-tier safe: matches the API's INVESTMENT_LIST_DEFAULT_SHAPE.
     ITDASHBOARD_INVESTMENTS_MINIMAL: Final = (
         "uii,agency_name,bureau_name,investment_title,"
-        "type_of_investment,part_of_it_portfolio,updated_time,url"
+        "type_of_investment,part_of_it_portfolio,updated_time,url,organization(*)"
     )
 
     # Default for get_itdashboard_investment()
@@ -2503,5 +2504,5 @@ class ShapeConfig:
     ITDASHBOARD_INVESTMENTS_COMPREHENSIVE: Final = (
         "uii,agency_code,agency_name,bureau_code,bureau_name,"
         "investment_title,type_of_investment,part_of_it_portfolio,"
-        "updated_time,url"
+        "updated_time,url,organization(*)"
     )

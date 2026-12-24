@@ -2,49 +2,58 @@ interactions:
 - request:
     body: ''
     headers:
-      accept:
+      Accept:
       - '*/*'
-      accept-encoding:
+      Accept-Encoding:
       - gzip, deflate
-      connection:
+      Connection:
       - keep-alive
-      host:
+      Host:
       - tango.makegov.com
-      user-agent:
-      - python-httpx/0.28.1
+      User-Agent:
+      - tango-python/3.0.0
     method: GET
-    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl
+    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29
   response:
     body:
-      string: '{"count":6710,"next":"https://tango.makegov.com/api/itdashboard/?limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl","previous":null,"results":[{"uii":"014-000000018","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"Joint Financial
-        Management System (JFMS)","type_of_investment":"Major IT Investments","part_of_it_portfolio":"Part
-        1. IT Investments for Mission Delivery","updated_time":"2026-04-06T20:01:15+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000018"},{"uii":"014-000000538","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"Security/Cybersecurity
-        Services","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:29:34+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000538"},{"uii":"014-000000498","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"Information
-        Technology Acquisitions","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:28:31+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000498"},{"uii":"014-000000534","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"GDI-IoT
-        Network","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:27:40+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000534"},{"uii":"014-000000520","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"FSI Enterprise
-        Operations","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:27:03+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000520"}]}'
+      string: '{"count":6710,"next":"https://tango.makegov.com/api/itdashboard/?limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl%2Corganization%28%2A%29","previous":null,"results":[{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Engagement
+        Channels","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Major
+        IT Investments","uii":"015-000200445","updated_time":"2026-05-12T20:06:28+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200445"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Compliance","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"015-000200467","updated_time":"2026-05-12T20:06:24+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200467"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Filing
+        and Intake","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"015-000200470","updated_time":"2026-04-29T19:04:21+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200470"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Case
+        Management","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 1. IT Investments for Mission
+        Delivery","type_of_investment":"Major IT Investments","uii":"015-000200466","updated_time":"2026-04-29T17:53:34+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200466"},{"agency_name":"Department
+        of the Treasury","bureau_name":"Internal Revenue Service","investment_title":"Platforms
+        & Applications","organization":{"organization_id":"6aad65d8-1392-5de9-954e-76ab23639ada","office_code":"2050","office_name":"INTERNAL
+        REVENUE SERVICE","agency_code":"2050","agency_name":"INTERNAL REVENUE SERVICE","department_code":"020","department_name":"TREASURY,
+        DEPARTMENT OF THE"},"part_of_it_portfolio":"Part 3. IT Standard IT Investments","type_of_investment":"Standard
+        IT Investments","uii":"015-000200450","updated_time":"2026-04-29T17:53:33+00:00","url":"https://www.itdashboard.gov/investment-details/015-000200450"}]}'
     headers:
       CF-RAY:
-      - 9e91ef7ffeb8ae29-ORD
+      - a6ec19d31ededcde-EWR
       Connection:
       - keep-alive
       Content-Type:
       - application/json
       Date:
-      - Wed, 08 Apr 2026 14:24:25 GMT
+      - Thu, 24 Dec 2026 02:15:54 GMT
       Nel:
       - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
       Report-To:
-      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=urPVqcH31WSq70lfB9IkqSjizy%2FhKp41VcGkQrXDfLhLoEfUrDRhF62w5u6h1ACVp8JtvQWeDBm%2F9QDzMbQcc%2FevFtmOIGj6gHcGune%2FdESxCkaXrhyE%2BuE5fxy425%2FaaRvm"}]}'
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=QzZOxAsyndVONNnger4e8DrdQX1pRDsI9Slc0z0MxgCynAE%2FDujSOWHWzObPEFc%2FjOAQEtvLPx0lhDfCIqnIS1ZrX%2Bd8h2n5zbvT4EiCsgA8MV6fmYzrVL2MavWxwR6oJ7tj"}]}'
       Server:
       - cloudflare
       Transfer-Encoding:
@@ -54,17 +63,19 @@ interactions:
       cf-cache-status:
       - DYNAMIC
       content-length:
-      - '2068'
+      - '3450'
       cross-origin-opener-policy:
       - same-origin
       referrer-policy:
       - same-origin
+      strict-transport-security:
+      - max-age=3600
       vary:
       - Accept, Cookie
       x-content-type-options:
       - nosniff
       x-execution-time:
-      - 0.024s
+      - 0.033s
       x-frame-options:
       - DENY
       x-ratelimit-burst-limit:
@@ -73,12 +84,14 @@ interactions:
       - '999'
       x-ratelimit-burst-reset:
       - '59'
+      x-ratelimit-cost:
+      - '1'
       x-ratelimit-daily-limit:
       - '2000000'
       x-ratelimit-daily-remaining:
-      - '1999989'
+      - '1999308'
       x-ratelimit-daily-reset:
-      - '34534'
+      - '78245'
       x-ratelimit-limit:
       - '1000'
       x-ratelimit-remaining:
@@ -87,97 +100,10 @@ interactions:
       - '59'
       x-results-counttype:
       - exact
-    status:
-      code: 200
-      message: OK
-- request:
-    body: ''
-    headers:
-      accept:
-      - '*/*'
-      accept-encoding:
-      - gzip, deflate
-      connection:
-      - keep-alive
-      host:
-      - tango.makegov.com
-      user-agent:
-      - python-httpx/0.28.1
-    method: GET
-    uri: https://tango.makegov.com/api/itdashboard/?page=1&limit=5&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl
-  response:
-    body:
-      string: '{"count":6710,"next":"https://tango.makegov.com/api/itdashboard/?limit=5&page=2&shape=uii%2Cagency_name%2Cbureau_name%2Cinvestment_title%2Ctype_of_investment%2Cpart_of_it_portfolio%2Cupdated_time%2Curl","previous":null,"results":[{"uii":"014-000000018","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"Joint Financial
-        Management System (JFMS)","type_of_investment":"Major IT Investments","part_of_it_portfolio":"Part
-        1. IT Investments for Mission Delivery","updated_time":"2026-04-06T20:01:15+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000018"},{"uii":"014-000000538","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"Security/Cybersecurity
-        Services","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:29:34+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000538"},{"uii":"014-000000498","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"Information
-        Technology Acquisitions","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:28:31+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000498"},{"uii":"014-000000534","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"GDI-IoT
-        Network","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:27:40+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000534"},{"uii":"014-000000520","agency_name":"Department
-        of State","bureau_name":"Department of State","investment_title":"FSI Enterprise
-        Operations","type_of_investment":"Standard IT Investments","part_of_it_portfolio":"Part
-        3. IT Standard IT Investments","updated_time":"2026-04-06T19:27:03+00:00","url":"https://www.itdashboard.gov/investment-details/014-000000520"}]}'
-    headers:
-      CF-RAY:
-      - 9e91f4de6863eb5a-ORD
-      Connection:
-      - keep-alive
-      Content-Type:
-      - application/json
-      Date:
-      - Wed, 08 Apr 2026 14:28:05 GMT
-      Nel:
-      - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
-      Report-To:
-      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=Qt1DuHD57WKnPXfJ7Frqz8lsEoMuOkSSKUS93CxtyZm5%2Bh1JGfsTY8e9iwPRvfuqOXgNBCmuEfBM0o%2Fkffosp9cJ4b12Pi8s57b4eql2qTVvZr12Ks5aEPuDBjSRB159lC8L"}]}'
-      Server:
-      - cloudflare
-      Transfer-Encoding:
-      - chunked
-      allow:
-      - GET, HEAD, OPTIONS
-      cf-cache-status:
-      - DYNAMIC
-      content-length:
-      - '2068'
-      cross-origin-opener-policy:
-      - same-origin
-      referrer-policy:
-      - same-origin
-      vary:
-      - Accept, Cookie
-      x-content-type-options:
-      - nosniff
-      x-execution-time:
-      - 0.021s
-      x-frame-options:
-      - DENY
-      x-ratelimit-burst-limit:
-      - '1000'
-      x-ratelimit-burst-remaining:
-      - '997'
-      x-ratelimit-burst-reset:
-      - '2'
-      x-ratelimit-daily-limit:
-      - '2000000'
-      x-ratelimit-daily-remaining:
-      - '1999941'
-      x-ratelimit-daily-reset:
-      - '34314'
-      x-ratelimit-limit:
-      - '1000'
-      x-ratelimit-remaining:
-      - '997'
-      x-ratelimit-reset:
-      - '2'
-      x-results-counttype:
-      - exact
+      x-results-returned:
+      - '5'
+      x-tango-api-version:
+      - 5.28.0
     status:
       code: 200
       message: OK

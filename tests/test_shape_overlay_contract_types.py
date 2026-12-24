@@ -2,6 +2,7 @@
 
 import copy
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -239,3 +240,38 @@ def test_an_observed_object_or_list_beats_a_contract_scalar(typed):
 def test_the_contract_beats_observations_and_overrides_outside_the_conventions(typed):
     assert typed("status", "boolean") == ("bool", False)
     assert typed("g2x_employee_count", "integer", res="entities") == ("int", False)
+
+
+def test_the_vendored_overlay_agrees_with_every_concrete_published_type(gen, monkeypatch):
+    published_entries: dict[int, dict] = {}
+    expected: dict[tuple[str, str], set[tuple[str, bool]]] = {}
+    field_entry, put = gen.field_entry, gen.put
+
+    def recording_field_entry(res, path, name, published=None):
+        e = field_entry(res, path, name, published)
+        t = (published or {}).get("type")
+        if t in gen.CONTRACT_TYPES or (
+            t == "array" and published.get("items") in gen.CONTRACT_TYPES
+        ):
+            published_entries[id(e)] = e
+        return e
+
+    def recording_put(container, name, e):
+        if id(e) in published_entries:
+            expected.setdefault((container, name), set()).add((e["type"], e["is_list"]))
+        put(container, name, e)
+
+    monkeypatch.setattr(gen, "field_entry", recording_field_entry)
+    monkeypatch.setattr(gen, "put", recording_put)
+    gen.build(json.loads(gen.CONTRACT.read_text()), json.loads(gen.OBSERVED.read_text()))
+
+    assert len(expected) > 100
+    assert ("EbuyRequest", "contains_cui") in expected
+    actual = {
+        (container, name): (
+            gen.overlay[container][name]["type"],
+            gen.overlay[container][name]["is_list"],
+        )
+        for container, name in expected
+    }
+    assert {key: types for key, types in expected.items() if types != {actual[key]}} == {}
