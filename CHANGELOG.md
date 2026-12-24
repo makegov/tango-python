@@ -7,14 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-23
+
 ### Added
 
+- **`active`, `listed`, `delisted_on`, and `current_option_period_end_date` on the `GsaElibraryContract` model**: whether a contract is active, whether GSA still lists it on eLibrary, when GSA stopped listing it, and when its current option period ends. `ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL` now requests all four. Needs Tango API 5.27.0.
+- **`active` and `delisted` on `list_gsa_elibrary_contracts()`**: filter by status. Keyword-only and unset by default.
 - **Typed shape fields from the API's 5.29.0 filter/shape contract**: DIBBS RFQs gain `approved_sources`, `details`, `procurement_history`, `reference_drawings`, and `text`; opportunities and notices gain `deadline_suspect`, `deadline_suspect_reason`, `naics_source`, and `response_timezone`.
 - **GSA eLibrary status fields in shapes**: GSA eLibrary contracts and an IDV's `gsa_elibrary` gain `active`, `listed`, `delisted_on`, and `current_option_period_end_date`.
 - **eBuy CUI and contract vehicle fields in shapes**: eBuy requests gain `contains_cui`, their attachments `cui_marking` and `cui_status`, and a contract's `vehicle` gains `name` and `program_acronym`.
 
 ### Changed
 
+- **`list_gsa_elibrary_contracts()` returns only active contracts unless `active` or `delisted` is passed**: the API now hides contracts GSA has delisted or whose current option period has ended. `get_gsa_elibrary_contract()` still returns a contract whatever its status.
 - **The eBuy default shapes request the CUI fields**: `list_ebuy_requests()` and `get_ebuy_request()` now ask for `contains_cui`, and `get_ebuy_request()` for each attachment's `cui_status` and `cui_marking`, as the API's own default does, so a default call no longer reads them as `None`.
 - **The IT Dashboard default shapes request `organization(*)`**: `list_itdashboard_investments()` and `get_itdashboard_investment()` now ask for the investment's organization, as the API's own default does, so a default call no longer reads it as `None`.
 
