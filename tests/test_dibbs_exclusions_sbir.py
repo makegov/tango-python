@@ -6,6 +6,8 @@ shape schemas that back them. Requests are mocked; live behavior is exercised by
 the production smoke tests.
 """
 
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from unittest.mock import Mock, patch
 
 import pytest
@@ -122,6 +124,104 @@ class TestDibbs:
         page = TangoClient(api_key="k").list_dibbs_awards()
         assert page.count == 1
         assert len(page.results) == 1
+
+
+class TestDibbsRfqParsedDocument:
+    @patch("tango.client.httpx.Client.request")
+    def test_parsed_document_filters_pipe_join(self, mock_request):
+        _mock(mock_request)
+        TangoClient(api_key="k").list_dibbs_rfqs(
+            approved_source_cage_code=["1ABC2", "3XYZ4"],
+            approved_part_number="PN-1",
+            reference_cage_code=("5DEF6",),
+            prior_awardee_cage_code="7GHI8|9JKL0",
+        )
+        params = _call_params(mock_request)
+        assert params["approved_source_cage_code"] == "1ABC2|3XYZ4"
+        assert params["approved_part_number"] == "PN-1"
+        assert params["reference_cage_code"] == "5DEF6"
+        assert params["prior_awardee_cage_code"] == "7GHI8|9JKL0"
+
+    @pytest.mark.parametrize(
+        "shape",
+        [
+            "uuid,details(acceptance_point,buyer_code,buyer_email,buyer_name,buyer_phone,clause_codes,clin,delivery_days,dpas_rating,excerpt,first_article_required,fob,form_type,has_drawings,inspection_point,pack_code,packaging,packaging_standard,qup,special_marking_code)",
+            "uuid,approved_sources(cage_code,company_name,part_number)",
+            "uuid,reference_drawings(cage_code,drawing_kind,drawing_number)",
+            "uuid,procurement_history(award_date,cage_code,contract_number,quantity,surplus,unit_cost)",
+            "uuid,text(char_count,page_count,extraction_status,extracted_at,extracted_text)",
+        ],
+    )
+    def test_parsed_document_expands_validate(self, shape):
+        parser = ShapeParser(cache_enabled=True)
+        parser.validate(parser.parse(shape), DibbsRfq)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_parsed_document_expands_parse_to_typed_values(self, mock_request):
+        row = {
+            "uuid": "u1",
+            "details": {
+                "delivery_days": 30,
+                "first_article_required": False,
+                "clause_codes": ["RA001", "RQ011"],
+                "packaging": {"PRES MTHD": "10"},
+            },
+            "approved_sources": [
+                {"cage_code": "1ABC2", "company_name": "Acme", "part_number": "PN-1"}
+            ],
+            "reference_drawings": [
+                {"cage_code": "5DEF6", "drawing_kind": "basic", "drawing_number": "D-100"}
+            ],
+            "procurement_history": [
+                {
+                    "award_date": "2025-03-01",
+                    "cage_code": "1ABC2",
+                    "contract_number": "SPE4A125P0001",
+                    "quantity": "10.000",
+                    "surplus": None,
+                    "unit_cost": "12.50000",
+                }
+            ],
+            "text": {
+                "char_count": 68000,
+                "page_count": 4,
+                "extraction_status": "ok",
+                "extracted_at": "2026-12-01T10:00:00Z",
+            },
+        }
+        _mock(mock_request, {"count": 1, "next": None, "previous": None, "results": [row]})
+        rfq = (
+            TangoClient(api_key="k")
+            .list_dibbs_rfqs(
+                shape="uuid,details(delivery_days,first_article_required,clause_codes,packaging),approved_sources(*),reference_drawings(*),procurement_history(*),text(*)"
+            )
+            .results[0]
+        )
+
+        assert rfq["details"]["delivery_days"] == 30
+        assert rfq["details"]["first_article_required"] is False
+        assert rfq["details"]["clause_codes"] == ["RA001", "RQ011"]
+        assert rfq["details"]["packaging"] == {"PRES MTHD": "10"}
+        assert rfq["approved_sources"][0]["company_name"] == "Acme"
+        assert rfq["reference_drawings"][0]["drawing_number"] == "D-100"
+        prior = rfq["procurement_history"][0]
+        assert prior["award_date"] == date(2025, 3, 1)
+        assert prior["unit_cost"] == Decimal("12.5")
+        assert prior["quantity"] == Decimal("10")
+        assert rfq["text"]["char_count"] == 68000
+        assert rfq["text"]["extracted_at"] == datetime(2026, 12, 1, 10, tzinfo=UTC)
+
+    @patch("tango.client.httpx.Client.request")
+    def test_get_returns_extracted_text(self, mock_request):
+        _mock(
+            mock_request,
+            {"uuid": "u1", "text": {"extracted_text": "SOLICITATION", "page_count": 2}},
+        )
+        rfq = TangoClient(api_key="k").get_dibbs_rfq(
+            "u1", shape="uuid,text(extracted_text,page_count)"
+        )
+        assert _call_params(mock_request)["shape"] == "uuid,text(extracted_text,page_count)"
+        assert rfq["text"]["extracted_text"] == "SOLICITATION"
 
 
 class TestExclusions:

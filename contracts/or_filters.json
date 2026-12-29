@@ -256,11 +256,15 @@
     "dibbs/rfqs": {
       "comma_list": [],
       "or_pipe": [
+        "approved_part_number",
+        "approved_source_cage_code",
         "fsc",
         "nsn",
         "organization",
         "part_number",
+        "prior_awardee_cage_code",
         "purchase_request",
+        "reference_cage_code",
         "search",
         "set_aside",
         "solicitation",

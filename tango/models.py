@@ -1112,6 +1112,12 @@ class DibbsRfq:
     is_open: bool | None = None
     document_url: str | None = None
     organization: dict[str, Any] | None = None
+    # Parsed from the solicitation document; Small plan and above. `text.extracted_text` is served on retrieve only.
+    details: dict[str, Any] | None = None
+    approved_sources: list[dict[str, Any]] | None = None
+    reference_drawings: list[dict[str, Any]] | None = None
+    procurement_history: list[dict[str, Any]] | None = None
+    text: dict[str, Any] | None = None
 
 
 class DibbsRfp:
