@@ -363,8 +363,8 @@ class TestGetAssistanceAward:
     @patch("tango.client.httpx.Client.request")
     def test_key_is_escaped_as_one_path_segment(self, mock_request):
         _mock(mock_request, _award())
-        TangoClient(api_key="k").get_assistance_grant("ASST_NON_A/B#1")
-        assert _call_url(mock_request).endswith("/api/assistance/grants/ASST_NON_A%2FB%231/")
+        TangoClient(api_key="k").get_assistance_grant("ASST_NON_A B#1")
+        assert _call_url(mock_request).endswith("/api/assistance/grants/ASST_NON_A%20B%231/")
 
     def test_empty_key_is_refused_before_any_request(self):
         with patch("tango.client.httpx.Client.request") as mock_request:

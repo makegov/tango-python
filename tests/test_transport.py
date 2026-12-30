@@ -78,13 +78,14 @@ class TestPathValues:
         mock_request.return_value = _ok()
         call = getattr(TangoClient(api_key="k", base_url="https://api.test"), method)
 
-        call("../A B?#%")
-        with pytest.raises(TangoValidationError):
-            call("..")
+        call("A B?#%")
+        for value in ("KEY/transactions", ".."):
+            with pytest.raises(TangoValidationError):
+                call(value)
 
         mock_request.assert_called_once()
         sent = mock_request.call_args.kwargs["url"]
-        assert sent == "https://api.test" + path.format("..%2FA%20B%3F%23%25")
+        assert sent == "https://api.test" + path.format("A%20B%3F%23%25")
 
 
 class TestResponseBody:
