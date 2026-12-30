@@ -62,6 +62,32 @@ class TestLimit:
         assert mock_request.call_args.kwargs["params"]["limit"] == 5000
 
 
+class TestPathValues:
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("get_entity", "/api/entities/{}/"),
+            ("get_contract_transactions", "/api/contracts/{}/transactions/"),
+            ("list_entity_contracts", "/api/entities/{}/contracts/"),
+            ("get_ebuy_request", "/api/ebuy/requests/{}/"),
+            ("delete_webhook_alert", "/api/webhooks/alerts/{}/"),
+        ],
+    )
+    @patch("tango.client.httpx.Client.request")
+    def test_an_id_stays_one_path_segment(self, mock_request, method, path):
+        mock_request.return_value = _ok()
+        call = getattr(TangoClient(api_key="k", base_url="https://api.test"), method)
+
+        call("A B?#%")
+        for value in ("KEY/transactions", "..", ""):
+            with pytest.raises(TangoValidationError):
+                call(value)
+
+        mock_request.assert_called_once()
+        sent = mock_request.call_args.kwargs["url"]
+        assert sent == "https://api.test" + path.format("A%20B%3F%23%25")
+
+
 class TestResponseBody:
     @patch("tango.client.httpx.Client.request")
     def test_an_array_where_an_object_belongs_raises(self, mock_request):
