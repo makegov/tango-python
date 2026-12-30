@@ -79,7 +79,7 @@ class TestPathValues:
         call = getattr(TangoClient(api_key="k", base_url="https://api.test"), method)
 
         call("A B?#%")
-        for value in ("KEY/transactions", ".."):
+        for value in ("KEY/transactions", "..", ""):
             with pytest.raises(TangoValidationError):
                 call(value)
 

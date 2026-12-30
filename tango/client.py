@@ -141,8 +141,8 @@ def _joined(value: str | Sequence[str | int] | None, separator: str) -> str | No
 def _segment(value: object) -> str:
     """A caller's value as one escaped URL path segment; raises `TangoValidationError` for one that could change the route."""
     text = str(value)
-    # Escaping can't contain these: the API decodes `%2F` before routing, and URL joining resolves dots.
-    if "/" in text or text in (".", ".."):
+    # Escaping can't contain these: the API decodes `%2F` before routing, and URL joining drops empty and dot segments.
+    if "/" in text or text in ("", ".", ".."):
         raise TangoValidationError(f"Not a valid path value: {text!r}")
     return quote(text, safe="")
 
