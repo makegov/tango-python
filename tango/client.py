@@ -138,6 +138,17 @@ def _joined(value: str | Sequence[str | int] | None, separator: str) -> str | No
     return separator.join(map(str, value))
 
 
+def _segment(value: object) -> str:
+    """A caller's value as one URL path segment, escaped so it can't change which route the request reaches."""
+    segment = quote(str(value), safe="")
+    if segment in (
+        ".",
+        "..",
+    ):  # `quote` keeps dots, and URL joining resolves these as directory steps.
+        raise TangoValidationError(f"Not a valid path value: {value!r}")
+    return segment
+
+
 def _pipe(value: str | Sequence[str] | None) -> str | None:
     """A filter the API ORs from `a|b`: a list joins with `|`."""
     return _joined(value, "|")
@@ -911,7 +922,7 @@ class TangoClient:
         """
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/agencies/{code}/", params)
+        data = self._get(f"/api/agencies/{_segment(code)}/", params)
         if flat:
             data = self._unflatten_response(data, joiner=joiner)
         if shape is not None:
@@ -986,7 +997,7 @@ class TangoClient:
         """Get an office by code (`/api/offices/{code}/`): an `Office`, or, given any `shape` (`""` included), the dict the API sent."""
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/offices/{code}/", params)
+        data = self._get(f"/api/offices/{_segment(code)}/", params)
         return self._reference_row(data, Office, shape, flat, joiner)
 
     def list_organizations(
@@ -1055,7 +1066,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.ORGANIZATIONS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/organizations/{fh_key}/", params)
+        data = self._get(f"/api/organizations/{_segment(fh_key)}/", params)
         return self._parse_response_with_shape(
             data, shape, Organization, flat, flat_lists, joiner=joiner
         )
@@ -1276,7 +1287,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.CONTRACTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/contracts/{key}/", params)
+        data = self._get(f"/api/contracts/{_segment(key)}/", params)
         return self._parse_response_with_shape(
             data, shape, Contract, flat, flat_lists, joiner=joiner
         )
@@ -1324,7 +1335,7 @@ class TangoClient:
         ):
             if val is not None:
                 params[name] = val
-        data = self._get(f"/api/contracts/{key}/subawards/", params)
+        data = self._get(f"/api/contracts/{_segment(key)}/subawards/", params)
         raw_results = data.get("results") or []
         results = [
             self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
@@ -1359,7 +1370,7 @@ class TangoClient:
         params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
-        data = self._get(f"/api/contracts/{key}/transactions/", params)
+        data = self._get(f"/api/contracts/{_segment(key)}/transactions/", params)
         results = self._unshaped_rows(data, AwardTransaction)
         return PaginatedResponse(
             count=int(data.get("count") or len(results)),
@@ -1502,7 +1513,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.IDVS_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/idvs/{key}/", params)
+        data = self._get(f"/api/idvs/{_segment(key)}/", params)
         return self._parse_response_with_shape(data, shape, IDV, flat, flat_lists, joiner=joiner)
 
     def list_idv_awards(
@@ -1624,7 +1635,7 @@ class TangoClient:
         if exact:
             params["exact"] = "true"
 
-        data = self._get(f"/api/idvs/{key}/awards/", params)
+        data = self._get(f"/api/idvs/{_segment(key)}/awards/", params)
         raw_results = data.get("results") or []
         results = [
             self._parse_response_with_shape(obj, shape, Contract, flat, flat_lists, joiner=joiner)
@@ -1731,7 +1742,7 @@ class TangoClient:
         if exact:
             params["exact"] = "true"
 
-        data = self._get(f"/api/idvs/{key}/idvs/", params)
+        data = self._get(f"/api/idvs/{_segment(key)}/idvs/", params)
         raw_results = data.get("results") or []
         results = [
             self._parse_response_with_shape(obj, shape, IDV, flat, flat_lists, joiner=joiner)
@@ -1763,7 +1774,7 @@ class TangoClient:
         params: dict[str, Any] = {"limit": limit}
         if page is not None:
             params["page"] = page
-        data = self._get(f"/api/idvs/{key}/transactions/", params)
+        data = self._get(f"/api/idvs/{_segment(key)}/transactions/", params)
         results = self._unshaped_rows(data, AwardTransaction)
         return PaginatedResponse(
             count=int(data.get("count") or len(results)),
@@ -1869,7 +1880,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.OTAS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/otas/{key}/", params)
+        data = self._get(f"/api/otas/{_segment(key)}/", params)
         return self._parse_response_with_shape(data, shape, OTA, flat, flat_lists, joiner=joiner)
 
     def list_otidvs(
@@ -1964,7 +1975,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.OTIDVS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/otidvs/{key}/", params)
+        data = self._get(f"/api/otidvs/{_segment(key)}/", params)
         return self._parse_response_with_shape(data, shape, OTIDV, flat, flat_lists, joiner=joiner)
 
     def list_otidv_awards(
@@ -2045,7 +2056,7 @@ class TangoClient:
         ):
             if val is not None:
                 params[name] = val
-        data = self._get(f"/api/otidvs/{key}/awards/", params)
+        data = self._get(f"/api/otidvs/{_segment(key)}/awards/", params)
         raw_results = data.get("results") or []
         results = [
             self._parse_response_with_shape(obj, shape, OTA, flat, flat_lists, joiner=joiner)
@@ -2129,7 +2140,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.SUBAWARDS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/subawards/{key}/", params)
+        data = self._get(f"/api/subawards/{_segment(key)}/", params)
         return self._parse_response_with_shape(
             data, shape, Subaward, flat, flat_lists, joiner=joiner
         )
@@ -2302,7 +2313,7 @@ class TangoClient:
         if not key:
             raise TangoValidationError("Award key is required")
         return self._list_subgrants(
-            f"/api/assistance/grants/{quote(key, safe='')}/subgrants/",
+            f"/api/assistance/grants/{_segment(key)}/subgrants/",
             page=page,
             limit=limit,
             shape=shape,
@@ -2358,7 +2369,7 @@ class TangoClient:
         if not key:
             raise TangoValidationError("Award key is required")
         return self._list_subgrants(
-            f"/api/assistance/loans/{quote(key, safe='')}/subgrants/",
+            f"/api/assistance/loans/{_segment(key)}/subgrants/",
             page=page,
             limit=limit,
             shape=shape,
@@ -2414,7 +2425,7 @@ class TangoClient:
         if not key:
             raise TangoValidationError("Award key is required")
         return self._list_subgrants(
-            f"/api/assistance/direct_payments/{quote(key, safe='')}/subgrants/",
+            f"/api/assistance/direct_payments/{_segment(key)}/subgrants/",
             page=page,
             limit=limit,
             shape=shape,
@@ -2472,7 +2483,7 @@ class TangoClient:
         if not key:
             raise TangoValidationError("Award key is required")
         return self._list_subgrants(
-            f"/api/assistance/other/{quote(key, safe='')}/subgrants/",
+            f"/api/assistance/other/{_segment(key)}/subgrants/",
             page=page,
             limit=limit,
             shape=shape,
@@ -2527,7 +2538,7 @@ class TangoClient:
         if not uei:
             raise TangoValidationError("UEI is required")
         return self._list_subgrants(
-            f"/api/entities/{quote(uei, safe='')}/subgrants/",
+            f"/api/entities/{_segment(uei)}/subgrants/",
             page=page,
             limit=limit,
             shape=shape,
@@ -2573,7 +2584,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.SUBGRANTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/assistance/subgrants/{quote(key, safe='')}/", params)
+        data = self._get(f"/api/assistance/subgrants/{_segment(key)}/", params)
         return self._parse_response_with_shape(
             data, shape, Subgrant, flat, flat_lists, joiner=joiner
         )
@@ -2637,7 +2648,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.ASSISTANCE_AWARDS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/assistance/{segment}/{quote(key, safe='')}/", params)
+        data = self._get(f"/api/assistance/{segment}/{_segment(key)}/", params)
         return self._parse_response_with_shape(
             data, shape, AssistanceAward, flat, flat_lists, joiner=joiner
         )
@@ -2672,7 +2683,7 @@ class TangoClient:
         if not key:
             raise TangoValidationError("Award key is required")
         data = self._get(
-            f"/api/assistance/{segment}/{quote(key, safe='')}/{sub_route}/",
+            f"/api/assistance/{segment}/{_segment(key)}/{sub_route}/",
             {"page": page, "limit": limit},
         )
         results = [
@@ -3354,7 +3365,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.GSA_ELIBRARY_CONTRACTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/gsa_elibrary_contracts/{uuid}/", params)
+        data = self._get(f"/api/gsa_elibrary_contracts/{_segment(uuid)}/", params)
         return self._parse_response_with_shape(
             data, shape, GsaElibraryContract, flat, flat_lists, joiner=joiner
         )
@@ -3453,7 +3464,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.ITDASHBOARD_INVESTMENTS_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/itdashboard/{uii}/", params)
+        data = self._get(f"/api/itdashboard/{_segment(uii)}/", params)
         return self._parse_response_with_shape(
             data, shape, ITDashboardInvestment, flat, flat_lists, joiner=joiner
         )
@@ -3617,7 +3628,7 @@ class TangoClient:
         if search:
             params["search"] = search
 
-        data = self._get(f"/api/vehicles/{uuid}/", params)
+        data = self._get(f"/api/vehicles/{_segment(uuid)}/", params)
         return self._parse_response_with_shape(
             data, shape, Vehicle, flat, flat_lists, joiner=joiner
         )
@@ -3647,7 +3658,7 @@ class TangoClient:
         if search:
             params["search"] = search
 
-        data = self._get(f"/api/vehicles/{uuid}/awardees/", params)
+        data = self._get(f"/api/vehicles/{_segment(uuid)}/awardees/", params)
 
         results = [
             self._parse_response_with_shape(awardee, shape, IDV, flat, flat_lists, joiner=joiner)
@@ -3691,7 +3702,7 @@ class TangoClient:
         if ordering:
             params["ordering"] = _comma(ordering)
 
-        data = self._get(f"/api/vehicles/{uuid}/orders/", params)
+        data = self._get(f"/api/vehicles/{_segment(uuid)}/orders/", params)
 
         results = [
             self._parse_response_with_shape(order, shape, Contract, flat, flat_lists, joiner=joiner)
@@ -3901,7 +3912,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.ENTITIES_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/entities/{key}/", params)
+        data = self._get(f"/api/entities/{_segment(key)}/", params)
         return self._parse_response_with_shape(data, shape, Entity, flat, flat_lists, joiner=joiner)
 
     def get_entity_budget_flows(
@@ -3926,7 +3937,7 @@ class TangoClient:
         params: dict[str, Any] = {"page": page, "limit": limit}
         if fiscal_year is not None:
             params["fiscal_year"] = fiscal_year
-        data = self._get(f"/api/entities/{uei}/budget-flows/", params)
+        data = self._get(f"/api/entities/{_segment(uei)}/budget-flows/", params)
         return EntityBudgetFlowPage(
             count=int(data.get("count", 0)),
             next=data.get("next"),
@@ -4052,7 +4063,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.FORECASTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/forecasts/{id}/", params)
+        data = self._get(f"/api/forecasts/{_segment(id)}/", params)
         return self._parse_response_with_shape(
             data, shape, Forecast, flat, flat_lists, joiner=joiner
         )
@@ -4196,7 +4207,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.OPPORTUNITIES_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/opportunities/{opportunity_id}/", params)
+        data = self._get(f"/api/opportunities/{_segment(opportunity_id)}/", params)
         return self._parse_response_with_shape(
             data, shape, Opportunity, flat, flat_lists, joiner=joiner
         )
@@ -4307,7 +4318,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.NOTICES_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/notices/{notice_id}/", params)
+        data = self._get(f"/api/notices/{_segment(notice_id)}/", params)
         return self._parse_response_with_shape(data, shape, Notice, flat, flat_lists, joiner=joiner)
 
     # Protest endpoints
@@ -4435,7 +4446,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.PROTESTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/protests/{case_id}/", params)
+        data = self._get(f"/api/protests/{_segment(case_id)}/", params)
         return self._parse_response_with_shape(
             data, shape, Protest, flat, flat_lists, joiner=joiner
         )
@@ -4571,7 +4582,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.CONTRACT_APPEALS_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/contract_appeals/{appeal_id}/", params)
+        data = self._get(f"/api/contract_appeals/{_segment(appeal_id)}/", params)
         return self._parse_response_with_shape(
             data, shape, ContractAppeal, flat, flat_lists, joiner=joiner
         )
@@ -4713,7 +4724,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.FEDERAL_REGISTER_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/federal_register/{document_uuid}/", params)
+        data = self._get(f"/api/federal_register/{_segment(document_uuid)}/", params)
         return self._parse_response_with_shape(
             data, shape, FederalRegisterDocument, flat, flat_lists, joiner=joiner
         )
@@ -4869,7 +4880,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.AWARD_ANNOUNCEMENTS_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/news/award_announcements/{announcement_uuid}/", params)
+        data = self._get(f"/api/news/award_announcements/{_segment(announcement_uuid)}/", params)
         return self._parse_response_with_shape(
             data, shape, AwardAnnouncement, flat, flat_lists, joiner=joiner
         )
@@ -5007,7 +5018,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.EBUY_REQUESTS_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/ebuy/requests/{quote(rfq_id, safe='')}/", params)
+        data = self._get(f"/api/ebuy/requests/{_segment(rfq_id)}/", params)
         return self._parse_response_with_shape(
             data, shape, EbuyRequest, flat, flat_lists, joiner=joiner
         )
@@ -5027,9 +5038,7 @@ class TangoClient:
             TangoAttachmentLinkError: The entry is an external link (``is_link``), not a stored document. The link is on ``.url`` and in the message. Subclasses ``TangoValidationError``.
             TangoNotFoundError: The request is unknown or outside your scope, the attachment does not exist, or its document has not been captured yet.
         """
-        endpoint = (
-            f"/api/ebuy/requests/{quote(rfq_id, safe='')}/attachments/{int(doc_seq_num)}/download/"
-        )
+        endpoint = f"/api/ebuy/requests/{_segment(rfq_id)}/attachments/{int(doc_seq_num)}/download/"
         url = urljoin(f"{self.base_url}/", endpoint.lstrip("/"))
 
         response = self._send("GET", url, follow_redirects=False)
@@ -5235,7 +5244,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.DIBBS_RFQS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/dibbs/rfqs/{uuid}/", params)
+        data = self._get(f"/api/dibbs/rfqs/{_segment(uuid)}/", params)
         return self._parse_response_with_shape(
             data, shape, DibbsRfq, flat, flat_lists, joiner=joiner
         )
@@ -5357,7 +5366,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.DIBBS_RFPS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/dibbs/rfps/{uuid}/", params)
+        data = self._get(f"/api/dibbs/rfps/{_segment(uuid)}/", params)
         return self._parse_response_with_shape(
             data, shape, DibbsRfp, flat, flat_lists, joiner=joiner
         )
@@ -5499,7 +5508,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.DIBBS_AWARDS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/dibbs/awards/{uuid}/", params)
+        data = self._get(f"/api/dibbs/awards/{_segment(uuid)}/", params)
         return self._parse_response_with_shape(
             data, shape, DibbsAward, flat, flat_lists, joiner=joiner
         )
@@ -5647,7 +5656,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.EXCLUSIONS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/exclusions/{exclusion_key}/", params)
+        data = self._get(f"/api/exclusions/{_segment(exclusion_key)}/", params)
         return self._parse_response_with_shape(
             data, shape, Exclusion, flat, flat_lists, joiner=joiner
         )
@@ -5777,7 +5786,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.SBIR_TOPICS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/sbir/topics/{topic_id}/", params)
+        data = self._get(f"/api/sbir/topics/{_segment(topic_id)}/", params)
         return self._parse_response_with_shape(
             data, shape, SbirTopic, flat, flat_lists, joiner=joiner
         )
@@ -5899,7 +5908,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.SBIR_SOLICITATIONS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/sbir/solicitations/{solicitation_id}/", params)
+        data = self._get(f"/api/sbir/solicitations/{_segment(solicitation_id)}/", params)
         return self._parse_response_with_shape(
             data, shape, SbirSolicitation, flat, flat_lists, joiner=joiner
         )
@@ -6111,7 +6120,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.SLED_OPPORTUNITIES_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/sled/opportunities/{opportunity_id}/", params)
+        data = self._get(f"/api/sled/opportunities/{_segment(opportunity_id)}/", params)
         return self._parse_response_with_shape(
             data, shape, SledOpportunity, flat, flat_lists, joiner=joiner
         )
@@ -6165,7 +6174,7 @@ class TangoClient:
             if val is not None:
                 params[key] = val
 
-        data = self._get(f"/api/sled/opportunities/{opportunity_id}/revisions/", params)
+        data = self._get(f"/api/sled/opportunities/{_segment(opportunity_id)}/revisions/", params)
 
         results = self._unshaped_rows(data, SledOpportunityRevision)
 
@@ -6332,7 +6341,7 @@ class TangoClient:
         shape = self._default_shape(shape, ShapeConfig.SLED_FORECASTS_COMPREHENSIVE)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
 
-        data = self._get(f"/api/sled/forecasts/{forecast_id}/", params)
+        data = self._get(f"/api/sled/forecasts/{_segment(forecast_id)}/", params)
         return self._parse_response_with_shape(
             data, shape, SledForecast, flat, flat_lists, joiner=joiner
         )
@@ -6741,7 +6750,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.BUDGET_ACCOUNTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/budget/accounts/{id}/", params)
+        data = self._get(f"/api/budget/accounts/{_segment(id)}/", params)
         return self._parse_response_with_shape(
             data, shape, BudgetAccount, flat, flat_lists, joiner=joiner
         )
@@ -6769,7 +6778,7 @@ class TangoClient:
             params["page"] = page
         if tas:
             params["tas"] = tas
-        data = self._get(f"/api/budget/accounts/{id}/quarters/", params)
+        data = self._get(f"/api/budget/accounts/{_segment(id)}/quarters/", params)
         results = self._unshaped_rows(data, BudgetAccountQuarter)
         return BudgetAccountPage(
             count=int(data.get("count") or len(results)),
@@ -6810,7 +6819,7 @@ class TangoClient:
             params["page"] = page
         if funding_organization_id:
             params["funding_organization_id"] = funding_organization_id
-        data = self._get(f"/api/budget/accounts/{id}/recipients/", params)
+        data = self._get(f"/api/budget/accounts/{_segment(id)}/recipients/", params)
         results = self._unshaped_rows(data, BudgetAccountRecipient)
         return BudgetAccountPage(
             count=int(data.get("count") or len(results)),
@@ -6933,7 +6942,7 @@ class TangoClient:
         params: dict[str, Any] = {}
         shape = self._default_shape(shape, ShapeConfig.GRANTS_MINIMAL)
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/grants/{grant_id}/", params)
+        data = self._get(f"/api/grants/{_segment(grant_id)}/", params)
         return self._parse_response_with_shape(data, shape, Grant, flat, flat_lists, joiner=joiner)
 
     # ============================================================================
@@ -6976,7 +6985,7 @@ class TangoClient:
         """Get a webhook endpoint by id (UUID)."""
         if not endpoint_id:
             raise TangoValidationError("Webhook endpoint_id is required")
-        data = self._get(f"/api/webhooks/endpoints/{endpoint_id}/")
+        data = self._get(f"/api/webhooks/endpoints/{_segment(endpoint_id)}/")
         return self._parse_webhook_endpoint(data)
 
     def list_webhook_endpoints(
@@ -7072,7 +7081,7 @@ class TangoClient:
         if is_active is not None:
             body["is_active"] = is_active
 
-        data = self._patch(f"/api/webhooks/endpoints/{endpoint_id}/", body)
+        data = self._patch(f"/api/webhooks/endpoints/{_segment(endpoint_id)}/", body)
         return self._parse_webhook_endpoint(data)
 
     def rotate_webhook_endpoint_secret(
@@ -7090,14 +7099,14 @@ class TangoClient:
         body: dict[str, Any] = {}
         if overlap_hours is not None:
             body["overlap_hours"] = overlap_hours
-        data = self._post(f"/api/webhooks/endpoints/{endpoint_id}/rotate-secret/", body)
+        data = self._post(f"/api/webhooks/endpoints/{_segment(endpoint_id)}/rotate-secret/", body)
         return self._parse_webhook_endpoint(data)
 
     def delete_webhook_endpoint(self, endpoint_id: str) -> None:
         """Delete a webhook endpoint."""
         if not endpoint_id:
             raise TangoValidationError("Webhook endpoint_id is required")
-        self._delete(f"/api/webhooks/endpoints/{endpoint_id}/")
+        self._delete(f"/api/webhooks/endpoints/{_segment(endpoint_id)}/")
 
     def test_webhook_delivery(self, endpoint_id: str | None = None) -> WebhookTestDeliveryResult:
         """
@@ -7209,7 +7218,7 @@ class TangoClient:
         """Get a single filter-based webhook subscription by alert_id (UUID)."""
         if not alert_id:
             raise TangoValidationError("Webhook alert_id is required")
-        data = self._get(f"/api/webhooks/alerts/{alert_id}/")
+        data = self._get(f"/api/webhooks/alerts/{_segment(alert_id)}/")
         return self._parse_webhook_alert(data)
 
     def create_webhook_alert(
@@ -7300,14 +7309,14 @@ class TangoClient:
         if is_active is not None:
             body["is_active"] = is_active
 
-        data = self._patch(f"/api/webhooks/alerts/{alert_id}/", body)
+        data = self._patch(f"/api/webhooks/alerts/{_segment(alert_id)}/", body)
         return self._parse_webhook_alert(data)
 
     def delete_webhook_alert(self, alert_id: str) -> None:
         """Delete a webhook alert (filter subscription)."""
         if not alert_id:
             raise TangoValidationError("Webhook alert_id is required")
-        self._delete(f"/api/webhooks/alerts/{alert_id}/")
+        self._delete(f"/api/webhooks/alerts/{_segment(alert_id)}/")
 
     # ============================================================================
     # Resolve & Validate (POST endpoints)
@@ -7478,7 +7487,7 @@ class TangoClient:
             raise TangoValidationError("Department code is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/departments/{code}/", params)
+        data = self._get(f"/api/departments/{_segment(code)}/", params)
         return self._reference_row(data, Department, shape, flat, joiner)
 
     def list_psc(
@@ -7551,7 +7560,7 @@ class TangoClient:
             raise TangoValidationError("PSC code is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/psc/{code}/", params)
+        data = self._get(f"/api/psc/{_segment(code)}/", params)
         return self._reference_row(data, PSC, shape, flat, joiner)
 
     def get_psc_metrics(
@@ -7577,7 +7586,7 @@ class TangoClient:
         if not code:
             raise TangoValidationError("PSC code is required")
         data = self._get(
-            f"/api/psc/{code}/metrics/{months}/{period_grouping}/",
+            f"/api/psc/{_segment(code)}/metrics/{_segment(months)}/{_segment(period_grouping)}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
         return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
@@ -7634,7 +7643,7 @@ class TangoClient:
             raise TangoValidationError("NAICS code is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/naics/{code}/", params)
+        data = self._get(f"/api/naics/{_segment(code)}/", params)
         return self._reference_row(data, Naics, shape, flat, joiner)
 
     def get_naics_metrics(
@@ -7653,7 +7662,7 @@ class TangoClient:
         if not code:
             raise TangoValidationError("NAICS code is required")
         data = self._get(
-            f"/api/naics/{code}/metrics/{months}/{period_grouping}/",
+            f"/api/naics/{_segment(code)}/metrics/{_segment(months)}/{_segment(period_grouping)}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
         return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
@@ -7694,7 +7703,7 @@ class TangoClient:
             raise TangoValidationError("Business type code is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/business_types/{code}/", params)
+        data = self._get(f"/api/business_types/{_segment(code)}/", params)
         return self._reference_row(data, BusinessType, shape, flat, joiner)
 
     def list_assistance_listings(
@@ -7763,7 +7772,7 @@ class TangoClient:
             raise TangoValidationError("Assistance listing number is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/assistance_listings/{number}/", params)
+        data = self._get(f"/api/assistance_listings/{_segment(number)}/", params)
         return self._reference_row(data, AssistanceListing, shape, flat, joiner)
 
     def list_mas_sins(
@@ -7833,7 +7842,7 @@ class TangoClient:
             raise TangoValidationError("MAS SIN is required")
         params: dict[str, Any] = {}
         self._apply_shaping(params, shape, flat, flat_lists, joiner)
-        data = self._get(f"/api/mas_sins/{sin}/", params)
+        data = self._get(f"/api/mas_sins/{_segment(sin)}/", params)
         return self._reference_row(data, MasSin, shape, flat, joiner)
 
     # ============================================================================
@@ -7865,7 +7874,7 @@ class TangoClient:
         for name, val in (("ordering", ordering), ("search", search)):
             if val is not None:
                 params[name] = val
-        data = self._get(f"/api/entities/{uei}/{endpoint_segment}/", params)
+        data = self._get(f"/api/entities/{_segment(uei)}/{endpoint_segment}/", params)
         results = [
             self._parse_response_with_shape(obj, shape, model, flat, flat_lists, joiner=joiner)
             for obj in (data.get("results") or [])
@@ -8070,7 +8079,7 @@ class TangoClient:
             if val is not None:
                 params[name] = val
         params.update(_passthrough("list_entity_subawards", filters))
-        data = self._get(f"/api/entities/{uei}/subawards/", params)
+        data = self._get(f"/api/entities/{_segment(uei)}/subawards/", params)
         results = [
             self._parse_response_with_shape(obj, shape, Subaward, flat, flat_lists, joiner=joiner)
             for obj in (data.get("results") or [])
@@ -8113,7 +8122,7 @@ class TangoClient:
         if search is not None:
             params["search"] = search
         params.update(_passthrough("list_entity_lcats", filters))
-        data = self._get(f"/api/entities/{uei}/lcats/", params)
+        data = self._get(f"/api/entities/{_segment(uei)}/lcats/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
             next=data.get("next"),
@@ -8142,7 +8151,7 @@ class TangoClient:
         if not uei:
             raise TangoValidationError("UEI is required")
         data = self._get(
-            f"/api/entities/{uei}/metrics/{months}/{period_grouping}/",
+            f"/api/entities/{_segment(uei)}/metrics/{_segment(months)}/{_segment(period_grouping)}/",
             self._metrics_params(group_by, fiscal_year, rolling),
         )
         return self._model_factory.create_unshaped_instance(data, MetricsResponse, MetricsResponse)
@@ -8178,7 +8187,7 @@ class TangoClient:
         if search is not None:
             params["search"] = search
         params.update(_passthrough("list_idv_lcats", filters))
-        data = self._get(f"/api/idvs/{key}/lcats/", params)
+        data = self._get(f"/api/idvs/{_segment(key)}/lcats/", params)
         return PaginatedResponse(
             count=int(data.get("count", 0)),
             next=data.get("next"),
@@ -8223,7 +8232,7 @@ class TangoClient:
             params["ordering"] = ordering
         if search is not None:
             params["search"] = search
-        data = self._get(f"/api/agencies/{code}/contracts/{which}/", params)
+        data = self._get(f"/api/agencies/{_segment(code)}/contracts/{which}/", params)
         results = [
             self._parse_response_with_shape(obj, shape, Contract, flat, flat_lists, joiner=joiner)
             for obj in (data.get("results") or [])
