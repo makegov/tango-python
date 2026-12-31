@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = {file = "LICENSE"}
 authors = [
-    {name = "MakeGov", email = "tango@makegov.com"}
+    {name = "MakeGov", email = "support@makegov.com"}
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
