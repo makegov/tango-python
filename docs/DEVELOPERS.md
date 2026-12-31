@@ -506,7 +506,7 @@ If you encounter issues:
 1. Check the [API Reference](API_REFERENCE.md) for detailed documentation
 2. Review the [Migration Guide](MIGRATION_GUIDE.md) for common patterns
 3. See [examples/](../examples/) for working code samples
-4. Contact support at [tango@makegov.com](mailto:tango@makegov.com)
+4. Contact support at [support@makegov.com](mailto:support@makegov.com)
 
 ## SDK conformance (maintainers)
 
